@@ -140,11 +140,17 @@ the LAN or WAN topology. Avoid deleting runtime files while a policy is active.
 
 ## Integration test
 
+Build the binaries and test helpers as a regular user. Both modes use root for
+network, mount and PID namespaces. The util-linux `unshare` command must
+support `--kill-child` so that interrupted tests release their background
+processes and namespace mounts.
+
 ### Policy and synthetic observer events
 
 ```sh
 make -C policy
 make -C app all
+make -C tests/policy all
 sudo sh tests/policy/netns.sh
 ```
 
@@ -159,8 +165,10 @@ the received bytes as synthetic observer events to the real `flowloomd` socket.
 The daemon parses the host, looks up the service in `engine/build/services.flr`
 and produces the learning snapshot. The test checks the next connection,
 another client, stale and missing snapshots and two existing keep-alive
-connections. The UDP fixture checks mark preservation, health failover and a
-weighted sample of 1,024 fresh flows. This mode does not attach the eBPF
+connections. The UDP fixture checks mark preservation and a weighted sample
+of 1,024 fresh flows. A separate primary/backup test removes and restores a
+ping target inside the peer namespace. It checks health, new WAN choices and
+the original WAN of both established flows. This mode does not attach the eBPF
 observer or measure hardware acceleration or throughput on a target router.
 
 ### Linux TCX observer and policy integration
@@ -171,6 +179,7 @@ Build the observer and then run the real TCP and NAT fixture with TCX enabled.
 make -C policy
 make -C app all
 make -C observer all bpf BPF_CLANG=/usr/bin/clang
+make -C tests/policy all
 sudo sh tests/policy/netns.sh --tcx
 ```
 
