@@ -1,29 +1,57 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Build in a fresh SDK, including real target dependencies and opkg metadata.
+# Local builds run both phases. CI keeps the SDK in a dedicated runner temp
+# directory so compilation and QEMU/package verification have separate logs.
 set -eu
 export LC_ALL=C
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-OUT=${1:?usage: sh tests/openwrt/sdk.sh EMPTY_OUTPUT_DIR}
-mkdir -p "$OUT"
-OUT=$(cd "$OUT" && pwd)
-[ -z "$(ls -A "$OUT")" ] || { echo "Output directory must be empty" >&2; exit 1; }
+. "$ROOT/tests/openwrt/sdk.env"
 [ "$(uname -sm)" = "Linux x86_64" ] && [ "$(id -u)" -ne 0 ] || {
     echo "The OpenWrt SDK requires an unprivileged Linux x86_64 build user" >&2
     exit 1
 }
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-trap 'exit 1' HUP INT TERM
-sdk=openwrt-sdk-24.10.5-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64
-base=https://downloads.openwrt.org/releases/24.10.5/targets/mediatek/filogic
-hash=0fa98c542ee07f1423ebcdce19aed464bc7f8008ef2cbe83cb723ec694ed8c56
+empty_dir() {
+    mkdir -p "$1"
+    [ -z "$(ls -A "$1")" ] || { echo "Expected an empty directory at $1" >&2; exit 1; }
+    (cd "$1" && pwd)
+}
+case "$#:${1-}" in
+    2:--build) work=$(empty_dir "$2") ;;
+    3:--verify) work=$(cd "$2" && pwd); OUT=$(empty_dir "$3") ;;
+    1:--build|1:--verify) echo 'Missing SDK work directory' >&2; exit 2 ;;
+    1:*)
+        OUT=$(empty_dir "$1")
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        trap 'exit 1' HUP INT TERM
+        ;;
+    *) echo 'usage: sh tests/openwrt/sdk.sh EMPTY_OUTPUT_DIR' >&2; exit 2 ;;
+esac
+
+verify_packages() {
+    cd "$work/$sdk"
+    test -f "$work/build.ok"
+    python3 -B "$ROOT/tests/openwrt/check_ipk.py" "$PWD" "$OUT"
+    {
+        echo "SDK=$sdk"
+        echo "SDK_SHA256=$hash"
+        echo "OPENWRT_BASE_REVISION=d9c5716d1d"
+        commit=$(git -C "$ROOT" rev-parse --verify HEAD)
+        echo "SOURCE_COMMIT=$commit"
+        cat feeds.conf
+    } >"$OUT/BUILDINFO"
+    (cd "$OUT" && sha256sum ./*.ipk BUILDINFO >SHA256SUMS && sha256sum -c SHA256SUMS)
+}
+if [ "$1" = --verify ]; then
+    verify_packages
+    exit 0
+fi
+
 archive=${FLOWLOOM_SDK_ARCHIVE:-$work/$sdk.tar.zst}
 if [ -z "${FLOWLOOM_SDK_ARCHIVE:-}" ]; then
-    curl --fail --silent --show-error --location --proto '=https' --retry 4 \
-        --retry-all-errors --connect-timeout 15 --max-time 300 \
-        -o "$archive" "$base/$sdk.tar.zst"
+    sh "$ROOT/tests/openwrt/fetch_sdk.sh" "$archive"
 fi
+echo "Checking and extracting $sdk"
 printf '%s  %s\n' "$hash" "$archive" | sha256sum -c -
 tar --zstd -xf "$archive" -C "$work"
 cd "$work/$sdk"
@@ -74,21 +102,21 @@ done
 grep -E '^CONFIG_PACKAGE_nftables-(nojson|json)=[ym]$' .config
 # Keep the dependency checks enabled. Only the three FlowLoom IPKs are
 # exported. Package sources, staging files and any SDK keys stay in the VM.
-if ! make -j"${JOBS:-3}" package/flowloom/compile V=s \
-        BPF_CLANG=/usr/bin/clang BPF_STRIP=/usr/bin/llvm-strip \
-        >"$work/build.log" 2>&1; then
-    grep -E '(error:|Error [1-9]|ERROR:|failed to build|missing dependencies)' \
-        "$work/build.log" | tail -n 50 >&2
+# Keep a complete log for diagnostics, while emitting package timings as make
+# advances. A success marker preserves make's status across the POSIX pipe.
+echo 'Compiling FlowLoom and dependencies'
+(make -j"${JOBS:-3}" package/flowloom/compile V=s \
+    BPF_CLANG=/usr/bin/clang BPF_STRIP=/usr/bin/llvm-strip &&
+    touch "$work/build.ok") 2>&1 | awk -v log="$work/build.log" '
+    { print > log }
+    /^time: |^ERROR: |^WARNING: / { print; fflush() }
+'
+if [ ! -f "$work/build.ok" ]; then
+    grep -Ei '(error:|Error [1-9]|ERROR:|failed to build|missing dependencies|not found|no rule to make|unable to download)' \
+        "$work/build.log" | tail -n 60 >&2
     tail -n 100 "$work/build.log" >&2
     exit 1
 fi
-grep 'time: package/flowloom/compile' "$work/build.log" || true
-python3 -B "$ROOT/tests/openwrt/check_ipk.py" "$PWD" "$OUT"
-{
-    echo "SDK=$sdk"
-    echo "SDK_SHA256=$hash"
-    echo "OPENWRT_BASE_REVISION=d9c5716d1d"
-    git -C "$ROOT" rev-parse --verify HEAD | sed 's/^/SOURCE_COMMIT=/'
-    cat feeds.conf
-} >"$OUT/BUILDINFO"
-(cd "$OUT" && sha256sum ./*.ipk BUILDINFO >SHA256SUMS && cat SHA256SUMS)
+if [ "$1" != --build ]; then
+    verify_packages
+fi

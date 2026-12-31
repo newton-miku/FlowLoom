@@ -56,7 +56,7 @@ jobs:
       - name: Install network namespace and musl tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping conntrack musl-tools
+          sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping conntrack musl-tools clang llvm libbpf-dev libelf-dev zlib1g-dev
       - name: Check examples and compile for musl
         run: |
           make -C app all
@@ -64,6 +64,10 @@ jobs:
           make -C policy portable CC=musl-gcc
       - name: Verify routing, failover and rollback in isolated namespaces
         run: sudo sh tests/policy/netns.sh
+      - name: Verify TCX observer to learned multi-WAN policy path
+        run: |
+          make -C observer all bpf BPF_CLANG=/usr/bin/clang
+          sudo sh tests/policy/netns.sh --tcx
 
   management:
     name: LuCI, rpcd and service lifecycle
@@ -121,7 +125,7 @@ jobs:
   openwrt-sdk:
     name: OpenWrt Filogic SDK packages
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -134,10 +138,29 @@ jobs:
             libncurses-dev libssl-dev llvm patch perl python3 python3-setuptools \
             qemu-user rsync tar unzip xsltproc gettext libelf-dev swig \
             wget zstd
-      - name: Build and inspect real target IPKs
+      - name: Test SDK retries and integrity checks without network access
+        run: sh tests/openwrt/fetch_test.sh
+      - name: Restore pinned OpenWrt SDK archive
+        id: sdk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openwrt-sdk.tar.zst
+          key: flowloom-sdk-${{ hashFiles('tests/openwrt/sdk.env') }}
+      - name: Download or reuse verified SDK archive
+        timeout-minutes: 14
+        run: sh tests/openwrt/fetch_sdk.sh "$RUNNER_TEMP/openwrt-sdk.tar.zst"
+      - name: Save verified SDK archive
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openwrt-sdk.tar.zst
+          key: flowloom-sdk-${{ hashFiles('tests/openwrt/sdk.env') }}
+      - name: Compile all three packages with the Filogic SDK
         run: |
-          mkdir -p "$RUNNER_TEMP/flowloom-ipks"
-          sh tests/openwrt/sdk.sh "$RUNNER_TEMP/flowloom-ipks"
+          export FLOWLOOM_SDK_ARCHIVE="$RUNNER_TEMP/openwrt-sdk.tar.zst"
+          sh tests/openwrt/sdk.sh --build "$RUNNER_TEMP/flowloom-sdk"
+      - name: Inspect IPKs and exercise the packaged ARM64 binaries in QEMU
+        run: sh tests/openwrt/sdk.sh --verify "$RUNNER_TEMP/flowloom-sdk" "$RUNNER_TEMP/flowloom-ipks"
       - name: Upload target packages and build manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
