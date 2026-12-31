@@ -33,7 +33,7 @@ struct fl_meter {
     fl_u64 cookie, born, last, up_bytes, down_bytes;
     fl_u32 client_seq, server_seq;
     fl_u16 copied, issued;
-    fl_u32 reserved;
+    fl_u32 server_end;
 };
 
 /* Once one client fragment has been issued, later client ACKs may advance as
@@ -41,7 +41,10 @@ struct fl_meter {
  * sequence captured in server_seq. */
 static inline int fl_sample_ack_matches(const struct fl_meter *m, fl_u32 ack)
 {
-    return m && (m->issued != 0 || ack == m->server_seq);
+    if (!m) return 0;
+    if (!m->issued) return ack == m->server_seq;
+    return (fl_u32)(ack - m->server_seq) <= 0x7fffffffu &&
+           (fl_u32)(m->server_end - ack) <= 0x7fffffffu;
 }
 struct fl_fragment {
     struct fl_key key;
