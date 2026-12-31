@@ -11,6 +11,9 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 #ifndef _WIN32
 #include <arpa/inet.h>
 #endif
