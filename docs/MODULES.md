@@ -1,57 +1,90 @@
 # Module boundaries
 
-FlowLoom has a small core and optional control-plane modules.
+The recognition core runs independently of the policy controller and LuCI.
+It needs no nftables rules, conntrack marks, mwan3 or JavaScript runtime to
+identify applications. The optional modules consume local snapshots.
 
-## Core recognition module
+## Recognition core
 
-The core consists of `engine/`, `observer/` and the bounded record consumer in
-`app/`. It observes eligible connections, extracts TLS SNI or HTTP Host evidence,
-matches an immutable DIDX rule image and publishes a connection result. It does
-not require nftables, iproute2, conntrack, mwan3, a policy-routing daemon or a
-JavaScript runtime. A device can deploy this part for application statistics and
-diagnostics while leaving its existing forwarding path unchanged.
+| Component | Responsibility | Interface |
+| --- | --- | --- |
+| [Observer](../observer/README.md) | Own the TCX links, count supported packets and sample eligible handshakes | A BPF ring buffer carries fragments. The loader scans flow maps and sends local events. |
+| [Engine](../engine/include/flowloom_fl.h) | Parse TLS SNI and HTTP Host, look up domains and endpoints | The C API returns a status, service and rule IDs, evidence, a reason and learning eligibility. |
+| [Daemon](../app/README.md) | Reassemble each generation, call the engine, retain bounded counters and publish snapshots | One JSON event per AF_UNIX datagram at runtime or per input line during replay. |
 
-The core result is transport-neutral. A result contains a stable service ID,
-evidence type, confidence/status, destination endpoint and an optional reason.
-Consumers can store it, export it or use it for a local policy decision.
+The observer sends `health`, `fragment`, `final` and `meter` events to the
+daemon. A fragment can contain sensitive handshake bytes, including HTTP
+headers if enabled. Raw fragments stay out of the published snapshots.
+Each flow event includes the connection tuple. The engine returns a
+classification without opening a network connection.
 
-## Optional policy-routing module
+The daemon maps and validates `/usr/share/flowloom/services.flr` at startup.
+This FLR archive contains service metadata, endpoint rules and a DIDX domain
+index. Failed validation disables recognition while counters remain usable.
+To update it, validate a separate candidate, replace the file atomically and
+restart the daemon. Keep a previous image to restore manually. Never truncate
+a mapped file in place.
 
-`policy/` is an optional consumer of core results. It owns only the reserved
-conntrack mark bits and its own route tables. When installed, it converts an
-application decision into a connection-scoped mark, restores that mark on later
-packets and selects a WAN using nftables and iproute2. It is not linked into the
-recognition parser and can be omitted from a small installation.
+### Local snapshots
 
-The policy module follows three rules.
+The default directory is `/var/run/flowloom`. Each file is replaced atomically.
+Readers should allow for different files to represent adjacent updates.
 
-1. An existing connection keeps its mark for its lifetime.
-2. A late recognition result is eligible for future connections only.
-3. If the policy module is stopped or unavailable, the core keeps observing and
-   the router keeps its existing default forwarding behavior.
+| File | Contents |
+| --- | --- |
+| `catalog.json` | Service IDs, names, categories and learning eligibility from the opened archive |
+| `status.json` | Observer heartbeat, aggregate counters, service totals, device aliases and unknown reasons |
+| `records.json` | Up to 256 recent detail rows with addresses, ports and available host evidence while the timer runs |
+| `learn.txt` | Short-lived service matches with client and destination addresses, protocol, destination port and remaining lifetime |
 
-This separation also makes it possible to replace the policy consumer with an
-existing mwan3 integration, a local API consumer or a test harness without
-changing the core parser.
+Detail recording and service learning have independent switches. An enabled
+learning snapshot can contain IP addresses even when detail recording is off.
+
+## Optional policy controller
+
+[The controller](../policy/README.md) installs nftables rules, reserved
+conntrack mark bits, policy-routing rules and per-WAN routes after explicit
+activation. The monitor imports learning snapshots and runs configured
+health probes. The administrator supplies WAN addressing, forwarding,
+firewall acceptance and NAT. A successful policy stop removes the owned
+routing state while recognition continues.
+
+The daemon currently emits at most 256 leases for eligible untagged IPv4
+TCP traffic on ports 80, 443 and 853. A lease lasts at most 60 seconds
+from the daemon's first event for the flow. The key omits the client source
+port so another connection can match. Conflicting observations can suppress
+the match. Endpoint-only labels are excluded. The policy reader accepts a
+broader input format, including IPv6, for external producers.
+
+A balanced group chooses among healthy members at the lowest eligible
+metric. Weights govern the probability for each new connection. Two long
+downloads can land on one WAN even with equal weights. A main group prefers
+the first eligible member at the lowest metric. A block group drops matching
+new traffic. See [connection handling](ARCHITECTURE.md) for rule precedence.
+
+## OpenWrt packages
+
+| Package | Direct dependencies in the [package Makefile](../openwrt/Makefile) | Installed functionality |
+| --- | --- | --- |
+| `flowloom-core` | `libbpf` | Daemon, observer, BPF object, FLR archive, settings and init service |
+| `flowloom-policy` | `flowloom-core`, `nftables`, `ip-full`, `iputils-ping`, `jsonfilter` | Controller, monitor, example configuration and opt-in policy service |
+| `luci-app-flowloom` | `flowloom-core`, `luci-base`, `rpcd`, `jsonfilter`, `flock` | LuCI pages, rpcd backend and access controls |
+
+The OpenWrt 24.10.5 feed pulls in `libelf` through `libbpf` and `zlib`
+through `libelf`. The kernel must also support TCX and the required BPF
+features. The [rpcd ACL](../ui/root/usr/share/rpcd/acl.d/luci-app-flowloom.json)
+grants read access to status and the catalogue. Records, settings, policy
+information and configuration actions require write permission.
 
 ## Build choices
 
+Run these from the repository root. The top-level observer target performs
+source checks. The last command builds the live Linux observer with libbpf
+and a BPF-capable clang.
+
 ```sh
-make core       # recognition and observer-facing components
-make policy     # optional nftables/iproute2 policy controller
-make all        # both groups
+make core                      # build engine test binaries and daemon, check observer sources
+make policy                    # optional controller
+make all                       # both groups
+make -C observer all bpf       # Linux loader and BPF object
 ```
-
-The OpenWrt packaging now exposes that split directly. `flowloom-core` contains
-the observer-facing recognition runtime, record consumer and init service. The
-LuCI package provides the RPC read surface. Core has no nftables or policy-routing dependency. `flowloom-policy`
-depends on the core package plus nftables and ip-full, and installs the separate
-policy controller and its opt-in init service. Installing or stopping the policy
-package does not stop recognition. The core service also does not disable
-hardware forwarding or insert a software bridge into the packet path.
-
-The core package installs the immutable compiled catalogue at
-`/usr/share/flowloom/services.flr`. The observer/loader integration should open
-that path and publish only service IDs and bounded evidence to the record
-consumer. The catalogue is versioned separately from the daemon so a rule image
-can be validated and replaced atomically.

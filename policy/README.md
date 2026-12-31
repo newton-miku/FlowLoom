@@ -140,24 +140,53 @@ the LAN or WAN topology. Avoid deleting runtime files while a policy is active.
 
 ## Integration test
 
+### Policy and synthetic observer events
+
 ```sh
 make -C policy
 make -C app all
 sudo sh tests/policy/netns.sh
 ```
 
-The test requires a Linux host with network and mount namespaces, nftables,
+This mode requires a Linux host with network and mount namespaces, nftables,
 iproute2, ping, a C compiler, dummy and veth devices, and NAT support. It covers
 invalid configuration, conflicting routes and rules, failed updates, recovery,
 IPv6 syntax, lease expiry and concurrent operations during a blocked health
 probe. A synthetic peer reports the WAN address it actually sees.
 
-The TCP fixture sends a real HTTP request over the isolated network. It
-forwards the received bytes as synthetic observer events to the real
-`flowloomd` socket. The daemon parses the host, looks up the service in
-`engine/build/services.flr` and produces the learning snapshot. The test
-checks the next connection, another client, stale and missing snapshots and
-two existing keep-alive connections. The UDP fixture checks mark preservation,
-health failover and a weighted sample of 1,024 fresh flows. These functional
-tests do not exercise the eBPF observer or measure hardware acceleration or
-throughput on a target router.
+The TCP fixture sends a real HTTP request over the isolated network. It forwards
+the received bytes as synthetic observer events to the real `flowloomd` socket.
+The daemon parses the host, looks up the service in `engine/build/services.flr`
+and produces the learning snapshot. The test checks the next connection,
+another client, stale and missing snapshots and two existing keep-alive
+connections. The UDP fixture checks mark preservation, health failover and a
+weighted sample of 1,024 fresh flows. This mode does not attach the eBPF
+observer or measure hardware acceleration or throughput on a target router.
+
+### Linux TCX observer and policy integration
+
+Build the observer and then run the real TCP and NAT fixture with TCX enabled.
+
+```sh
+make -C policy
+make -C app all
+make -C observer all bpf BPF_CLANG=/usr/bin/clang
+sudo sh tests/policy/netns.sh --tcx
+```
+
+This mode attaches `observer/observe.bpf.o` to both ingress and egress on
+the temporary LAN interface `lanp`. The first HTTP request uses WAN 1.
+The test checks the host and bidirectional byte counts reported by
+`flowloomd`, imports its service lease, then verifies that the same client's
+next connection uses WAN 2. A second client stays on WAN 1. Stale and missing
+snapshots clear the learned route for new connections. Both existing TCP
+connections keep their original WANs. The test runs in private network and
+mount namespaces without sending traffic to the public Internet.
+
+Use Linux with TCX (upstream since 6.6), BPF ring buffers, veth, conntrack
+and nftables NAT. The test needs root permissions to load BPF programs and
+manage namespaces. On Ubuntu, install `build-essential`, `clang` with the
+BPF backend, `libbpf-dev` (1.3 or newer), `libelf-dev`, `zlib1g-dev`,
+`iproute2`, `nftables`, `mount`, `util-linux` and `grep`.
+Hardware offload visibility and throughput need separate tests on the target
+router.

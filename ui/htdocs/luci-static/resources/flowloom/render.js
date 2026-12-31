@@ -192,7 +192,45 @@
     var warning = p.error ? '<div class="fl-notice warn">' + esc(p.error) + '</div>' : '';
     var rows = lines.length ? lines.map(function (x) { return '<tr><td><strong>WAN ' + esc(x.id) + '</strong><small>' + esc(x.dev) + '</small></td><td>' + pill(x.health || 'unknown', x.health === 'up' ? 'ok' : 'warn') + '</td><td>' + esc(x.connections == null ? '未知' : x.connections) + '</td><td>' + bytes(x.tx_bytes) + '</td><td>' + bytes(x.rx_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="5">' + empty('策略控制器尚未返回线路状态') + '</td></tr>';
     var cfg = this.draft !== null ? this.draft : p.config || '# FlowLoom 策略\nlan br-lan 192.0.2.0/24\nreserves 24 1000 11000\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 100 1\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 100 3\ngroup dual balanced random 1:10:1 2:10:3\ngroup backup main random 1:10:1 2:20:1\nservice 1001 dual\nfallback 4 * * tcp 443 dual\ndefault backup\n';
-    var builder = '<div class="fl-builder"><div class="fl-builder-group"><h3>局域网与线路</h3><div class="fl-form-grid"><label>LAN 接口<input data-fl-p="lan" value="br-lan"></label><label>LAN 源前缀<input data-fl-p="prefix" value="192.0.2.0/24"></label><label>WAN 1 接口<input data-fl-p="wan1dev" value="wan0"></label><label>WAN 1 网关<input data-fl-p="wan1gw" value="198.51.100.1"></label><label>WAN 1 本机地址<input data-fl-p="wan1local" value="198.51.100.2"></label><label>WAN 1 源前缀<input data-fl-p="wan1source" value="0.0.0.0/0"></label><label>WAN 1 权重<input data-fl-p="wan1weight" type="number" min="1" max="1000" value="1"></label><label>WAN 2 接口<input data-fl-p="wan2dev" value="wan1"></label><label>WAN 2 网关<input data-fl-p="wan2gw" value="203.0.113.1"></label><label>WAN 2 本机地址<input data-fl-p="wan2local" value="203.0.113.2"></label><label>WAN 2 源前缀<input data-fl-p="wan2source" value="0.0.0.0/0"></label><label>WAN 2 权重<input data-fl-p="wan2weight" type="number" min="1" max="1000" value="3"></label></div></div><div class="fl-builder-group"><h3>选路组</h3><div class="fl-form-grid"><label>分配方式<select data-fl-p="select"><option value="random">加权随机</option></select></label><label>静态规则组<select data-fl-p="rulegroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label><label>默认组<select data-fl-p="defaultgroup"><option value="dual">按权重分配</option><option value="backup" selected>主备切换</option></select></label></div></div><div class="fl-builder-group"><h3>应用与条件</h3><div class="fl-form-grid"><label>服务编号<input data-fl-p="serviceid" value="1001"></label><label>应用组<select data-fl-p="servicegroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label><label>规则源地址<input data-fl-p="rulesrc" value="*"></label><label>规则目标地址<input data-fl-p="ruledst" value="*"></label><label>规则协议<select data-fl-p="ruleproto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="*">任意</option></select></label><label>规则端口<input data-fl-p="ruleport" value="443"></label><label>备用规则源地址<input data-fl-p="fallbacksrc" value="*"></label><label>备用规则目标地址<input data-fl-p="fallbackdst" value="*"></label><label>备用规则协议<select data-fl-p="fallbackproto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="*">任意</option></select></label><label>备用规则端口<input data-fl-p="fallbackport" value="80"></label><label>备用规则组<select data-fl-p="fallbackgroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label><label class="fl-switch"><input type="checkbox" data-fl-p="rule" checked><span></span>加入静态规则</label><label class="fl-switch"><input type="checkbox" data-fl-p="service" checked><span></span>加入应用条件</label><label class="fl-switch"><input type="checkbox" data-fl-p="fallback"><span></span>加入 fallback</label></div></div><button class="fl-button primary" data-fl-action="policy-build">生成策略文本</button></div>';
+    var builder = '<div class="fl-builder">' +
+      '<div class="fl-builder-group"><h3>局域网与线路</h3>' +
+      '<p class="fl-help">附加目标网段会在对应 WAN 路由表中增加一条目标路由。无需额外路由时保留 0.0.0.0/0。</p>' +
+      '<div class="fl-form-grid">' +
+      '<label>LAN 接口<input data-fl-p="lan" value="br-lan"></label>' +
+      '<label>LAN 源前缀<input data-fl-p="prefix" value="192.0.2.0/24"></label>' +
+      '<label>WAN 1 接口<input data-fl-p="wan1dev" value="wan0"></label>' +
+      '<label>WAN 1 网关<input data-fl-p="wan1gw" value="198.51.100.1"></label>' +
+      '<label>WAN 1 本机地址<input data-fl-p="wan1local" value="198.51.100.2"></label>' +
+      '<label>WAN 1 附加目标网段<input data-fl-p="wan1source" value="0.0.0.0/0"></label>' +
+      '<label>WAN 1 权重<input data-fl-p="wan1weight" type="number" min="1" max="1000" value="1"></label>' +
+      '<label>WAN 2 接口<input data-fl-p="wan2dev" value="wan1"></label>' +
+      '<label>WAN 2 网关<input data-fl-p="wan2gw" value="203.0.113.1"></label>' +
+      '<label>WAN 2 本机地址<input data-fl-p="wan2local" value="203.0.113.2"></label>' +
+      '<label>WAN 2 附加目标网段<input data-fl-p="wan2source" value="0.0.0.0/0"></label>' +
+      '<label>WAN 2 权重<input data-fl-p="wan2weight" type="number" min="1" max="1000" value="3"></label></div></div>' +
+      '<div class="fl-builder-group"><h3>选路组</h3>' +
+      '<div class="fl-form-grid">' +
+      '<label>分配方式<select data-fl-p="select"><option value="random">加权随机</option></select></label>' +
+      '<label>静态规则组<select data-fl-p="rulegroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label>' +
+      '<label>默认组<select data-fl-p="defaultgroup"><option value="dual">按权重分配</option><option value="backup" selected>主备切换</option></select></label></div></div>' +
+      '<div class="fl-builder-group"><h3>应用与条件</h3>' +
+      '<p class="fl-help">新连接按顺序匹配，首条命中生效。<br>静态规则（rule） → 已学习的应用（service） → 兜底规则（fallback） → 默认组（default）。<br>要优先按应用分流，请将通用 TCP 443 放在兜底规则中。应用组与兜底组选用同一组时，选路方式相同。</p>' +
+      '<div class="fl-form-grid">' +
+      '<label>服务编号<input data-fl-p="serviceid" value="1001"></label>' +
+      '<label>应用组<select data-fl-p="servicegroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label>' +
+      '<label>静态规则源地址<input data-fl-p="rulesrc" value="*"></label>' +
+      '<label>静态规则目标地址<input data-fl-p="ruledst" value="*"></label>' +
+      '<label>静态规则协议<select data-fl-p="ruleproto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="*">任意</option></select></label>' +
+      '<label>静态规则端口<input data-fl-p="ruleport" value="443"></label>' +
+      '<label>兜底规则源地址<input data-fl-p="fallbacksrc" value="*"></label>' +
+      '<label>兜底规则目标地址<input data-fl-p="fallbackdst" value="*"></label>' +
+      '<label>兜底规则协议<select data-fl-p="fallbackproto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="*">任意</option></select></label>' +
+      '<label>兜底规则端口<input data-fl-p="fallbackport" value="443"></label>' +
+      '<label>兜底规则组<select data-fl-p="fallbackgroup"><option value="dual" selected>按权重分配</option><option value="backup">主备切换</option></select></label>' +
+      '<label class="fl-switch"><input type="checkbox" data-fl-p="rule"><span></span>加入静态规则</label>' +
+      '<label class="fl-switch"><input type="checkbox" data-fl-p="service" checked><span></span>加入应用条件</label>' +
+      '<label class="fl-switch"><input type="checkbox" data-fl-p="fallback" checked><span></span>加入兜底规则</label></div></div>' +
+      '<button class="fl-button primary" data-fl-action="policy-build">生成策略文本</button></div>';
     var preview = this.preview ? '<div data-fl-preview>' + card('策略预览', '<pre class="fl-preview">' + esc(this.preview) + '</pre>') + '</div>' : '';
     return warning + '<div class="fl-section-head"><div><h1>线路与分流</h1><p>新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover + '</p></div><div class="fl-actions"><button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button></div></div>' + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
   };

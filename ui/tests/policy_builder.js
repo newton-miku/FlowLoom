@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Offline integration: render the form, generate policies and ask the C parser.
-// check and plan are read-only. This test never applies a policy.
+// check, plan and ip only inspect generated text. Never apply a policy here.
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -53,16 +53,60 @@ async function test() {
       const options = Array.from(body.matchAll(/<option value="([^"]+)"[^>]*>/g));
       form[name] = (options.find(option => option[0].includes('selected')) || options[0])[1];
     }
-    const initialText = root.innerHTML.match(/<textarea [^>]*data-fl-route-config[^>]*>([\s\S]*?)<\/textarea>/)[1];
+    const editorText = () => root.innerHTML.match(/<textarea [^>]*data-fl-route-config[^>]*>([\s\S]*?)<\/textarea>/)[1];
+    const initialText = editorText();
     validate(initialText);
+    assert.match(root.innerHTML, /LAN 源前缀/);
+    assert.match(root.innerHTML, /静态规则（rule）.*已学习的应用（service）.*兜底规则（fallback）.*默认组（default）/);
+    assert.equal(form.rule, false);
+    assert.equal(form.service, true);
+    assert.equal(form.fallback, true);
     const built = model.buildPolicy(form);
+    for (const text of [initialText, built]) {
+      assert.doesNotMatch(text, /^rule /m);
+      assert.match(text, /^service 1001 dual\r?\nfallback 4 \* \* tcp 443 dual$/m);
+    }
     assert.match(built, /^wan 1 line1 wan0 198\.51\.100\.1 198\.51\.100\.2 0\.0\.0\.0\/0 100 1$/m);
     assert.match(built, /^wan 2 line2 wan1 203\.0\.113\.1 203\.0\.113\.2 0\.0\.0\.0\/0 100 3$/m);
     const plan = validate(built);
     assert.match(plan, /wans 2 groups 2 rules 1 services 1/);
     assert.match(plan, /wan 2 .*metric=100 weight=3/);
-    assert.match(validate(model.buildPolicy({ ...form, fallback: true })), /rules 2/);
-    assert.match(validate(model.buildPolicy({ ...form, rule: false, service: false,
+    const defaultRoutes = execFileSync(policy, ['ip', config], { encoding: 'utf8' });
+    assert.equal((defaultRoutes.match(/route add /g) || []).length, 2);
+    for (const id of [1, 2]) {
+      const key = 'wan' + id + 'source';
+      const label = 'WAN ' + id + ' 附加目标网段';
+      assert.ok(root.innerHTML.includes(label + '<input data-fl-p="' + key + '"'));
+      assert.throws(() => model.buildPolicy({ ...form, [key]: '192.0.2.0/33' }),
+        { message: '请检查 ' + label });
+      const prefix = '198.18.' + id + '.0/24';
+      validate(model.buildPolicy({ ...form, [key]: prefix }));
+      const routes = execFileSync(policy, ['ip', config], { encoding: 'utf8' });
+      assert.ok(routes.includes('route add ' + prefix + ' dev wan' + (id - 1) + ' proto 196 table ' + (1000 + id)));
+    }
+    const legacy = model.buildPolicy({ ...form, rule: true, fallback: false });
+    assert.match(legacy, /^rule 4 \* \* tcp 443 dual$/m);
+    assert.doesNotMatch(legacy, /^fallback /m);
+    validate(legacy);
+    // A saved explicit rule stays intact until the user chooses to generate
+    // a draft. Even then nothing is saved or applied by the form builder.
+    api.policy = () => ({ installed: true, config: legacy });
+    await app.refresh();
+    assert.equal(editorText(), legacy);
+    root.querySelectorAll = selector => selector === '[data-fl-p]' ?
+      Object.entries(form).map(([key, value]) => ({
+        type: typeof value === 'boolean' ? 'checkbox' : 'text',
+        getAttribute: () => key, value, checked: value
+      })) : [];
+    await app.action('policy-build');
+    assert.equal(editorText(), built);
+    assert.equal(app.state.policy.config, legacy);
+    root.querySelectorAll = () => [];
+    const explicit = model.buildPolicy({ ...form, rule: true, ruleproto: 'udp', ruleport: '53',
+      rulegroup: 'backup', servicegroup: 'backup' });
+    assert.match(explicit, /^rule 4 \* \* udp 53 backup\r?\nservice 1001 backup\r?\nfallback 4 \* \* tcp 443 dual$/m);
+    assert.match(validate(explicit), /rules 2 services 1/);
+    assert.match(validate(model.buildPolicy({ ...form, fallback: false, service: false,
       wan1gw: '-', wan1weight: '7', wan2weight: '4', defaultgroup: 'dual' })), /rules 0 services 0/);
     const endpoint = { id: 2001, name: '腾讯云 DNSPod', client: '192.0.2.5',
       dst: '119.29.29.29', proto: 'udp', port: 53, evidence: 'endpoint', flows: 1 };
@@ -82,8 +126,9 @@ async function test() {
     for (const update of [
       { wan1dev: 'bad\nname' }, { wan1dev: 'wan0\n' }, { wan1dev: '--help' },
       { wan2dev: 'wan0' }, { select: 'sticky' }, { failure: 'block' }, { service: 'true' },
-      { rule: 1 }, { fallback: '0' }, { defaultgroup: 'primary' }, { rulegroup: 'other' },
-      { ruleproto: '*', ruleport: '443' }, { wan2weight: '1001' }, { wan2gw: '300.0.0.1' }
+      { rule: 1 }, { fallback: '0' }, { defaultgroup: 'primary' }, { rule: true, rulegroup: 'other' },
+      { rule: true, ruleproto: '*', ruleport: '443' }, { fallbackproto: '*', fallbackport: '443' },
+      { fallbackgroup: 'other' }, { wan2weight: '1001' }, { wan2gw: '300.0.0.1' }
     ]) assert.throws(() => model.buildPolicy({ ...form, ...update }), Error, JSON.stringify(update));
 
     app.draft = built;
@@ -131,6 +176,6 @@ async function test() {
   }
 }
 
-test().then(() => console.log('UI policy builder -> flowloom-policy check/plan ok'))
+test().then(() => console.log('UI policy builder -> flowloom-policy check/plan/ip ok'))
   .catch(error => { console.error(error); process.exitCode = 1; })
   .finally(() => fs.rmSync(temp, { recursive: true, force: true }));

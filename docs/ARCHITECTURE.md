@@ -1,42 +1,83 @@
 # FlowLoom architecture
 
-## Data path
+FlowLoom observes connections at one LAN interface. Routing is optional.
+Both forwarding and WAN selection run in the kernel. User space processes
+samples and updates policy without holding packets for a verdict.
 
-LAN ingress and egress are the preferred observation boundary because it preserves the client identity before WAN NAT. A TCX observer updates fixed counters for every visible packet and emits only a bounded first-handshake record for eligible new connections. The observer always returns `TCX_NEXT`.
+## How a connection is handled
 
-The policy path is independent. nftables first restores an existing conntrack mark. A new connection is classified by explicit rules, optional short-lived application learning and health state. The selected mark is mapped to an independent route table. A later parser result never changes the mark of an existing conntrack entry.
+1. **Count visible traffic.** Two TCX programs on the LAN interface see
+   client traffic before WAN source NAT and replies on their way back.
+   They parse Ethernet, up to one VLAN, and IPv4 or IPv6 with a direct TCP
+   or UDP header. Every path returns `TCX_NEXT`. The programs leave packet
+   contents, marks and forwarding settings unchanged.
+2. **Choose an exit.** With policy active, nftables restores the reserved
+   mark bits for eligible original-direction traffic with an existing WAN
+   decision. For a new eligible connection, selection checks explicit rules,
+   learned services, fallback rules and the default group in that order.
+   An assigned WAN mark selects a routing table and is saved in conntrack.
+3. **Collect evidence.** In `observe` mode the observer samples TCP 443
+   and 853, plus TCP 80 when HTTP is enabled. It checks the handshake
+   sequence numbers and copies at most 4,096 client bytes across 12
+   fragments in the first second. UDP contributes endpoint metadata and
+   counters only. The daemon can identify a known DNS provider by IP,
+   protocol and port without learning which name the client queried.
+4. **Finish classification.** Once a flow is at least 1.1 seconds old, a
+   periodic scan can issue its `final` event. The daemon checks fragment
+   sequence and overlap before matching TLS SNI or HTTP Host. Later
+   cumulative `meter` updates change the byte counts for that generation.
+   Missing or conflicting evidence can leave the connection unknown.
+5. **Use evidence on future connections.** Optional learning publishes
+   short-lived matches. A matching new connection can use a service policy
+   after the monitor imports the snapshot. A late result leaves an existing
+   connection on its chosen WAN.
 
-## Module boundary
+For example, an HTTPS connection can take WAN 1 under the default rule.
+Its ClientHello arrives after the SYN has already been routed. If learning
+is enabled and the service is eligible, a later connection from that client
+to the same server and port can take WAN 2. The first connection stays on
+WAN 1. An explicit rule can take priority over the learned choice.
 
-The application recognition engine is the core module. It can run without the
-policy controller and without changing the router's forwarding path. The policy
-controller is an optional consumer that turns stable recognition results into
-connection marks and route-table choices.
+## Isolation and failure handling
 
-## Process boundary
+The flow key includes the LAN interface index, VLAN, address family,
+transport, both addresses and both ports. A cookie and monotonic start
+time distinguish reused tuples. The daemon keeps handshake bytes separate
+for each generation. It does not assign hostnames by device and timestamp.
 
-`flowloom-observer` owns BPF link and map file descriptors. `flowloomd` is
-a bounded, privilege-separated consumer. `flowloom-policy` is optional and is
-the only writer for its reserved mark mask and route tables. If it is absent,
-recognition remains usable for statistics and external policy consumers.
-`rpcd` exposes snapshots through LuCI. No component opens a WAN-facing
-administration port.
+`flowloom-observer` owns the unpinned BPF links and maps. It sends local
+datagrams to `flowloomd`, which owns the rule image and snapshots.
+The OpenWrt package launches them as separate procd instances under the
+same default account. The state directory uses mode `0700` and the socket
+uses `0600`. The package does not drop the daemon to a dedicated user.
 
-## Resource profiles
+Closing the observer links detaches the programs. If the daemon restarts,
+the observer can reconnect and send finals for surviving flows. It cannot
+reconstruct consumed handshake fragments. If the policy monitor exits,
+installed kernel rules can remain active until a successful cleanup.
+See [module boundaries](MODULES.md) for each component's responsibilities.
 
-| profile | active flows | handshake slots | domain index | identification budget |
-| --- | ---: | ---: | ---: | ---: |
-| tiny | 1,024 | 32 | 10,000 | 4 MiB |
-| small | 4,096 | 128 | 10,000 | 8 MiB |
-| medium | 8,192 | 256 | 50,000 | 16 MiB |
-| large | 65,536 | 1,024 | 100,000 | 64–80 MiB |
+## What the counters cover
 
-These are budgets, not claims about every firmware. The runtime should select a lower profile when `/proc/meminfo` low-watermark or CPU pressure crosses the configured threshold. Detailed records are the first feature to shed.
+Hardware forwarding can bypass the selected TCX hooks. FlowLoom leaves
+offload settings alone and has no independent counter for bypassed traffic.
+A visible handshake can identify a flow even if later bytes never reach
+the hooks. A completely bypassed flow contributes neither a known nor an
+unknown result.
 
-## Hardware acceleration
+The observer's packet and byte counters include supported traffic even
+when the flow map is full. Service totals start with the first successful
+classification and grow with later meter updates. Unsupported packet
+formats, missing events, map pressure,
+segmentation and offload can all affect comparisons with interface counters.
+Use simultaneous measurements on the target device to judge coverage.
+The known fraction among finalized flows describes that sample only.
 
-FlowLoom does not disable hardware forwarding by default. A platform adapter must report the actual offload state separately from software observations. A connection that bypasses the selected observer is counted as a visibility gap, never silently removed from the denominator. A platform may choose a lower observation level if maintaining hardware acceleration is more important than full handshake visibility.
+## Runtime choices
 
-## Compatibility
-
-The public rule format is compiled offline into a read-only index. Runtime code does not require Python, protobuf, a JavaScript engine or a regular-expression engine. OpenWrt integration is a package wrapper around the same C binaries.
+The packaged defaults use `small` and `observe`. HTTP sampling, learning
+and detailed records start disabled. `count` disables payload collection
+and identification while keeping endpoint and byte counters. Both live
+modes need a working observer. The configured profile stays fixed until
+restart. See [resource limits and measurements](RESOURCE_BUDGET.md) and
+the [observer requirements](../observer/README.md).

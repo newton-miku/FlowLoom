@@ -138,8 +138,10 @@ jobs:
             libncurses-dev libssl-dev llvm patch perl python3 python3-setuptools \
             qemu-user rsync tar unzip xsltproc gettext libelf-dev swig \
             wget zstd
-      - name: Test SDK retries and integrity checks without network access
-        run: sh tests/openwrt/fetch_test.sh
+      - name: Test SDK progress, retries and integrity checks offline
+        run: |
+          sh tests/openwrt/build_log_test.sh
+          sh tests/openwrt/fetch_test.sh
       - name: Restore pinned OpenWrt SDK archive
         id: sdk-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

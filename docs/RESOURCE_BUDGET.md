@@ -1,44 +1,101 @@
 # Resource budget
 
-FlowLoom keeps the forwarding path in the kernel. User space stores a bounded
-flow table, a bounded handshake sample pool and a read-only memory mapping of
-the FLR catalogue. The figures below are allocation ceilings for the default
-profiles. They exclude the kernel's BPF maps and conntrack table.
+Choose the smallest profile that keeps up with the expected number of
+concurrent connections and fresh handshakes. The packaged default is
+`small`. An administrator selects the profile and restarts the service.
+Memory or CPU pressure does not automatically change it.
 
-| profile | flow slots | sample slots | user-space budget | intended device |
-| --- | ---: | ---: | ---: | --- |
-| tiny | 1,024 | 32 | about 4 MiB | 128 MiB routers with other services |
-| small | 4,096 | 128 | about 8 MiB | 256 MiB routers |
-| medium | 8,192 | 256 | about 16 MiB | 512 MiB routers |
-| large | 65,536 | 1,024 | about 64–80 MiB | x86-64 or 1 GiB+ ARM64 |
+## Configured limits
 
-The current public catalogue is 35,951 bytes in FLR form. It is mapped read
-only and is shared by readers after a rule-generation update. A detail record
-is written only while the administrator's detail timer is active. When that
-timer reaches zero the rows are cleared, while anonymous service and reason
-totals remain available.
+The kernel flow map and the daemon flow table each have the stated slot
+count. The sample pool belongs to the daemon. Start and byte limits apply
+per CPU per second to eligible TCP samples in `observe` mode.
 
-The observer has independent per-CPU start and byte budgets. When either is
-exhausted it returns `TCX_NEXT` and marks the connection as limited. It never
-waits for user space and never copies more than the configured handshake
-prefix. A hardware-offloaded packet that never crosses the selected observer
-hook is counted as a visibility gap, not fabricated as an identified flow.
+| Profile | Flow slots per table | Sample slots | Starts per CPU/s | Prefix bytes per CPU/s | Maximum FLR size |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| tiny | 1,024 | 32 | 8 | 8,192 | 1 MiB |
+| small | 4,096 | 128 | 32 | 32,768 | 2 MiB |
+| medium | 8,192 | 256 | 64 | 65,536 | 4 MiB |
+| large | 65,536 | 1,024 | 256 | 262,144 | 12 MiB |
 
-For acceptance on a target router, record RSS, BPF map sizes, conntrack count,
-CPU busy, packet rate and hardware-offload hit rate at each profile. The
-repository's Windows tests validate bounded allocation logic and the isolated
-Linux CI validates policy syntax. Real router measurements remain hardware
-specific and must be collected before enabling a profile permanently.
+The [observer](../observer/flowloom_observer.c) also allocates a delivery
+cache with two entries per flow slot. Each entry holds five 64-bit values.
+That costs 80 KiB, 320 KiB, 640 KiB or 5 MiB respectively. The kernel
+allocates a 64 KiB event ring, per-CPU scratch space and counters, plus
+the flow map. The [daemon](../app/flowloomd.c) maps the FLR read-only.
+The measured catalogue was 35,951 bytes. An archive size cap limits the
+file that can be opened. It does not reserve that much RAM at startup.
 
-### Linux 6.6 measurement
+`count` mode disables handshake copies, application identification and the
+daemon sample pool. The live observer still needs its links, maps, ring
+and delivery cache. In either mode the detail timer controls a rolling
+window of up to 256 rows. A seven-day timer can therefore overwrite earlier
+rows long before it expires. Expiry clears the rows and leaves aggregate
+service and reason totals available.
 
-The following values were measured in a no-disk QEMU guest with Linux 6.6.142, two virtual CPUs and real TCX attachment. The daemon was filled with twice the configured flow count and the observer used the real BPF maps. RSS is process resident memory. memlock is the BPF map estimate reported by proc fdinfo and must not be added to RSS as if it were a second physical allocation.
+## Measured on Linux 6.6.142
 
-| profile | guest RAM | daemon RSS | observer RSS | BPF map memlock |
-| --- | ---: | ---: | ---: | ---: |
-| tiny | 128 MiB | 608 KiB | 1,544 KiB | 264 KiB |
-| small | 256 MiB | 1,448 KiB | 1,768 KiB | 791 KiB |
-| medium | 512 MiB | 2,568 KiB | 2,092 KiB | 1,495 KiB |
-| large | 1 GiB | 13,652 KiB | 6,576 KiB | 11,351 KiB |
+Each measurement used an x86-64 QEMU guest with two virtual CPUs, a RAM
+filesystem and no external NIC or disk. The harness created a veth pair
+in a private network namespace, attached the actual TCX programs to one
+end and waited for the observer heartbeat. The synthetic load went directly
+to the daemon over AF_UNIX. The observer was attached and idle.
 
-These are software-path measurements under synthetic load. They exclude conntrack, kernel networking slabs, LuCI, dnsmasq and vendor acceleration buffers. A 128 MiB device should start with tiny and count mode if its firmware has little free memory. A target router must still be measured with its own kernel, CPU count and hardware-offload configuration.
+The harness enabled learning and detail recording, sent two more fragments
+than there were sample slots, then sent twice the configured flow count
+as synthetic final events. All four runs filled the detail window and
+reported two excess sample requests. The table reports resident memory
+after this load. The observed high-water marks matched those RSS readings.
+
+| Profile | Guest RAM / Linux MemTotal | Final events | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| tiny | 128 MiB / 94,664 KiB | 2,048 | 608 KiB | 1,544 KiB | 269,768 |
+| small | 256 MiB / 223,492 KiB | 8,192 | 1,448 KiB | 1,768 KiB | 810,440 |
+| medium | 512 MiB / 481,156 KiB | 16,384 | 2,568 KiB | 2,092 KiB | 1,531,336 |
+| large | 1 GiB / 996,484 KiB | 131,072 | 13,652 KiB | 6,576 KiB | 11,623,880 |
+
+RSS includes shared pages. The harness sums the kernel's `memlock`
+estimates in `/proc/<pid>/fdinfo` once per distinct BPF map ID. Keep those
+values separate from process RSS. Neither measure captures the full router
+cost, including conntrack, kernel network buffers, LuCI, DNS services and
+vendor acceleration state.
+
+### Reproduce the workload
+
+Use a disposable Linux environment with Python 3.12 or newer, iproute2,
+veth, network namespaces and the [observer prerequisites](../observer/README.md).
+From the repository root, build as a regular user and run the [memory
+harness](../app/tests/memory.py) with the privileges needed for TCX.
+
+```sh
+make -C app all
+make -C observer all bpf
+sudo python3 -B app/tests/memory.py --observer --profile tiny
+```
+
+Omit `--profile tiny` to run all profiles on the same host. To match the
+table's RAM settings, run one profile per corresponding guest. Without
+`--observer` the harness measures only the daemon. Its RSS assertions
+apply to that process alone.
+
+A separate [saturation test](../tests/observer/pressure.py) sends real UDP
+over isolated veth devices. In the two-vCPU, 320 MiB guest, all 1,363
+round trips succeeded. The `tiny` map admitted the first 1,024 flows and
+reported 336 full-map events. All three subsequent flows were tracked after
+idle expiry. The observer and daemon reported 1,544 KiB and 468 KiB RSS.
+This test reads every `memlock` field without filtering by map ID. Its
+file-descriptor total has a different scope from the table above.
+
+## Choosing a profile on a router
+
+On a constrained 128 MiB device, start with `tiny` and check the available
+memory and CPU under normal traffic. Use `count` first if only counters are
+needed. Repeat in `observe` to size recognition. Track `table_full`,
+`limited`, `sample_full`, evictions and missed updates before increasing
+the profile. Check peak memory, packet rate, latency and throughput under
+the actual firmware and workload.
+
+Hardware-offloaded packets can bypass TCX. Compare visible totals with
+independent interface and hardware counters. The observer cannot quantify
+traffic it never saw. These tests do not establish line-rate performance
+or offload coverage on a physical router.

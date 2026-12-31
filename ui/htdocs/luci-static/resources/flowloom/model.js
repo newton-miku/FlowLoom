@@ -131,9 +131,10 @@
       const gateway = token(key + 'gw', label + '网关', value => value === '-' || validIPv4(value));
       const local = token(key + 'local', label + '本机地址', validIPv4);
       if (gateway === local) throw new Error(label + '网关和本机地址不能相同');
-      const source = token(key + 'source', label + '源前缀', validPrefix);
+      // Keep the original form key and WAN field order for existing callers.
+      const routePrefix = token(key + 'source', label + '附加目标网段', validPrefix);
       weights.push(token(key + 'weight', label + '权重', weight));
-      lines.push(['wan', i, 'line' + i, device, gateway, local, source, '100', weights[i - 1]].join(' '));
+      lines.push(['wan', i, 'line' + i, device, gateway, local, routePrefix, '100', weights[i - 1]].join(' '));
     }
     const select = token('select', '分配方式', oneOf(['random']));
     // A block group drops traffic even when its members are healthy.
