@@ -119,104 +119,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 112007,
-          "domain": "github.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112008,
-          "domain": "github.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112009,
-          "domain": "api.github.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112010,
-          "domain": "api.github.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112011,
-          "domain": "github.io",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112012,
-          "domain": "github.io",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112013,
-          "domain": "git.io",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112014,
-          "domain": "git.io",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112015,
-          "domain": "githubapp.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112016,
-          "domain": "githubapp.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112017,
-          "domain": "githubassets.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112018,
-          "domain": "githubassets.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112019,
-          "domain": "githubusercontent.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112020,
-          "domain": "githubusercontent.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -241,20 +143,6 @@
           "port": 80
         },
         {
-          "id": 100203,
-          "domain": "feishu.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 100204,
-          "domain": "feishu.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
           "id": 100205,
           "domain": "larksuite.com",
           "match": "exact",
@@ -269,16 +157,16 @@
           "port": 80
         },
         {
-          "id": 100207,
-          "domain": "larksuite.com",
-          "match": "subdomains",
+          "id": 130001,
+          "domain": "open.feishu.cn",
+          "match": "exact",
           "evidence": "tls",
           "port": 443
         },
         {
-          "id": 100208,
-          "domain": "larksuite.com",
-          "match": "subdomains",
+          "id": 130002,
+          "domain": "open.feishu.cn",
+          "match": "exact",
           "evidence": "http",
           "port": 80
         }
@@ -301,20 +189,6 @@
           "id": 100302,
           "domain": "doubao.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 100303,
-          "domain": "doubao.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 100304,
-          "domain": "doubao.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -389,20 +263,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 100503,
-          "domain": "tailscale.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 100504,
-          "domain": "tailscale.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -437,1084 +297,6 @@
           "id": 100604,
           "domain": "www.microsoft.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112089,
-          "domain": "aadrm.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112090,
-          "domain": "aadrm.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112091,
-          "domain": "acompli.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112092,
-          "domain": "acompli.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112093,
-          "domain": "acompli.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112094,
-          "domain": "acompli.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112095,
-          "domain": "aka.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112096,
-          "domain": "aka.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112097,
-          "domain": "akadns.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112098,
-          "domain": "akadns.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112099,
-          "domain": "aspnetcdn.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112100,
-          "domain": "aspnetcdn.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112101,
-          "domain": "assets-yammer.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112102,
-          "domain": "assets-yammer.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112103,
-          "domain": "azure.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112104,
-          "domain": "azure.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112105,
-          "domain": "azure.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112106,
-          "domain": "azure.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112107,
-          "domain": "azureedge.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112108,
-          "domain": "azureedge.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112109,
-          "domain": "azureiotcentral.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112110,
-          "domain": "azureiotcentral.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112111,
-          "domain": "azurerms.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112112,
-          "domain": "azurerms.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112113,
-          "domain": "bing.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112114,
-          "domain": "bing.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112115,
-          "domain": "bing.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112116,
-          "domain": "bing.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112117,
-          "domain": "bingapis.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112118,
-          "domain": "bingapis.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112119,
-          "domain": "cloudapp.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112120,
-          "domain": "cloudapp.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112121,
-          "domain": "cloudappsecurity.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112122,
-          "domain": "cloudappsecurity.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112123,
-          "domain": "edgesuite.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112124,
-          "domain": "edgesuite.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112125,
-          "domain": "gfx.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112126,
-          "domain": "gfx.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112127,
-          "domain": "hotmail.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112128,
-          "domain": "hotmail.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112129,
-          "domain": "live.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112130,
-          "domain": "live.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112131,
-          "domain": "live.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112132,
-          "domain": "live.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112133,
-          "domain": "lync.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112134,
-          "domain": "lync.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112135,
-          "domain": "msappproxy.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112136,
-          "domain": "msappproxy.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112137,
-          "domain": "msauth.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112138,
-          "domain": "msauth.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112139,
-          "domain": "msauthimages.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112140,
-          "domain": "msauthimages.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112141,
-          "domain": "msecnd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112142,
-          "domain": "msecnd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112143,
-          "domain": "msedge.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112144,
-          "domain": "msedge.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112145,
-          "domain": "msft.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112146,
-          "domain": "msft.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112147,
-          "domain": "msftauth.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112148,
-          "domain": "msftauth.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112149,
-          "domain": "msftauthimages.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112150,
-          "domain": "msftauthimages.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112151,
-          "domain": "msftidentity.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112152,
-          "domain": "msftidentity.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112153,
-          "domain": "msidentity.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112154,
-          "domain": "msidentity.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112155,
-          "domain": "msn.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112156,
-          "domain": "msn.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112157,
-          "domain": "msn.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112158,
-          "domain": "msn.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112159,
-          "domain": "msocdn.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112160,
-          "domain": "msocdn.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112161,
-          "domain": "msocsp.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112162,
-          "domain": "msocsp.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112163,
-          "domain": "mstea.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112164,
-          "domain": "mstea.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112165,
-          "domain": "o365weve.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112166,
-          "domain": "o365weve.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112167,
-          "domain": "oaspapps.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112168,
-          "domain": "oaspapps.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112169,
-          "domain": "office.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112170,
-          "domain": "office.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112171,
-          "domain": "office.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112172,
-          "domain": "office.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112173,
-          "domain": "office365.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112174,
-          "domain": "office365.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112175,
-          "domain": "officeppe.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112176,
-          "domain": "officeppe.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112177,
-          "domain": "omniroot.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112178,
-          "domain": "omniroot.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112179,
-          "domain": "onedrive.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112180,
-          "domain": "onedrive.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112181,
-          "domain": "onenote.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112182,
-          "domain": "onenote.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112183,
-          "domain": "onenote.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112184,
-          "domain": "onenote.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112185,
-          "domain": "onestore.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112186,
-          "domain": "onestore.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112187,
-          "domain": "outlook.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112188,
-          "domain": "outlook.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112189,
-          "domain": "outlookmobile.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112190,
-          "domain": "outlookmobile.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112191,
-          "domain": "phonefactor.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112192,
-          "domain": "phonefactor.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112193,
-          "domain": "public-trust.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112194,
-          "domain": "public-trust.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112195,
-          "domain": "sfbassets.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112196,
-          "domain": "sfbassets.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112197,
-          "domain": "sfx.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112198,
-          "domain": "sfx.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112199,
-          "domain": "sharepoint.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112200,
-          "domain": "sharepoint.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112201,
-          "domain": "sharepointonline.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112202,
-          "domain": "sharepointonline.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112203,
-          "domain": "skype.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112204,
-          "domain": "skype.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112205,
-          "domain": "skypeassets.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112206,
-          "domain": "skypeassets.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112207,
-          "domain": "skypeforbusiness.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112208,
-          "domain": "skypeforbusiness.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112209,
-          "domain": "staffhub.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112210,
-          "domain": "staffhub.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112211,
-          "domain": "svc.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112212,
-          "domain": "svc.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112213,
-          "domain": "sway-cdn.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112214,
-          "domain": "sway-cdn.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112215,
-          "domain": "sway-extensions.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112216,
-          "domain": "sway-extensions.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112217,
-          "domain": "sway.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112218,
-          "domain": "sway.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112219,
-          "domain": "trafficmanager.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112220,
-          "domain": "trafficmanager.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112221,
-          "domain": "uservoice.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112222,
-          "domain": "uservoice.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112223,
-          "domain": "virtualearth.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112224,
-          "domain": "virtualearth.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112225,
-          "domain": "visualstudio.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112226,
-          "domain": "visualstudio.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112227,
-          "domain": "windows-ppe.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112228,
-          "domain": "windows-ppe.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112229,
-          "domain": "windows.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112230,
-          "domain": "windows.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112231,
-          "domain": "windows.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112232,
-          "domain": "windows.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112233,
-          "domain": "windowsazure.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112234,
-          "domain": "windowsazure.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112235,
-          "domain": "windowsupdate.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112236,
-          "domain": "windowsupdate.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112237,
-          "domain": "wunderlist.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112238,
-          "domain": "wunderlist.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112239,
-          "domain": "yammer.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112240,
-          "domain": "yammer.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112241,
-          "domain": "yammerusercontent.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112242,
-          "domain": "yammerusercontent.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -1565,272 +347,6 @@
           "id": 100706,
           "domain": "www.apple.com.cn",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112267,
-          "domain": "apple.comscoreresearch.com",
-          "match": "exact",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112268,
-          "domain": "apple.comscoreresearch.com",
-          "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112269,
-          "domain": "aaplimg.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112270,
-          "domain": "aaplimg.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112271,
-          "domain": "akadns.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112272,
-          "domain": "akadns.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112273,
-          "domain": "apple-cloudkit.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112274,
-          "domain": "apple-cloudkit.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112275,
-          "domain": "apple-dns.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112276,
-          "domain": "apple-dns.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112277,
-          "domain": "apple-mapkit.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112278,
-          "domain": "apple-mapkit.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112279,
-          "domain": "apple.co",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112280,
-          "domain": "apple.co",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112281,
-          "domain": "apple.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112282,
-          "domain": "apple.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112283,
-          "domain": "apple.com.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112284,
-          "domain": "apple.com.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112285,
-          "domain": "apple.news",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112286,
-          "domain": "apple.news",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112287,
-          "domain": "appstore.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112288,
-          "domain": "appstore.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112289,
-          "domain": "cdn-apple.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112290,
-          "domain": "cdn-apple.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112291,
-          "domain": "crashlytics.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112292,
-          "domain": "crashlytics.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112293,
-          "domain": "icloud-content.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112294,
-          "domain": "icloud-content.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112295,
-          "domain": "icloud.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112296,
-          "domain": "icloud.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112297,
-          "domain": "icloud.com.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112298,
-          "domain": "icloud.com.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112299,
-          "domain": "itunes.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112300,
-          "domain": "itunes.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112301,
-          "domain": "me.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112302,
-          "domain": "me.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112303,
-          "domain": "mzstatic.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112304,
-          "domain": "mzstatic.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -2297,6 +813,20 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 130003,
+          "domain": "open.douyin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130004,
+          "domain": "open.douyin.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
         }
       ]
     },
@@ -2497,244 +1027,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 112043,
-          "domain": "netflix.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112044,
-          "domain": "netflix.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112045,
-          "domain": "netflix.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112046,
-          "domain": "netflix.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112047,
-          "domain": "netflixdnstest0.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112048,
-          "domain": "netflixdnstest0.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112049,
-          "domain": "netflixdnstest1.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112050,
-          "domain": "netflixdnstest1.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112051,
-          "domain": "netflixdnstest2.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112052,
-          "domain": "netflixdnstest2.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112053,
-          "domain": "netflixdnstest3.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112054,
-          "domain": "netflixdnstest3.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112055,
-          "domain": "netflixdnstest4.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112056,
-          "domain": "netflixdnstest4.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112057,
-          "domain": "netflixdnstest5.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112058,
-          "domain": "netflixdnstest5.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112059,
-          "domain": "netflixdnstest6.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112060,
-          "domain": "netflixdnstest6.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112061,
-          "domain": "netflixdnstest7.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112062,
-          "domain": "netflixdnstest7.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112063,
-          "domain": "netflixdnstest8.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112064,
-          "domain": "netflixdnstest8.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112065,
-          "domain": "netflixdnstest9.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112066,
-          "domain": "netflixdnstest9.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112067,
-          "domain": "nflxext.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112068,
-          "domain": "nflxext.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112069,
-          "domain": "nflximg.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112070,
-          "domain": "nflximg.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112071,
-          "domain": "nflximg.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112072,
-          "domain": "nflximg.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112073,
-          "domain": "nflxso.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112074,
-          "domain": "nflxso.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112075,
-          "domain": "nflxvideo.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112076,
-          "domain": "nflxvideo.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -2837,20 +1129,6 @@
           "port": 80
         },
         {
-          "id": 102203,
-          "domain": "discord.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 102204,
-          "domain": "discord.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
           "id": 102205,
           "domain": "discord.gg",
           "match": "exact",
@@ -2941,90 +1219,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 112077,
-          "domain": "t.me",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112078,
-          "domain": "t.me",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112079,
-          "domain": "tdesktop.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112080,
-          "domain": "tdesktop.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112081,
-          "domain": "telegra.ph",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112082,
-          "domain": "telegra.ph",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112083,
-          "domain": "telegram.me",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112084,
-          "domain": "telegram.me",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112085,
-          "domain": "telegram.org",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112086,
-          "domain": "telegram.org",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112087,
-          "domain": "telesco.pe",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112088,
-          "domain": "telesco.pe",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -3047,20 +1241,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 102403,
-          "domain": "slack.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 102404,
-          "domain": "slack.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -3081,20 +1261,6 @@
           "id": 102502,
           "domain": "zoom.us",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 102503,
-          "domain": "zoom.us",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 102504,
-          "domain": "zoom.us",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -3209,174 +1375,6 @@
           "id": 102706,
           "domain": "api.onedrive.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112243,
-          "domain": "livefilestore.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112244,
-          "domain": "livefilestore.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112245,
-          "domain": "oneclient.sfx.ms",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112246,
-          "domain": "oneclient.sfx.ms",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112247,
-          "domain": "onedrive.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112248,
-          "domain": "onedrive.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112249,
-          "domain": "onedrive.live.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112250,
-          "domain": "onedrive.live.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112251,
-          "domain": "photos.live.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112252,
-          "domain": "photos.live.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112253,
-          "domain": "sharepoint.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112254,
-          "domain": "sharepoint.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112255,
-          "domain": "sharepointonline.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112256,
-          "domain": "sharepointonline.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112257,
-          "domain": "skydrive.wns.windows.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112258,
-          "domain": "skydrive.wns.windows.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112259,
-          "domain": "spoprod-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112260,
-          "domain": "spoprod-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112261,
-          "domain": "storage.live.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112262,
-          "domain": "storage.live.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112263,
-          "domain": "storage.msn.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112264,
-          "domain": "storage.msn.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112265,
-          "domain": "microsoftpersonalcontent.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112266,
-          "domain": "microsoftpersonalcontent.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -3637,20 +1635,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 103303,
-          "domain": "huggingface.co",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 103304,
-          "domain": "huggingface.co",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -3698,146 +1682,6 @@
         {
           "id": 103406,
           "domain": "platform.openai.com",
-          "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112021,
-          "domain": "ai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112022,
-          "domain": "ai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112023,
-          "domain": "chatgpt.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112024,
-          "domain": "chatgpt.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112025,
-          "domain": "auth0.openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112026,
-          "domain": "auth0.openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112027,
-          "domain": "chat.openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112028,
-          "domain": "chat.openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112029,
-          "domain": "chat.openai.com.cdn.cloudflare.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112030,
-          "domain": "chat.openai.com.cdn.cloudflare.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112031,
-          "domain": "ios.chat.openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112032,
-          "domain": "ios.chat.openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112033,
-          "domain": "openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112034,
-          "domain": "openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112035,
-          "domain": "pay.openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112036,
-          "domain": "pay.openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112037,
-          "domain": "platform.openai.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112038,
-          "domain": "platform.openai.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112039,
-          "domain": "openaiapi-site.azureedge.net",
-          "match": "exact",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112040,
-          "domain": "openaiapi-site.azureedge.net",
           "match": "exact",
           "evidence": "http",
           "port": 80
@@ -4079,20 +1923,6 @@
           "port": 80
         },
         {
-          "id": 103903,
-          "domain": "steampowered.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 103904,
-          "domain": "steampowered.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
           "id": 103905,
           "domain": "steamcommunity.com",
           "match": "exact",
@@ -4103,20 +1933,6 @@
           "id": 103906,
           "domain": "steamcommunity.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 103907,
-          "domain": "steamcommunity.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 103908,
-          "domain": "steamcommunity.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         },
@@ -4135,422 +1951,16 @@
           "port": 80
         },
         {
-          "id": 103911,
-          "domain": "steamstatic.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 103912,
-          "domain": "steamstatic.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112367,
-          "domain": "steambroadcast.akamaized.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112368,
-          "domain": "steambroadcast.akamaized.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112369,
-          "domain": "steamcdn-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112370,
-          "domain": "steamcdn-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112371,
-          "domain": "steamcommunity-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112372,
-          "domain": "steamcommunity-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112373,
-          "domain": "steampipe.akamaized.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112374,
-          "domain": "steampipe.akamaized.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112375,
-          "domain": "steamstore-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112376,
-          "domain": "steamstore-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112377,
-          "domain": "steamusercontent-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112378,
-          "domain": "steamusercontent-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112379,
-          "domain": "steamuserimages-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112380,
-          "domain": "steamuserimages-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112381,
-          "domain": "steamvideo-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112382,
-          "domain": "steamvideo-a.akamaihd.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112383,
-          "domain": "cdn-ali.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112384,
-          "domain": "cdn-ali.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112385,
-          "domain": "st.dl.bscstorage.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112386,
-          "domain": "st.dl.bscstorage.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112387,
-          "domain": "st.dl.eccdnx.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112388,
-          "domain": "st.dl.eccdnx.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112389,
-          "domain": "st.dl.pinyuncloud.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112390,
-          "domain": "st.dl.pinyuncloud.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112391,
-          "domain": "steampipe.steamcontent.tnkjmec.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112392,
-          "domain": "steampipe.steamcontent.tnkjmec.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112393,
-          "domain": "dl.steam.clngaa.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112394,
-          "domain": "dl.steam.clngaa.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112395,
-          "domain": "dl.steam.ksyna.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112396,
-          "domain": "dl.steam.ksyna.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112397,
-          "domain": "cdn-qc.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112398,
-          "domain": "cdn-qc.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112399,
-          "domain": "csgo.wmsj.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112400,
-          "domain": "csgo.wmsj.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112401,
-          "domain": "dota2.wmsj.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112402,
-          "domain": "dota2.wmsj.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112403,
-          "domain": "wmsjsteam.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112404,
-          "domain": "wmsjsteam.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112405,
-          "domain": "cdn-ws.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112406,
-          "domain": "cdn-ws.content.steamchina.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112407,
-          "domain": "steampowered.com.8686c.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112408,
-          "domain": "steampowered.com.8686c.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112409,
-          "domain": "steamstatic.com.8686c.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112410,
-          "domain": "steamstatic.com.8686c.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112411,
-          "domain": "steamcontent.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112412,
-          "domain": "steamcontent.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112413,
-          "domain": "cdn.ubi.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112414,
-          "domain": "cdn.ubi.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112415,
-          "domain": "szbdyd.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112416,
-          "domain": "szbdyd.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112417,
-          "domain": "pin-river.data.ea.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112418,
-          "domain": "pin-river.data.ea.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112419,
+          "id": 130005,
           "domain": "api.steampowered.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
         },
         {
-          "id": 112420,
+          "id": 130006,
           "domain": "api.steampowered.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112421,
-          "domain": "cm.steampowered.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112422,
-          "domain": "cm.steampowered.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112423,
-          "domain": "steamserver.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112424,
-          "domain": "steamserver.net",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -4651,20 +2061,6 @@
           "id": 104106,
           "domain": "battle.net",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 104107,
-          "domain": "battle.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 104108,
-          "domain": "battle.net",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -5083,34 +2479,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 105103,
-          "domain": "claude.ai",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 105104,
-          "domain": "claude.ai",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112041,
-          "domain": "anthropic.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112042,
-          "domain": "anthropic.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -5131,20 +2499,6 @@
           "id": 105202,
           "domain": "chatgpt.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 105203,
-          "domain": "chatgpt.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 105204,
-          "domain": "chatgpt.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         },
@@ -5181,20 +2535,6 @@
           "id": 105302,
           "domain": "deepseek.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 105303,
-          "domain": "deepseek.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 105304,
-          "domain": "deepseek.com",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -6307,20 +3647,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 108503,
-          "domain": "wikipedia.org",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 108504,
-          "domain": "wikipedia.org",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -6689,48 +4015,6 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
-        },
-        {
-          "id": 112305,
-          "domain": "bing.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112306,
-          "domain": "bing.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112307,
-          "domain": "copilot.cloud.microsoft",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112308,
-          "domain": "copilot.cloud.microsoft",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112309,
-          "domain": "copilot.microsoft.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112310,
-          "domain": "copilot.microsoft.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
         }
       ]
     },
@@ -6851,398 +4135,6 @@
           "id": 109904,
           "domain": "www.xbox.com",
           "match": "exact",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112311,
-          "domain": "forzamotorsport.net",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112312,
-          "domain": "forzamotorsport.net",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112313,
-          "domain": "forzaracingchampionship.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112314,
-          "domain": "forzaracingchampionship.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112315,
-          "domain": "forzarc.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112316,
-          "domain": "forzarc.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112317,
-          "domain": "gamepass.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112318,
-          "domain": "gamepass.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112319,
-          "domain": "msgamestudios.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112320,
-          "domain": "msgamestudios.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112321,
-          "domain": "orithegame.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112322,
-          "domain": "orithegame.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112323,
-          "domain": "renovacionxboxlive.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112324,
-          "domain": "renovacionxboxlive.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112325,
-          "domain": "tellmewhygame.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112326,
-          "domain": "tellmewhygame.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112327,
-          "domain": "xbox.co",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112328,
-          "domain": "xbox.co",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112329,
-          "domain": "xbox.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112330,
-          "domain": "xbox.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112331,
-          "domain": "xbox.eu",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112332,
-          "domain": "xbox.eu",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112333,
-          "domain": "xbox.org",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112334,
-          "domain": "xbox.org",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112335,
-          "domain": "xbox360.co",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112336,
-          "domain": "xbox360.co",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112337,
-          "domain": "xbox360.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112338,
-          "domain": "xbox360.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112339,
-          "domain": "xbox360.eu",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112340,
-          "domain": "xbox360.eu",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112341,
-          "domain": "xbox360.org",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112342,
-          "domain": "xbox360.org",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112343,
-          "domain": "xboxab.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112344,
-          "domain": "xboxab.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112345,
-          "domain": "xboxgamepass.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112346,
-          "domain": "xboxgamepass.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112347,
-          "domain": "xboxgamestudios.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112348,
-          "domain": "xboxgamestudios.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112349,
-          "domain": "xboxlive.cn",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112350,
-          "domain": "xboxlive.cn",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112351,
-          "domain": "xboxlive.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112352,
-          "domain": "xboxlive.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112353,
-          "domain": "xboxone.co",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112354,
-          "domain": "xboxone.co",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112355,
-          "domain": "xboxone.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112356,
-          "domain": "xboxone.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112357,
-          "domain": "xboxone.eu",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112358,
-          "domain": "xboxone.eu",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112359,
-          "domain": "xboxplayanywhere.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112360,
-          "domain": "xboxplayanywhere.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112361,
-          "domain": "xboxservices.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112362,
-          "domain": "xboxservices.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112363,
-          "domain": "xboxstudios.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112364,
-          "domain": "xboxstudios.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112365,
-          "domain": "xbx.lv",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112366,
-          "domain": "xbx.lv",
-          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -8006,21 +4898,49 @@
     },
     {
       "id": 1121,
-      "name": "地下城与勇士",
-      "category": "游戏",
+      "name": "Perplexity",
+      "category": "AI",
       "learnable": false,
       "rules": [
         {
-          "id": 112425,
-          "domain": "dnf.qq.com",
-          "match": "subdomains",
+          "id": 130110,
+          "domain": "perplexity.ai",
+          "match": "exact",
           "evidence": "tls",
           "port": 443
         },
         {
-          "id": 112426,
-          "domain": "dnf.qq.com",
-          "match": "subdomains",
+          "id": 130111,
+          "domain": "perplexity.ai",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130112,
+          "domain": "www.perplexity.ai",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130113,
+          "domain": "www.perplexity.ai",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130114,
+          "domain": "api.perplexity.ai",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130115,
+          "domain": "api.perplexity.ai",
+          "match": "exact",
           "evidence": "http",
           "port": 80
         }
@@ -8028,63 +4948,21 @@
     },
     {
       "id": 1122,
-      "name": "原神",
-      "category": "游戏",
+      "name": "Gemini",
+      "category": "AI",
       "learnable": false,
       "rules": [
         {
-          "id": 112427,
-          "domain": "yuanshen.com",
-          "match": "subdomains",
+          "id": 130116,
+          "domain": "gemini.google.com",
+          "match": "exact",
           "evidence": "tls",
           "port": 443
         },
         {
-          "id": 112428,
-          "domain": "yuanshen.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112429,
-          "domain": "mihoyo.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112430,
-          "domain": "mihoyo.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112431,
-          "domain": "hoyoverse.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112432,
-          "domain": "hoyoverse.com",
-          "match": "subdomains",
-          "evidence": "http",
-          "port": 80
-        },
-        {
-          "id": 112433,
-          "domain": "genshinimpact.com",
-          "match": "subdomains",
-          "evidence": "tls",
-          "port": 443
-        },
-        {
-          "id": 112434,
-          "domain": "genshinimpact.com",
-          "match": "subdomains",
+          "id": 130117,
+          "domain": "gemini.google.com",
+          "match": "exact",
           "evidence": "http",
           "port": 80
         }
@@ -8092,21 +4970,171 @@
     },
     {
       "id": 1123,
-      "name": "钉钉",
-      "category": "办公",
+      "name": "WhatsApp",
+      "category": "即时通讯",
       "learnable": false,
       "rules": [
         {
-          "id": 112435,
-          "domain": "dingtalk.com",
-          "match": "subdomains",
+          "id": 130118,
+          "domain": "whatsapp.com",
+          "match": "exact",
           "evidence": "tls",
           "port": 443
         },
         {
-          "id": 112436,
-          "domain": "dingtalk.com",
-          "match": "subdomains",
+          "id": 130119,
+          "domain": "whatsapp.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130120,
+          "domain": "www.whatsapp.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130121,
+          "domain": "www.whatsapp.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130122,
+          "domain": "web.whatsapp.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130123,
+          "domain": "web.whatsapp.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "id": 1124,
+      "name": "Signal",
+      "category": "即时通讯",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 130124,
+          "domain": "signal.org",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130125,
+          "domain": "signal.org",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130126,
+          "domain": "www.signal.org",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130127,
+          "domain": "www.signal.org",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "id": 1125,
+      "name": "TikTok",
+      "category": "短视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 130128,
+          "domain": "tiktok.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130129,
+          "domain": "tiktok.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130130,
+          "domain": "www.tiktok.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130131,
+          "domain": "www.tiktok.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "id": 1126,
+      "name": "Grok",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 130132,
+          "domain": "grok.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130133,
+          "domain": "grok.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130134,
+          "domain": "x.ai",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130135,
+          "domain": "x.ai",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 130136,
+          "domain": "www.x.ai",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130137,
+          "domain": "www.x.ai",
+          "match": "exact",
           "evidence": "http",
           "port": 80
         }
@@ -8124,21 +5152,73 @@
       "name": "阿里云公共 DNS",
       "category": "DNS",
       "learnable": false,
-      "rules": []
+      "rules": [
+        {
+          "id": 130103,
+          "domain": "dns.alidns.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130104,
+          "domain": "dns.alidns.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 853
+        }
+      ]
     },
     {
       "id": 2003,
       "name": "Google Public DNS",
       "category": "DNS",
       "learnable": false,
-      "rules": []
+      "rules": [
+        {
+          "id": 130105,
+          "domain": "dns.google",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130106,
+          "domain": "dns.google",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 853
+        }
+      ]
     },
     {
       "id": 2004,
       "name": "Cloudflare DNS",
       "category": "DNS",
       "learnable": false,
-      "rules": []
+      "rules": [
+        {
+          "id": 130107,
+          "domain": "cloudflare-dns.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130108,
+          "domain": "one.one.one.one",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 130109,
+          "domain": "one.one.one.one",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 853
+        }
+      ]
     }
   ],
   "endpoints": [

@@ -19,7 +19,8 @@ DOMAIN_RE = re.compile(r"^(DOMAIN|DOMAIN-SUFFIX),([^,\s]+)(?:,.*)?$")
 
 # Public lists with focused application scope. The OAF implementation is used
 # as an architectural reference only. Its binary/online feature libraries are
-# intentionally excluded from this public catalogue.
+# intentionally excluded from this public catalogue. These lists are input
+# hints, not an authority for ownership of shared CDN or cloud domains.
 LISTS = {
     "Github.list": 1001,
     "Openai.list": 1034,
@@ -36,24 +37,29 @@ LISTS = {
 }
 
 # Shared infrastructure is intentionally excluded from a single-app match.
+# Keep this conservative because a broad suffix can mislabel unrelated apps.
 EXCLUDE = {
     "challenges.cloudflare.com", "featuregates.org", "identrust.com",
     "intercom.io", "js.intercomcdn.com", "invoice.stripe.com",
     "stripe.com", "cdn.auth0.com", "fast.com",
+    "github.io", "git.io", "githubusercontent.com", "githubapp.com",
+    "azure.com", "azureedge.net", "trafficmanager.net", "windows.net",
+    "microsoftonline.com", "office.com", "office.net", "sharepoint.com",
+    "cloudfront.net", "akamaized.net", "fastly.net",
 }
 
 MANUAL = {
-    1121: {
+    1101: {
         "name": "地下城与勇士", "category": "游戏", "learnable": False,
-        "domains": ["dnf.qq.com"],
+        "domains": ["dnf.qq.com", "dnf.game.qq.com"],
         "source": "public application name reference and manually reviewed domain",
     },
-    1122: {
+    1104: {
         "name": "原神", "category": "游戏", "learnable": False,
-        "domains": ["yuanshen.com", "mihoyo.com", "hoyoverse.com", "genshinimpact.com"],
+        "domains": ["ys.mihoyo.com", "genshin.hoyoverse.com"],
         "source": "public application domains, manually reviewed",
     },
-    1123: {
+    1046: {
         "name": "钉钉", "category": "办公", "learnable": False,
         "domains": ["dingtalk.com"],
         "source": "public application domain, manually reviewed",
@@ -124,7 +130,10 @@ def main():
         service = services[service_id]
         before = len(service["rules"])
         for domain in meta["domains"]:
-            add_rule(service, domain, "DOMAIN-SUFFIX", next_id)
+            # Explicit application hosts are safer than importing an entire
+            # organization suffix. The catalogue can add subdomains later
+            # after a host has been reviewed.
+            add_rule(service, domain, "DOMAIN", next_id)
         if len(service["rules"]) != before:
             imported.append({"manual": meta["source"], "service": service_id,
                              "added": len(service["rules"]) - before})

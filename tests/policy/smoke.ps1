@@ -22,6 +22,10 @@ $badCode = $LASTEXITCODE
 $ErrorActionPreference = $oldError
 if($badCode -eq 0){throw 'bad config accepted'}
 Remove-Item $bad -Force
+$badWan=Join-Path $env:TEMP 'flowloom-policy-bad-wan.conf'; Set-Content $badWan "lan br-lan 192.0.2.0/24`nwan 1 label wan0 - 198.51.100.2 0.0.0.0/0 10 1 extra`ngroup g main random 1`ndefault g`n"
+$ErrorActionPreference = 'Continue'; & $bin check $badWan 2>$null; $badWanCode = $LASTEXITCODE; $ErrorActionPreference = $oldError
+if($badWanCode -eq 0){throw 'extra wan field accepted'}
+Remove-Item $badWan -Force
 if($IsLinux){
   $learn = "192.0.2.130 198.51.100.10 tcp 443 7005 60`n192.0.2.130 198.51.100.11 tcp 443 9999 60`n"
   $learn | & $bin learn $cfg

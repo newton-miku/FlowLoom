@@ -91,7 +91,7 @@ INLINE int parse(struct __sk_buff *s, int down, struct packet *pkt)
     if (p+4 > end) return 2;
     k->sport = be16(p+(down?2:0));
     k->port = be16(p+(down?0:2));
-    return 0;
+    return k->sport && k->port ? 0 : 1;
 }
 
 INLINE int observe(struct __sk_buff *s, int down)
@@ -149,7 +149,8 @@ INLINE int observe(struct __sk_buff *s, int down)
             m->server_seq = 0;
             h->started++;
             if (pkt.k.proto==6 && (!syn || pkt.size)) m->flags = FL_MIDSTREAM;
-            else if (syn && opt->observe && (pkt.k.port==443 || (pkt.k.port==80 && opt->http))) {
+            else if (syn && opt->observe && (pkt.k.port==443 || pkt.k.port==853 ||
+                                             (pkt.k.port==80 && opt->http))) {
                 if (h->starts < opt->starts_per_cpu) {
                     h->starts++;
                     m->flags = FL_SAMPLE;
@@ -172,7 +173,7 @@ INLINE int observe(struct __sk_buff *s, int down)
             if (!opt->observe || (pkt.k.port==80 && !opt->http)) m->flags |= FL_NO_COPY;
             else if (!(m->flags & FL_ACKED) || (pkt.flags & (SYN|ACK|RST))!=ACK ||
                      pkt.ack!=m->server_seq) m->flags |= FL_NO_COPY;
-            else if (offset<FL_PREFIX && !(m->flags & FL_NO_COPY)) {
+            else if (offset<FL_PREFIX && m->copied<=FL_PREFIX && !(m->flags & FL_NO_COPY)) {
                 fl_u32 size = pkt.size;
                 if (size > FL_PREFIX-offset) size = FL_PREFIX-offset;
                 if (size > FL_PREFIX-m->copied) size = FL_PREFIX-m->copied;

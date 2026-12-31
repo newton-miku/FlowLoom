@@ -9,8 +9,8 @@ signatures.
 
 | source | revision | license | use |
 | --- | --- | --- | --- |
-| [newton-miku/clash_rules](https://github.com/newton-miku/clash_rules) | `48037ed9f8a4d3a37122850db9763e109a48e74a` | Attribution-ShareAlike 4.0 | Focused GitHub, OpenAI, Claude, Xbox and Steam list fragments |
-| [ACL4SSR/ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) | `a901ebd628df86146e4cea79a458b13c1c824843` | CC BY-SA 4.0 | Focused Apple, Microsoft, OneDrive, Bing, Netflix and Telegram fragments |
+| [newton-miku/clash_rules](https://github.com/newton-miku/clash_rules) | `48037ed9f8a4d3a37122850db9763e109a48e74a` | Repository license must be checked at import time | Focused GitHub, OpenAI, Claude, Xbox and Steam list fragments |
+| [ACL4SSR/ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) | `a901ebd628df86146e4cea79a458b13c1c824843` | CC BY-SA 4.0 where the repository's file and license cover the selected data | Focused Apple, Microsoft, OneDrive, Bing, Netflix and Telegram fragments |
 | [destan19/OpenAppFilter](https://github.com/destan19/OpenAppFilter) | `0f18d06115870973e446a4498ae7c33fab8f3ca2` | GPL-2.0 | Architecture and public implementation reference only |
 
 The source list files are not vendored. `engine/tools/import_public_rules.py`
@@ -28,12 +28,29 @@ opaque, versioned binary library with the documented FLR format.
 
 ## Current additions
 
-The catalogue now includes 127 services, 1,018 domain rules and 30 public DNS
-endpoint rules. The manually reviewed additions include Dungeon Fighter Online,
-Genshin Impact and DingTalk. Domain rules are evidence-bound to TLS SNI or HTTP
-Host and are not treated as proof when the connection is ECH-hidden or lacks
-observable handshake evidence.
+The catalogue now includes 130 services, 597 domain rules and 30 public DNS
+endpoint rules. The endpoint IDs for the original UDP/TCP DNS records are
+preserved. The manually reviewed additions include Feishu, Doubao, Steam API,
+Perplexity, Gemini, WhatsApp, Signal, TikTok, Grok and public DNS hostnames.
+Dungeon Fighter Online, Genshin Impact and DingTalk use their existing
+canonical service IDs.
 
-The catalogue remains CC BY-SA-derived where the source data requires it. The
-software and importer remain GPL-2.0-only. Changes to imported data should keep
-the source revision and a short review note in this document.
+The newer Perplexity, Gemini, WhatsApp, Signal, TikTok and Grok entries are
+manually curated exact-host probes. They are intentionally marked
+`learnable: false` until a future release adds service-specific ownership
+evidence and a stable first-party source link for each host.
+
+Rules deliberately avoid generic GitHub hosting, shared Microsoft/Azure/CDN
+infrastructure and company-wide miHoYo or HoYoverse roots. A host is assigned
+to one service where possible. Shared infrastructure is omitted when it cannot
+support a defensible application attribution. New services default to
+`learnable: false` when their hosts may be served through shared infrastructure.
+Domain rules are evidence-bound
+to TLS SNI or HTTP Host and are not treated as proof when the connection is
+ECH-hidden or lacks observable handshake evidence.
+
+The catalogue remains subject to the applicable upstream terms where selected
+source data is retained. The software and importer remain GPL-2.0-only. The
+importer does not claim a license for a source repository unless its checked-in
+license covers the selected file. Changes to imported data should keep the
+source revision and a short review note in this document.

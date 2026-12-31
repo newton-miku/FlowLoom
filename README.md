@@ -30,6 +30,12 @@ On OpenWrt, install `flowloom-core` for recognition and bounded records. Add
 The policy package is independent and can be removed while the recognition
 service continues to run.
 
+The Linux observer adapter is built with libbpf and requires a matching
+`observe.bpf.o` object. On a Linux build host, run `make -C observer all bpf`.
+OpenWrt starts the adapter only when that object is present under
+`/usr/lib/flowloom`, so a package without a kernel-matched object remains a
+safe count/replay installation.
+
 Required for the runtime policy controller are `nft` 1.0.9 or newer, `ip-full`, a Linux kernel with conntrack marks and policy routing, and CAP_NET_RAW only when active health probes are enabled. The engine itself has no network access and can be built without libpcap, Python or a regex runtime.
 
 ## Quick start in an isolated namespace
@@ -56,7 +62,7 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 - `engine/` bounded protocol evidence parser and offline rules
 - `policy/` multi-WAN compiler and controller
-- `observer/` eBPF TCX source and loader contract
+- `observer/` eBPF TCX source, libbpf loader and event contract
 - `app/` local control-plane integration
 - `ui/` LuCI and offline management interface
 - `openwrt/` package skeleton and init/ACL files
@@ -72,7 +78,7 @@ excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
 from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
 
-The current checked-in catalogue contains 127 services, 1,018 domain rules and
+The current checked-in catalogue contains 130 services, 597 domain rules and
 30 public DNS endpoint rules. Rebuild it with `engine/tools/rulec.py` after a
 reviewed data change.
 

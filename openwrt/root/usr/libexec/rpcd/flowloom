@@ -1,23 +1,23 @@
 #!/bin/sh
 set -eu
-STATE=/var/run/flowloom/status.json
+umask 077
+RUNDIR=/var/run/flowloom
+STATE="$RUNDIR/status.json"
+RECORDS="$RUNDIR/records.json"
+CATALOG="$RUNDIR/catalog.json"
 SETTINGS=/etc/config/flowloom.settings
-json_bool() { [ "$1" = 1 ] && printf true || printf false; }
+POLICY_CONFIG=/etc/config/flowloom.policy
+POLICY_BIN=/usr/sbin/flowloom-policy
+json_escape() { printf '%s' "$1" | awk 'BEGIN { first=1 } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); if (!first) printf "\\n"; printf "%s", $0; first=0 }'; }
+json_bool() { [ "$1" = 1 ] || [ "$1" = true ] && printf true || printf false; }
 read_setting() { key=$1; [ -r "$SETTINGS" ] && sed -n "s/^${key}=//p" "$SETTINGS" | tail -n 1 || true; }
+param() { key=$1; val=$(printf '%s\n' "$PARAMS" | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p; s/.*\"$key\"[[:space:]]*:[[:space:]]*\(true\|false\|[0-9][0-9]*\).*/\1/p" | head -n 1); [ -n "$val" ] && { printf '%s' "$val"; return; }; for arg in "$@"; do case "$arg" in "$key"=*) printf '%s' "${arg#*=}"; return;; esac; done; }
+ok() { printf '{"ok":true,"message":"%s"}\n' "$(json_escape "$1")"; }
+fail() { printf '{"ok":false,"message":"%s"}\n' "$(json_escape "$1")"; exit 1; }
 list() { printf '{"status":{},"records":{},"policy":{},"settings":{},"catalog":{},"configure":{},"detail":{},"route":{}}\n'; }
-call() {
-    method=$1
-    case "$method" in
-      status) if [ -r "$STATE" ]; then cat "$STATE"; else printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n'; fi ;;
-      records) if [ -r /var/run/flowloom/records.json ]; then cat /var/run/flowloom/records.json; else printf '{"rows":[],"evicted":0}\n'; fi ;;
-      policy) printf '{"config":"","state":{"active":false}}\n' ;;
-      settings)
-        enabled=$(read_setting enabled || true); interface=$(read_setting interface || true); profile=$(read_setting profile || true); mode=$(read_setting mode || true); learning=$(read_setting learning || true)
-        : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"
-        printf '{"enabled":'; json_bool "$enabled"; printf ',"interface":"%s","profile":"%s","mode":"%s","learning":' "$interface" "$profile" "$mode"; json_bool "$learning"; printf '}\n' ;;
-      catalog) if [ -r /usr/share/flowloom/services.json ]; then cat /usr/share/flowloom/services.json; else printf '{"services":[]}\n'; fi ;;
-      configure|detail|route) mkdir -p /var/run/flowloom; printf '{"ok":true,"message":"accepted by local controller"}\n' ;;
-      *) printf '{"ok":false,"message":"unknown method"}\n'; exit 1 ;;
-    esac
-}
-case "${1:-}" in list) list ;; call) shift; call "$@" ;; *) exit 1 ;; esac
+read_settings() { enabled=$(read_setting enabled); interface=$(read_setting interface); profile=$(read_setting profile); mode=$(read_setting mode); learning=$(read_setting learning); http=$(read_setting http); : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"; : "${http:=0}"; printf '{"enabled":'; json_bool "$enabled"; printf ',"interface":"%s","profile":"%s","mode":"%s","learning":' "$(json_escape "$interface")" "$(json_escape "$profile")" "$mode"; json_bool "$learning"; printf ',"http":'; json_bool "$http"; printf '}\n'; }
+policy_status() { if [ -x "$POLICY_BIN" ] && [ -r "$POLICY_CONFIG" ]; then state=$($POLICY_BIN status "$POLICY_CONFIG" 2>/dev/null || printf '{"active":false,"lines":[]}'); else state='{"active":false,"lines":[]}'; fi; config=; [ -r "$POLICY_CONFIG" ] && config=$(cat "$POLICY_CONFIG"); printf '{"config":"%s","state":%s}\n' "$(json_escape "$config")" "$state"; }
+write_settings() { mkdir -p "$(dirname "$SETTINGS")"; tmp="$SETTINGS.tmp.$$"; { printf 'enabled=%s\n' "$1"; printf 'interface=%s\n' "$2"; printf 'profile=%s\n' "$3"; printf 'mode=%s\n' "$4"; printf 'learning=%s\n' "$5"; printf 'http=%s\n' "$6"; } >"$tmp"; mv "$tmp" "$SETTINGS"; }
+route_call() { action=$(param action "$@"); config=$(param config "$@"); [ -n "$action" ] || fail "缺少 action"; case "$action" in plan) [ -n "$config" ] || config=$(cat "$POLICY_CONFIG" 2>/dev/null || true); [ -n "$config" ] || fail "没有策略配置"; tmp="$RUNDIR/rpc-policy-$$.conf"; printf '%s\n' "$config" >"$tmp"; plan=$($POLICY_BIN plan "$tmp" 2>&1) || { rm -f "$tmp"; fail "$plan"; }; rm -f "$tmp"; printf '{"ok":true,"message":"预览成功","preview":"%s"}\n' "$(json_escape "$plan")" ;; apply) [ -n "$config" ] || config=$(cat "$POLICY_CONFIG" 2>/dev/null || true); [ -n "$config" ] || fail "没有策略配置"; tmp="$RUNDIR/rpc-policy-$$.conf"; printf '%s\n' "$config" >"$tmp"; $POLICY_BIN check "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; fail "策略校验失败"; }; mkdir -p "$(dirname "$POLICY_CONFIG")"; mv "$tmp" "$POLICY_CONFIG"; $POLICY_BIN apply "$POLICY_CONFIG" >/dev/null 2>&1 || fail "策略应用失败"; ok "策略已应用" ;; stop) $POLICY_BIN stop >/dev/null 2>&1 || fail "策略停止失败"; ok "策略接管已停止" ;; *) fail "未知 route action" ;; esac; }
+call() { method=$1; shift || true; PARAMS=$(cat || true); for arg in "$@"; do PARAMS="$PARAMS $arg"; done; case "$method" in status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;; records) [ -r "$RECORDS" ] && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;; catalog) [ -r "$CATALOG" ] && cat "$CATALOG" || printf '{"services":[]}\n' ;; settings) read_settings ;; policy) policy_status ;; configure) enabled=$(param enabled "$@"); interface=$(param interface "$@"); profile=$(param profile "$@"); mode=$(param mode "$@"); learning=$(param learning "$@"); http=$(param http "$@"); : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"; : "${http:=0}"; case "$profile" in tiny|small|medium|large) ;; *) fail "无效 profile" ;; esac; case "$mode" in observe|count) ;; *) fail "无效 mode" ;; esac; write_settings "$enabled" "$interface" "$profile" "$mode" "$learning" "$http"; ok "设置已保存，服务将在下次启动时采用" ;; detail) seconds=$(param seconds "$@"); case "$seconds" in ''|*[!0-9]*) fail "seconds 必须是整数" ;; esac; [ "$seconds" -le 604800 ] || fail "seconds 超出范围"; mkdir -p "$RUNDIR"; tmp="$RUNDIR/detail.request.$$"; printf '%s\n' "$seconds" >"$tmp"; mv "$tmp" "$RUNDIR/detail.request"; [ "$seconds" = 0 ] && ok "已清空明细" || ok "明细已开启" ;; route) route_call "$@" ;; *) fail "unknown method" ;; esac; }
+case "${1:-}" in list) list ;; call) shift; [ $# -gt 0 ] || fail "missing method"; call "$@" ;; *) exit 1 ;; esac\n

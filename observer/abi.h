@@ -20,7 +20,9 @@ struct fl_key {
     fl_u8 client[16], remote[16];
     fl_u16 sport, port;
 };
+#ifndef __LINUX_BPF_H__
 struct bpf_spin_lock { fl_u32 val; };
+#endif
 enum fl_flags {
     FL_SAMPLE = 1, FL_ACKED = 2, FL_CLOSED = 4, FL_LOST = 8,
     FL_LIMIT = 16, FL_MIDSTREAM = 32, FL_NO_COPY = 64, FL_EXHAUSTED = 128

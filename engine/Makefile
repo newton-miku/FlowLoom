@@ -1,5 +1,5 @@
 CC ?= cc
-PYTHON ?= python3
+PYTHON ?= python
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror -Wpedantic
 CPPFLAGS ?= -Iinclude
 RULE_IMAGE ?= build/services.flr
