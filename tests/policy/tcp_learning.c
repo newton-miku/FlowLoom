@@ -168,7 +168,7 @@ static void consume(const char *path,int missing)
 
 static void wait_for_snapshot(const char *path,const char *saved)
 {
-    for(int i=0;i<100;i++){
+    for(int i=0;i<200;i++){
         FILE *f=fopen(path,"r");
         if(f){
             char row[256];
@@ -189,13 +189,39 @@ static void wait_for_snapshot(const char *path,const char *saved)
     require(0,"daemon learning timeout");
 }
 
+/* records.json is atomically published before learn.txt. Read the one row
+   available before opening further connections. Match the actual source
+   port as well as the evidence and both traffic directions. */
+static void verify_observation(const char *path,unsigned sport)
+{
+    char row[2048],port[32];
+    FILE *f=fopen(path,"r");
+    require(f&&fgets(row,sizeof row,f)&&fgetc(f)==EOF,"TCX record");
+    fclose(f);
+    snprintf(port,sizeof port,"\"sport\":%u,",sport);
+    require(strstr(row,"\"client\":\"" CLIENT "\"")&&strstr(row,port)&&
+            strstr(row,"\"dst\":\"" DESTINATION "\"")&&
+            strstr(row,"\"proto\":\"tcp\"")&&strstr(row,"\"port\":80,")&&
+            strstr(row,"\"host\":\"api.github.com\"")&&strstr(row,"\"id\":1001,")&&
+            strstr(row,"\"evidence\":\"http_host\"")&&!strstr(row,"},{"),
+            "TCX evidence for initial connection");
+    const char *up=strstr(row,"\"up_bytes\":\""),*down=strstr(row,"\"down_bytes\":\"");
+    unsigned long long sent=0,received=0;
+    require(up&&down&&sscanf(up,"\"up_bytes\":\"%llu",&sent)==1&&
+            sscanf(down,"\"down_bytes\":\"%llu",&received)==1&&
+            sent>=sizeof request-1&&received>=sizeof response-1,"bidirectional TCX counters");
+    printf("TCX observed HTTP Host api.github.com on source port %u, up=%llu down=%llu\n",
+           sport,sent,received);
+}
+
 int main(int argc,char **argv)
 {
-    if(argc!=6)return 2;
+    if(argc!=7||(strcmp(argv[6],"fixture")&&strcmp(argv[6],"tcx")))return 2;
     alarm(30);
     controller=argv[1];
     config=argv[2];
-    const char *socket_path=argv[3],*snapshot=argv[4],*copy=argv[5];
+    const char *source=argv[3],*snapshot=argv[4],*copy=argv[5];
+    int real_observer=!strcmp(argv[6],"tcx");
     router=open("/proc/self/ns/net",O_RDONLY|O_CLOEXEC);
     client=open("/var/run/netns/fl_client",O_RDONLY|O_CLOEXEC);
     int peer=open("/var/run/netns/fl_peer",O_RDONLY|O_CLOEXEC);
@@ -204,8 +230,9 @@ int main(int argc,char **argv)
     require(!listen(listener,8),"listen HTTP peer");
 
     struct connection initial=establish(CLIENT,1);
-    observe(&initial,socket_path);
+    if(!real_observer)observe(&initial,source);
     wait_for_snapshot(snapshot,copy);
+    if(real_observer)verify_observation(source,initial.sport);
     consume(snapshot,0);
     keep_alive(&initial);
     struct connection learned=establish(CLIENT,2);

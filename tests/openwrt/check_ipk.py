@@ -65,6 +65,13 @@ def verify(pkg, ipk, root):
     control = files(outer["control.tar.gz"][1])
     info = Parser().parsestr(control["control"][1].decode())
     assert info["Package"] == pkg and info["Architecture"] == ARCH, info.as_string()
+    assert info["Source"] == "package/flowloom", info.as_string()
+    if pkg == "flowloom-policy":
+        mode, script = control["prerm-pkg"]
+        assert mode & 0o111, oct(mode)
+        subprocess.run(["sh", ROOT / "tests/openwrt/prerm.sh"], input=script, check=True)
+    else:
+        assert "prerm-pkg" not in control, pkg
     assert ipk.name == f"{pkg}_{info['Version']}_{ARCH}.ipk", ipk
     deps = {entry.strip() for entry in info["Depends"].split(",")}
     assert deps == PACKAGES[pkg], (pkg, deps, PACKAGES[pkg])

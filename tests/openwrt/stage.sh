@@ -36,6 +36,7 @@ stage:
 	$(call Package/flowloom-core/install,$(PKG_BUILD_DIR)/core)
 	$(if $(CONFIG_PACKAGE_flowloom-policy),$(call Package/flowloom-policy/install,$(PKG_BUILD_DIR)/policy))
 	$(call Package/luci-app-flowloom/install,$(PKG_BUILD_DIR)/ui)
+	$(file >$(TOPDIR)/prerm,$(Package/flowloom-policy/prerm))
 EOF
 stage() {
     make --no-print-directory -C "$T" -f test.mk TOPDIR="$T" PKG_BUILD_DIR="$T/$1" \
@@ -52,6 +53,7 @@ stage() {
 }
 export LC_ALL=C
 stage little '' m
+sh "$ROOT/tests/openwrt/prerm.sh" <"$T/prerm"
 stage big y ''
 [ ! -e "$T/big/flowloom-policy" ]
 cd "$T/little"

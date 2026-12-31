@@ -60,6 +60,16 @@ define Package/flowloom-policy/conffiles
 /etc/config/flowloom.policy
 endef
 
+# OpenWrt's default_prerm returns the package hook's exit code and ignores
+# the later init stop result. Propagate failed cleanup before losing the
+# controller. Never touch host networking during offline image construction.
+define Package/flowloom-policy/prerm
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT:-}" ] && [ -e /var/run/flowloom-policy/state ]; then
+    /etc/init.d/flowloom-policy stop || exit 1
+fi
+endef
+
 define Package/luci-app-flowloom
   SOURCE:=package/flowloom
   SECTION:=luci

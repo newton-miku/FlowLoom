@@ -1,7 +1,14 @@
 #!/bin/sh
 # Root-only integration test. Every command that can touch networking runs in
 # a dedicated network namespace. Runtime files are hidden by a mount namespace.
+# Pass --tcx to run the real observer integration independently. Build with
+# make -C policy && make -C app all && make -C observer all bpf
 set -eu
+case "$#:${1-}" in
+    0:) mode=fixture ;;
+    1:--tcx) mode=tcx ;;
+    *) echo "usage: sh tests/policy/netns.sh [--tcx]" >&2; exit 2 ;;
+esac
 [ "$(id -u)" -eq 0 ] || { echo "policy netns test requires root" >&2; exit 77; }
 for command_name in ip nft unshare mount grep cc; do
     command -v "$command_name" >/dev/null 2>&1 || { echo "missing test dependency: $command_name" >&2; exit 77; }
@@ -11,10 +18,16 @@ BIN=${FLOWLOOM_POLICY_BIN:-$ROOT/policy/flowloom-policy}
 [ -x "$BIN" ] || { echo "build flowloom-policy first" >&2; exit 2; }
 [ -x "$ROOT/app/flowloomd" ] || { echo "build flowloomd first with make -C app all" >&2; exit 2; }
 [ -r "$ROOT/engine/build/services.flr" ] || { echo "missing service catalogue" >&2; exit 2; }
+if [ "$mode" = tcx ]; then
+    [ -x "$ROOT/observer/flowloom-observer" ] || { echo "build observer/flowloom-observer first" >&2; exit 2; }
+    [ -r "$ROOT/observer/observe.bpf.o" ] || { echo "build observer/observe.bpf.o first" >&2; exit 2; }
+fi
 TMP=$(mktemp -d)
 cleanup() { status=$?; set +e; rm -rf "$TMP"; exit "$status"; }
 trap cleanup EXIT INT TERM
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/udp_probe.c" -o "$TMP/udp-probe"
+if [ "$mode" = fixture ]; then
+    cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/udp_probe.c" -o "$TMP/udp-probe"
+fi
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/tcp_learning.c" -o "$TMP/tcp-learning"
 cat >"$TMP/policy.conf" <<'EOF'
 lan lan 192.0.2.0/24
@@ -29,7 +42,7 @@ EOF
 cat >"$TMP/in-netns.sh" <<'EOF'
 #!/bin/sh
 set -eu
-BIN=$1; CFG=$2; ROOT=$3
+BIN=$1; CFG=$2; ROOT=$3; mode=$4
 RUN=/var/run/flowloom-policy
 fail() { echo "policy netns test: $*" >&2; exit 1; }
 assert_no() { if "$@"; then fail "unexpected success: $*"; fi; }
@@ -43,6 +56,9 @@ mount --make-rprivate /
 mount -t tmpfs -o mode=0755 flowloom-private-run /run
 mkdir -p /var/run/flowloom-policy
 mount -t tmpfs -o mode=0700 flowloom-policy-test /var/run/flowloom-policy
+# The ordinary suite includes validation and fault-injection cases. TCX
+# uses only the common router, peer and TCP fixture below.
+controller_suite() {
 for example in "$ROOT/policy/example.conf" "$ROOT/examples/policy.conf"; do
     "$BIN" nft "$example" > "$CFG.nft"
     nft -c -f "$CFG.nft"
@@ -140,9 +156,9 @@ exec ip "$@"
 WRAP
 chmod 0755 "$CFG.bin/nft" "$CFG.bin/ip"
 fail_mode() {
-    mode=$1
+    failure=$1
     shift
-    env PATH="$CFG.bin:$SAVED_PATH" FAIL_MODE="$mode" "$BIN" "$@"
+    env PATH="$CFG.bin:$SAVED_PATH" FAIL_MODE="$failure" "$BIN" "$@"
 }
 assert_no fail_mode commit apply "$CFG"
 assert_no fail_mode insert apply "$CFG"
@@ -265,6 +281,13 @@ ip -6 rule show priority 11002 | grep 'lookup 1002' >/dev/null || fail "missing 
 nft delete table inet flowloom
 ip -6 route del default dev wan1 proto 196 table 1002
 "$BIN" stop "$CFG.v6" || fail "stop with missing table or route"
+}
+
+if [ "$mode" = fixture ]; then
+    controller_suite
+else
+    ip link set lo up
+fi
 
 # End-to-end proof through isolated client and peer namespaces. A separate
 # fixture owns masquerading and validates both the packet and connection bits.
@@ -329,14 +352,57 @@ STATE=$(dirname "$CFG")/daemon
 "$ROOT/app/flowloomd" --profile tiny --interface lanp --learning --http \
     --state-dir "$STATE" --rules "$ROOT/engine/build/services.flr" &
 daemon=$!
-trap 'kill "$daemon" 2>/dev/null || true; wait "$daemon" 2>/dev/null || true' EXIT
-for i in 1 2 3 4 5; do test -S "$STATE/events.sock" && break; sleep 1; done
-test -S "$STATE/events.sock" || fail "flowloomd socket not ready"
-"$(dirname "$CFG")/tcp-learning" "$BIN" "$CFG.live" "$STATE/events.sock" \
-    "$STATE/learn.txt" "$CFG.snapshot"
+observer=
+cleanup_services() {
+    if [ -n "$observer" ]; then
+        kill "$observer" 2>/dev/null || true
+        wait "$observer" 2>/dev/null || true
+    fi
+    kill "$daemon" 2>/dev/null || true
+    wait "$daemon" 2>/dev/null || true
+}
+trap cleanup_services EXIT
+for i in 1 2 3 4 5; do test -S "$STATE/events.sock" && test -f "$STATE/status.json" && break; sleep 1; done
+test -S "$STATE/events.sock" && test -f "$STATE/status.json" || fail "flowloomd socket not ready"
+event_source=$STATE/events.sock
+if [ "$mode" = tcx ]; then
+    event_source=$STATE/records.json
+    # Enable detailed evidence only in this isolated, temporary state directory.
+    printf '%s\n' 90 > "$STATE/request.tmp"
+    chmod 0600 "$STATE/request.tmp"
+    mv "$STATE/request.tmp" "$STATE/detail.request"
+    "$ROOT/observer/flowloom-observer" --object "$ROOT/observer/observe.bpf.o" \
+        --interface lanp --socket "$STATE/events.sock" --profile tiny --mode observe --http &
+    observer=$!
+    observer_ready() {
+        grep -F '"online":true' "$STATE/status.json" >/dev/null &&
+        grep -E '"observer_pid":'"$observer"'[,}]' "$STATE/status.json" >/dev/null &&
+        grep -E '"detail_left":[1-9]' "$STATE/status.json" >/dev/null
+    }
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        observer_ready && break
+        kill -0 "$observer" && kill -0 "$daemon" || fail "TCX observer or daemon exited"
+        sleep 1
+    done
+    observer_ready || fail "TCX observer not online or detail unavailable"
+fi
+"$(dirname "$CFG")/tcp-learning" "$BIN" "$CFG.live" "$event_source" \
+    "$STATE/learn.txt" "$CFG.snapshot" "$mode"
+if [ "$mode" = tcx ]; then
+    observer_ready || fail "TCX observer lost heartbeat"
+    kill "$observer"
+    wait "$observer" || fail "observer exit"
+    observer=
+fi
 kill "$daemon"
 wait "$daemon"
 trap - EXIT
+if [ "$mode" = tcx ]; then
+    "$BIN" stop "$CFG.live"
+    assert_no nft list table inet flowloom 2>/dev/null
+    echo 'TCX policy learning passed: real HTTP evidence, daemon lease, WAN affinity and client isolation'
+    exit 0
+fi
 ip netns exec fl_peer "$PROBE" peer > "$CFG.ready" &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
@@ -363,4 +429,4 @@ client 43000 1
 echo 'policy netns smoke passed'
 EOF
 chmod 0755 "$TMP/in-netns.sh"
-unshare -n -m --mount-proc -- "$TMP/in-netns.sh" "$BIN" "$TMP/policy.conf" "$ROOT"
+unshare -n -m --mount-proc -- "$TMP/in-netns.sh" "$BIN" "$TMP/policy.conf" "$ROOT" "$mode"
