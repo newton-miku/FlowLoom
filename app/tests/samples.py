@@ -139,6 +139,73 @@ def http_flow_reordered(
     return rows
 
 
+def tls_record_split_flow(
+    host: str,
+    *,
+    cookie: int = 70,
+    born: int = 70,
+    sport: int = 50101,
+) -> list[str]:
+    """A ClientHello split across two legal TLS handshake records and TCP pieces."""
+    single = client_hello(host)
+    payload = single[5:]
+    split = len(payload) // 2
+    first = b"\x16\x03\x03" + len(payload[:split]).to_bytes(2, "big") + payload[:split]
+    second = b"\x16\x03\x03" + len(payload[split:]).to_bytes(2, "big") + payload[split:]
+    base = {
+        "abi": 1,
+        "client": "192.0.2.10",
+        "dst": "198.51.100.20",
+        "proto": "tcp",
+        "sport": sport,
+        "port": 443,
+        "cookie": cookie,
+        "born": born,
+    }
+    return [
+        event(**dict(base, event="fragment", offset=0, ordinal=1,
+                     fragment=first.hex())),
+        event(**dict(base, event="fragment", offset=len(first), ordinal=2,
+                     fragment=second.hex())),
+        event(**dict(base, event="final", up_bytes=len(first) + len(second),
+                     down_bytes=200, issued=2, flags=3)),
+    ]
+
+
+def http_flow_retransmit(
+    host: str,
+    *,
+    cookie: int = 71,
+    born: int = 71,
+    sport: int = 50102,
+    variant: str = "full",
+) -> list[str]:
+    """Multiple transport segments can cover the same prefix positions."""
+    head = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode()
+    request = head + b"x" * (4096 - len(head))
+    base = {
+        "abi": 1,
+        "client": "192.0.2.10",
+        "dst": "198.51.100.20",
+        "proto": "tcp",
+        "sport": sport,
+        "port": 80,
+        "cookie": cookie,
+        "born": born,
+    }
+    parts = {
+        "full": [(0, request), (0, request)],
+        "overlap": [(1024, request[1024:]), (0, request[:2048])],
+        "conflict": [(0, request), (0, b"X")],
+        "gap": [(0, request[:128]), (129, request[129:])],
+    }[variant]
+    rows = [event(**base, event="fragment", offset=start, ordinal=i, fragment=part.hex())
+            for i, (start, part) in enumerate(parts, 1)]
+    rows.append(event(**base, event="final", up_bytes=sum(len(p) for _, p in parts),
+                      down_bytes=200, issued=len(parts), flags=3))
+    return rows
+
+
 def dns_flow(*, cookie: int = 30, born: int = 30,
              dst: str = "119.29.29.29", sport: int = 53000) -> list[str]:
     return [
@@ -160,6 +227,10 @@ def dns_flow(*, cookie: int = 30, born: int = 30,
     ]
 
 
+SAMPLE_FLOWS = 14
+SAMPLE_KNOWN = 9
+
+
 def all_samples() -> list[str]:
     rows = [health()]
     rows += http_flow("api.github.com", cookie=1, born=1)
@@ -172,4 +243,17 @@ def all_samples() -> list[str]:
     rows += http_flow("subdomain.github.com", cookie=41, born=41, sport=50005)
     rows += http_flow("api.github.com", cookie=50, born=50, sport=50004, conflict=True)
     rows += http_flow_reordered("api.github.com", cookie=60, born=60)
+    rows += tls_record_split_flow("api.github.com")
+    rows += http_flow_retransmit("api.github.com")
+    for i, variant in enumerate(("overlap", "conflict", "gap"), 1):
+        rows += http_flow_retransmit("api.github.com", variant=variant,
+                                    cookie=71+i, born=71+i, sport=50102+i)
     return rows
+
+
+def check_reassembly(rows):
+    checks = {50100: "none", 50101: "none", 50102: "none", 50103: "none",
+              50104: "overlap_conflict", 50105: "truncated"}
+    for sport, reason in checks.items():
+        row = next(r for r in rows if r["sport"] == sport)
+        assert row["reason"] == reason and row["id"] == (1001 if reason == "none" else 0), row

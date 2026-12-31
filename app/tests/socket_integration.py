@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
 RULES = PROJECT / "engine" / "build" / "services.flr"
 sys.path.insert(0, str(Path(__file__).parent))
-from samples import all_samples, health, http_flow  # noqa: E402
+from samples import (all_samples, health, http_flow, check_reassembly,
+                     SAMPLE_FLOWS, SAMPLE_KNOWN)  # noqa: E402
 
 
 def read_json(path: Path) -> dict:
@@ -117,22 +118,25 @@ def main() -> None:
 
             status = wait_for(
                 state / "status.json",
-                lambda value: value["stats"]["flows"] >= 10 and value["stats"]["rejected"] >= 1,
+                lambda value: value["stats"]["flows"] >= SAMPLE_FLOWS + 1
+                and value["health"]["observer_pid"] == 4343,
             )
             records = read_json(state / "records.json")
-            assert len(records["rows"]) == 9, records
+            assert len(records["rows"]) == SAMPLE_FLOWS, records
+            check_reassembly(records["rows"])
             assert all(row["sport"] != 50099 for row in records["rows"]), records
             names = {row["name"] for row in records["rows"]}
             assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= names, records
             reasons = {row["reason"] for row in records["rows"] if not row["name"]}
-            assert reasons == {"no_rule", "duplicate_ordinal"}, records
+            assert reasons == {"no_rule", "duplicate_ordinal", "overlap_conflict", "truncated"}, records
             assert any(row["host"] == "subdomain.github.com" and row["reason"] == "no_rule"
                        for row in records["rows"]), records
             assert any(row["dst"] == "223.5.5.5" and row["name"] == "阿里云公共 DNS"
                        for row in records["rows"]), records
             assert status["stats"]["packets"] == "12", status
             assert status["health"]["observer_pid"] == 4343, status
-            assert status["stats"]["flows"] == 10 and status["stats"]["known"] == 7, status
+            assert status["stats"]["flows"] == SAMPLE_FLOWS + 1, status
+            assert status["stats"]["known"] == SAMPLE_KNOWN + 1, status
             assert status["stats"]["rejected"] == 1, status
             assert status["online"] is True, status
 

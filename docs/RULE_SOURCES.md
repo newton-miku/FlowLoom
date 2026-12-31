@@ -28,12 +28,18 @@ opaque, versioned binary library with the documented FLR format.
 
 ## Current additions
 
-The catalogue now includes 130 services, 597 domain rules and 30 public DNS
+The catalogue now includes 130 services, 603 domain rules and 30 public DNS
 endpoint rules. The endpoint IDs for the original UDP/TCP DNS records are
 preserved. The manually reviewed additions include Feishu, Doubao, Steam API,
 Perplexity, Gemini, WhatsApp, Signal, TikTok, Grok and public DNS hostnames.
 Dungeon Fighter Online, Genshin Impact and DingTalk use their existing
 canonical service IDs.
+
+The catalogue uses explicit hosts for the Feishu and Doubao web front
+ends, two Feishu service endpoints and a Tailscale relay. These additions
+do not widen matches to arbitrary tenant subdomains or shared parent domains.
+A relay hostname identifies the relay service only. It gives no information
+about the applications carried inside that tunnel.
 
 The newer Perplexity, Gemini, WhatsApp, Signal, TikTok and Grok entries are
 manually curated exact-host probes. They are intentionally marked

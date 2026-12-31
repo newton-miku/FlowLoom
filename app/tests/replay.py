@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from samples import all_samples
+from samples import all_samples, check_reassembly, SAMPLE_FLOWS, SAMPLE_KNOWN
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,8 +26,9 @@ def main():
             raise SystemExit(result.stderr or f"flowloomd exited {result.returncode}")
         status = json.loads((state / "status.json").read_text(encoding="utf-8"))
         records = json.loads((state / "records.json").read_text(encoding="utf-8"))
-        assert status["stats"]["flows"] == 9, status
-        assert status["stats"]["known"] == 6, status
+        assert status["stats"]["flows"] == SAMPLE_FLOWS, status
+        assert status["stats"]["known"] == SAMPLE_KNOWN, status
+        assert status["stats"]["rejected"] == 0, status
         names = {row["name"] for row in records["rows"]}
         assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= names, records
         assert any(row["reason"] == "duplicate_ordinal" for row in records["rows"]), records
@@ -35,9 +36,8 @@ def main():
                    for row in records["rows"]), records
         assert any(row["dst"] == "223.5.5.5" and row["name"] == "阿里云公共 DNS"
                    for row in records["rows"]), records
-        reordered = next(row for row in records["rows"] if row["sport"] == 50100)
-        assert reordered["name"] == "GitHub" and reordered["reason"] == "none", records
-        github = next(row for row in records["rows"] if row["name"] == "GitHub")
+        check_reassembly(records["rows"])
+        github = next(row for row in records["rows"] if row["sport"] == 50000)
         assert github["up_bytes"] == "125", records
         assert github["down_bytes"] == "240", records
     print("app replay passed")

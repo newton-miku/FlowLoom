@@ -216,8 +216,10 @@ def verify_observation(state, as_client):
         observer = start_observer(stack, state / "events.sock")
         ready(state, daemon, observer)
         with tcp(as_client, 80, REQUEST) as (client, server):
-            with tcp(as_client, 443, client_hello("api.github.com")):
-                pass
+            with tcp(as_client, 443, client_hello("api.github.com")) as (tls_client, tls_server):
+                # This payload acknowledges the server response. Advancing
+                # ACKs must not invalidate an earlier complete ClientHello.
+                exchange(tls_client, tls_server, b"after response")
             with tcp(as_client, 80, REQUEST, SERVER6):
                 pass
             for addr in DNS:

@@ -67,9 +67,13 @@ addresses, ports and byte totals still pass to the daemon.
 
 Each flow is keyed by interface, VLAN, address family, transport, client
 and remote IPs and ports. Each generation has a cookie and monotonic start
-time. The kernel collects at most 12 fragments and 4,096 client bytes in
-the first second of an eligible handshake. It checks the SYN and SYN-ACK
-sequence numbers before copying bytes. UDP contributes counters and
+time. In the first second of an eligible handshake the kernel samples only
+the first 4,096 positions of the client byte stream. It sends at most 12
+fragments and 8,192 bytes per flow including retransmissions. Each copy
+also counts against the per-CPU byte limit. The daemon checks every overlap
+and counts identical positions only once. The first fragment must acknowledge
+the SYN-ACK exactly. Later ACKs can advance within observed server data,
+including across sequence-number wrap. UDP contributes counters and
 endpoint metadata only. No UDP application payload is copied.
 
 The observer owns a 64 KiB kernel event ring, one scratch value per possible

@@ -78,7 +78,7 @@ excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
 from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
 
-The current checked-in catalogue contains 130 services, 597 domain rules and
+The current checked-in catalogue contains 130 services, 603 domain rules and
 30 public DNS endpoint rules. Rebuild it with `engine/tools/rulec.py` after a
 reviewed data change.
 

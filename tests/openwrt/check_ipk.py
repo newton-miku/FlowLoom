@@ -129,14 +129,16 @@ def execute(sdk, root):
                               text=True, timeout=30, **opts)
 
     sys.path.insert(0, str(ROOT / "app/tests"))
-    from samples import all_samples
+    from samples import all_samples, check_reassembly, SAMPLE_FLOWS, SAMPLE_KNOWN
     from catalog_replay import replay_catalog
     state = root / "state"
     run("flowloomd", "--rules", root / FLR, "--input", "-", "--http",
         "--detail-seconds", "60", "--state-dir", state, input="\n".join(all_samples()) + "\n")
     stats = json.loads((state / "status.json").read_bytes())["stats"]
     rows = json.loads((state / "records.json").read_bytes())["rows"]
-    assert stats["flows"] == 9 and stats["known"] == 6, stats
+    assert stats["flows"] == SAMPLE_FLOWS and stats["known"] == SAMPLE_KNOWN, stats
+    assert stats["rejected"] == 0, stats
+    check_reassembly(rows)
     assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= {r["name"] for r in rows}
     replay_catalog(lambda *args, **opts: run("flowloomd", *args, **opts), root / FLR)
     run("flowloom-observer", "--help")

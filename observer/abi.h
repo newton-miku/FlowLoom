@@ -9,6 +9,9 @@ typedef unsigned int fl_u32;
 typedef unsigned long long fl_u64;
 #define FL_OBS_ABI 1u
 #define FL_PREFIX 4096u
+/* Permit one full retransmit inside the same prefix. Physical bytes still
+ * consume the per-CPU copy allowance, and ordinals are independently capped. */
+#define FL_COPY_LIMIT (2u * FL_PREFIX)
 #define FL_FRAGMENTS 12u
 #define FL_WINDOW_NS 1000000000ull
 #define FL_UNTAGGED 65535u
@@ -43,9 +46,10 @@ static inline int fl_sample_ack_matches(const struct fl_meter *m, fl_u32 ack)
 {
     if (!m) return 0;
     if (!m->issued) return ack == m->server_seq;
-    return (fl_u32)(ack - m->server_seq) <= 0x7fffffffu &&
-           (fl_u32)(m->server_end - ack) <= 0x7fffffffu;
+    fl_u32 span = m->server_end - m->server_seq;
+    return span < 0x80000000u && (fl_u32)(ack - m->server_seq) <= span;
 }
+
 struct fl_fragment {
     struct fl_key key;
     fl_u16 abi, ordinal;
@@ -64,6 +68,26 @@ struct fl_health {
     fl_u64 serial, second;
     fl_u32 starts, bytes;
 };
+/* Called under the meter lock. The end of the last segment cannot tell us
+ * which earlier bytes were seen or whether a retransmit agrees. Send every
+ * in-prefix overlap for comparison, subject to both physical copy limits. */
+static inline __attribute__((always_inline)) fl_u32
+fl_reserve_prefix(struct fl_meter *m, struct fl_health *h,
+                  fl_u32 offset, fl_u32 size, fl_u32 limit)
+{
+    if (offset >= FL_PREFIX || !size) return 0;
+    if (size > FL_PREFIX - offset) size = FL_PREFIX - offset;
+    if (m->issued >= FL_FRAGMENTS || m->copied + size > FL_COPY_LIMIT ||
+        h->bytes > limit || size > limit - h->bytes) {
+        m->flags |= FL_EXHAUSTED;
+        h->limited++;
+        return 0;
+    }
+    m->copied += size;
+    h->bytes += size;
+    ++m->issued;
+    return size;
+}
 _Static_assert(sizeof(struct fl_key) == 44, "key layout");
 _Static_assert(sizeof(struct fl_meter) == 64, "meter layout");
 _Static_assert(__builtin_offsetof(struct fl_fragment, bytes) == FL_HEADER, "event layout");

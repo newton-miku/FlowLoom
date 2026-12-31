@@ -29,9 +29,15 @@ def binary_check() -> None:
         return
     with tempfile.TemporaryDirectory(prefix="fl-observer-start-") as td:
         path = Path(td) / "events.sock"
+        args = [str(OBSERVER), "--object", "/dev/null", "--interface", "lo",
+                "--socket", str(path)]
+        with subprocess.Popen(args) as waiting:
+            time.sleep(0.15)
+            assert waiting.poll() is None
+            waiting.terminate()
+            assert waiting.wait(timeout=3) == 0, "stopping before attach reported an error"
         proc = subprocess.Popen(
-            [str(OBSERVER), "--object", "/dev/null", "--interface", "lo",
-             "--socket", str(path)],
+            args,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             time.sleep(0.15)

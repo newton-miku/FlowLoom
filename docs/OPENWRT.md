@@ -91,7 +91,7 @@ opkg install ./luci-app-flowloom_*.ipk
 Fresh installations use these defaults in `/etc/config/flowloom.settings`.
 
 ```text
-enabled=1
+enabled=0
 interface=br-lan
 profile=small
 mode=observe
@@ -119,7 +119,9 @@ logread -e flowloom
 cat /var/run/flowloom/status.json
 ```
 
-Settings take effect on the next start. With `enabled=1`, run
+The core is inert on a fresh install. Set `enabled=1` only after checking the
+interface, profile and hardware visibility. Settings take effect on the next
+start. With `enabled=1`, run
 `/etc/init.d/flowloom restart` to apply changes now. Use
 `/etc/init.d/flowloom enable` for boot startup. Check for `"online":true`,
 advancing uptime and traffic counters during a known client transfer. A

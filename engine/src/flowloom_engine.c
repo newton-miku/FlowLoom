@@ -59,40 +59,18 @@ static void reset_result(struct flowloom_result *out)
     out->reason = FLOWLOOM_REASON_NONE;
 }
 
-/* Return 1 for a complete SNI, 0 for more bytes, -1 malformed, -2 ECH. */
-static int parse_tls_sni(const uint8_t *b, size_t n,
-                         char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+/* The input contains exactly one complete Handshake message. */
+static int parse_tls_client_hello(const uint8_t *b, size_t n,
+                                  char host[FLOWLOOM_MAX_HOST + 1u],
+                                  uint16_t *reason)
 {
-    uint16_t record_len;
-    uint32_t hello_len;
-    const uint8_t *p;
-    const uint8_t *end;
-    uint16_t cipher_len;
-    uint16_t extension_len;
+    const uint8_t *p = b + 4u, *end = b + n;
+    uint16_t cipher_len, extension_len;
     int found = 0;
-
-    if (n < 5u) {
-        return 0;
-    }
-    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 3u) {
+    if (b[0] != 1u || read_be24(b + 1u) != n - 4u) {
         *reason = FLOWLOOM_REASON_MALFORMED;
         return -1;
     }
-    record_len = read_be16(b + 3u);
-    if ((size_t)record_len > n - 5u) {
-        return 0;
-    }
-    if (record_len < 4u || b[5] != 1u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    hello_len = read_be24(b + 6u);
-    if (hello_len != (uint32_t)record_len - 4u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    p = b + 9u;
-    end = p + hello_len;
     if ((size_t)(end - p) < 2u + 32u + 1u) {
         *reason = FLOWLOOM_REASON_MALFORMED;
         return -1;
@@ -125,7 +103,7 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
     p += 1u + p[0];
     extension_len = read_be16(p);
     p += 2u;
-    if ((size_t)(end - p) < extension_len) {
+    if ((size_t)(end - p) != extension_len) {
         *reason = FLOWLOOM_REASON_MALFORMED;
         return -1;
     }
@@ -185,19 +163,66 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
                     q += name_len;
                     continue;
                 }
-                if (name_type == 0u && !found) {
-                    if (!normalize_host(q, name_len, host)) {
-                        *reason = FLOWLOOM_REASON_MALFORMED;
-                        return -1;
-                    }
-                    found = 1;
+                if (found || !normalize_host(q, name_len, host)) {
+                    *reason = FLOWLOOM_REASON_MALFORMED;
+                    return -1;
                 }
+                found = 1;
                 q += name_len;
             }
         }
         p += length;
     }
     return found ? 1 : 0;
+}
+
+/* Return the payload length of a complete, nonempty handshake record. */
+static int tls_record(const uint8_t *b, size_t n, uint16_t *reason)
+{
+    if (n < 5u) return 0;
+    uint16_t size = read_be16(b + 3u);
+    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 3u || !size) {
+        *reason = FLOWLOOM_REASON_MALFORMED;
+        return -1;
+    }
+    return size > n - 5u ? 0 : size;
+}
+
+/* Only a split ClientHello needs scratch storage. A handshake header
+ * can itself straddle records. The input prefix already bounds the total
+ * number of bytes and records. Never parse an incomplete extension list. */
+static int parse_split_hello(const uint8_t *b, size_t n,
+                             char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+{
+    uint8_t hello[FLOWLOOM_MAX_HANDSHAKE];
+    size_t copied = 0;
+    while (n) {
+        int size = tls_record(b, n, reason);
+        if (size <= 0) return size;
+        if ((size_t)size > sizeof(hello) - copied) return 0;
+        memcpy(hello + copied, b + 5u, (size_t)size);
+        copied += (size_t)size;
+        if (copied >= 4u && copied >= 4u + read_be24(hello + 1u))
+            return parse_tls_client_hello(hello, copied, host, reason);
+        b += 5u + size;
+        n -= 5u + size;
+    }
+    return 0;
+}
+
+static int parse_tls_sni(const uint8_t *b, size_t n,
+                         char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+{
+    int size = tls_record(b, n, reason);
+    if (size <= 0) return size;
+    if (b[5] != 1u) {
+        *reason = FLOWLOOM_REASON_MALFORMED;
+        return -1;
+    }
+    if (size >= 4 && (uint32_t)size >= 4u + read_be24(b + 6u))
+        return parse_tls_client_hello(b + 5u, (size_t)size, host, reason);
+    if (n == 5u + (size_t)size) return 0;
+    return parse_split_hello(b, n, host, reason);
 }
 
 /* Return 1 for a complete Host, 0 for more bytes, -1 malformed. */

@@ -131,7 +131,7 @@ INLINE int observe(struct __sk_buff *s, int down)
         h->bytes = h->starts = 0;
     }
     int syn = !down && (pkt.flags & (SYN|ACK|FIN|RST)) == SYN;
-    fl_u32 take = 0, offset = 0, order = 0, source = 0;
+    fl_u32 take = 0, offset = 0, order = 0;
     fl_u64 cookie = 0, born = 0;
     // The lock covers both directions and all CPUs. No helpers inside it.
     lock(&m->lock);
@@ -167,46 +167,30 @@ INLINE int observe(struct __sk_buff *s, int down)
         if (down && (pkt.flags & (SYN|ACK|FIN|RST)) == (SYN|ACK)) {
             if (pkt.ack!=m->client_seq || pkt.size ||
                 ((m->flags & FL_ACKED) && m->server_seq!=pkt.seq+1)) m->flags |= FL_LOST;
-            else {
+            else if (!(m->flags & FL_ACKED)) {
                 m->server_seq = pkt.seq+1;
                 m->server_end = m->server_seq;
                 m->flags |= FL_ACKED;
             }
         }
-        if (down && (m->flags & FL_ACKED) && (pkt.flags & ACK)) {
-            fl_u32 end = pkt.seq + pkt.size + ((pkt.flags & FIN) != 0);
-            if ((fl_u32)(end - m->server_end) <= 0x7fffffffu)
+        if (down && (m->flags & FL_ACKED) && pkt.size &&
+            (pkt.flags & (SYN|ACK|RST)) == ACK) {
+            fl_u32 end = pkt.seq + pkt.size;
+            if ((fl_u32)(end - m->server_seq) < 0x80000000u &&
+                (fl_u32)(end - m->server_end) < 0x80000000u)
                 m->server_end = end;
         }
-        if (!down && pkt.size) {
-            fl_u32 packet_offset = pkt.seq - m->client_seq;
-            offset = packet_offset;
+        if (!down && pkt.size && !(m->flags & FL_NO_COPY) &&
+            (fl_u32)(pkt.seq - m->client_seq) < FL_PREFIX) {
+            offset = pkt.seq - m->client_seq;
             if (!opt->observe || (pkt.k.port==80 && !opt->http)) m->flags |= FL_NO_COPY;
             else if (!(m->flags & FL_ACKED) || (pkt.flags & (SYN|ACK|RST))!=ACK ||
                      !fl_sample_ack_matches(m, pkt.ack)) m->flags |= FL_NO_COPY;
-            else if (offset<FL_PREFIX && m->copied<=FL_PREFIX && !(m->flags & FL_NO_COPY)) {
-                fl_u32 end = packet_offset + pkt.size;
-                if (end > FL_PREFIX) end = FL_PREFIX;
-                if (end <= m->copied) {
-                    /* A full retransmission adds no new prefix coverage. */
-                    take = 0;
-                } else {
-                    offset = m->copied > packet_offset ? m->copied : packet_offset;
-                    fl_u32 size = end - offset;
-                    if (m->issued >= FL_FRAGMENTS) m->flags |= FL_EXHAUSTED;
-                    else if (h->bytes+size > opt->bytes_per_cpu) {
-                        h->limited++;
-                        m->flags |= FL_EXHAUSTED;
-                    } else {
-                        h->bytes += size;
-                        take = size;
-                        source = pkt.start + (offset - packet_offset);
-                        m->copied = end;
-                        order = ++m->issued;
-                        cookie = m->cookie;
-                        born = m->born;
-                    }
-                }
+            else {
+                take = fl_reserve_prefix(m, h, offset, pkt.size, opt->bytes_per_cpu);
+                order = m->issued;
+                cookie = m->cookie;
+                born = m->born;
             }
         }
     }
@@ -221,7 +205,7 @@ INLINE int observe(struct __sk_buff *s, int down)
         fl_u64 bytes = take - 1;
         __asm__ volatile("" : "+r"(bytes));
         bytes = (bytes & (FL_PREFIX - 1)) + 1;
-        if (!ev || load(s,source,ev->bytes,bytes)) { h->lost++; return TCX_NEXT; }
+        if (!ev || load(s,pkt.start,ev->bytes,bytes)) { h->lost++; return TCX_NEXT; }
         ev->key = pkt.k;
         ev->abi = FL_OBS_ABI;
         ev->ordinal = order;

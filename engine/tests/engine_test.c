@@ -37,6 +37,22 @@ static size_t make_tls(uint8_t *b, size_t cap, const char *host, int ech)
     return n;
 }
 
+static size_t split_tls_records(uint8_t *out, size_t cap,
+                                const uint8_t *single, size_t n, size_t split)
+{
+    size_t payload = n - 5u;
+    assert(n >= 5u && split > 0u && split < payload);
+    assert(cap >= n + 5u);
+    memcpy(out, single, 3u);
+    write16(out + 3u, (uint16_t)split);
+    memcpy(out + 5u, single + 5u, split);
+    size_t second = 5u + split;
+    memcpy(out + second, single, 3u);
+    write16(out + second + 3u, (uint16_t)(payload - split));
+    memcpy(out + second + 5u, single + 5u + split, payload - split);
+    return n + 5u;
+}
+
 static void test_http_and_overlap(void)
 {
     const char request[] = "GET / HTTP/1.1\r\nHost: API.GITHUB.COM:443\r\n\r\n";
@@ -59,7 +75,7 @@ static void test_http_and_overlap(void)
 
 static void test_tls_and_ech(void)
 {
-    uint8_t packet[256];
+    uint8_t packet[256], records[256];
     size_t n = make_tls(packet, sizeof(packet), "api.github.com", 0);
     struct flowloom_engine e;
     struct flowloom_result result;
@@ -69,6 +85,18 @@ static void test_tls_and_ech(void)
                                 n - n / 2u, 0u) == FLOWLOOM_PENDING);
     assert(flowloom_engine_finish(&e, &result) == FLOWLOOM_IDENTIFIED);
     assert(strcmp(result.host, "api.github.com") == 0);
+
+    {
+        const size_t splits[] = {1u, 2u, 3u, 4u, 20u,  n - 6u};
+        for (size_t i = 0u; i < sizeof(splits) / sizeof(splits[0]); ++i) {
+            n = split_tls_records(records, sizeof(records), packet, n, splits[i]);
+            flowloom_engine_init(&e, NULL, FLOWLOOM_PROTO_TLS, 443u);
+            assert(flowloom_engine_feed(&e, 0u, records, n, 0u) == FLOWLOOM_PENDING);
+            assert(flowloom_engine_finish(&e, &result) == FLOWLOOM_IDENTIFIED);
+            assert(strcmp(result.host, "api.github.com") == 0);
+            n = make_tls(packet, sizeof(packet), "api.github.com", 0);
+        }
+    }
 
     n = make_tls(packet, sizeof(packet), "api.github.com", 1);
     flowloom_engine_init(&e, NULL, FLOWLOOM_PROTO_TLS, 443u);

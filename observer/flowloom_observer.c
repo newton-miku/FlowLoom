@@ -407,8 +407,9 @@ int main(int argc, char **argv)
     }
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
-    if (reconnect_wait(&o, SOCKET_WAIT_NS)) {
-        if (!stop) perror(o.socket_path);
+    if (reconnect_wait(&o, SOCKET_WAIT_NS) || stop) {
+        if (stop) result = 0;
+        else perror(o.socket_path);
         goto cleanup;
     }
     if (attach(&o, object, (int)ifindex, http)) {

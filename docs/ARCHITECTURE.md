@@ -18,8 +18,10 @@ samples and updates policy without holding packets for a verdict.
    An assigned WAN mark selects a routing table and is saved in conntrack.
 3. **Collect evidence.** In `observe` mode the observer samples TCP 443
    and 853, plus TCP 80 when HTTP is enabled. It checks the handshake
-   sequence numbers and copies at most 4,096 client bytes across 12
-   fragments in the first second. UDP contributes endpoint metadata and
+   sequence numbers and samples the first 4,096 client byte positions in
+   the first second. Up to 12 fragments and 8,192 copied bytes including
+   overlaps allow the daemon to compare retransmissions. Per-CPU limits
+   still apply. UDP contributes endpoint metadata and
    counters only. The daemon can identify a known DNS provider by IP,
    protocol and port without learning which name the client queried.
 4. **Finish classification.** Once a flow is at least 1.1 seconds old, a

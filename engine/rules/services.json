@@ -143,6 +143,20 @@
           "port": 80
         },
         {
+          "id": 100203,
+          "domain": "www.feishu.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 100204,
+          "domain": "www.feishu.cn",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
           "id": 100205,
           "domain": "larksuite.com",
           "match": "exact",
@@ -155,6 +169,13 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 100207,
+          "domain": "settings-bd.feishu.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         },
         {
           "id": 130001,
@@ -188,6 +209,20 @@
         {
           "id": 100302,
           "domain": "doubao.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 100303,
+          "domain": "www.doubao.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 100304,
+          "domain": "www.doubao.com",
           "match": "exact",
           "evidence": "http",
           "port": 80
@@ -263,6 +298,13 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 100503,
+          "domain": "derp10c.tailscale.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },

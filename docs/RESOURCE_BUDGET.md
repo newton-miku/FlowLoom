@@ -23,7 +23,7 @@ cache with two entries per flow slot. Each entry holds five 64-bit values.
 That costs 80 KiB, 320 KiB, 640 KiB or 5 MiB respectively. The kernel
 allocates a 64 KiB event ring, per-CPU scratch space and counters, plus
 the flow map. The [daemon](../app/flowloomd.c) maps the FLR read-only.
-The measured catalogue was 35,951 bytes. An archive size cap limits the
+The measured catalogue is 36,164 bytes. An archive size cap limits the
 file that can be opened. It does not reserve that much RAM at startup.
 
 `count` mode disables handshake copies, application identification and the

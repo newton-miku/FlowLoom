@@ -163,19 +163,35 @@ static void fragment(struct state *s, struct flow *f, const struct ev_event *e)
         if (!f->slot) { ++s->busy; f->error = "budget"; return; }
     }
     struct sample *a = &s->samples[f->slot - 1];
-    if (e->len > FL_PREFIX - a->size) { f->error = "budget"; return; }
-    a->size += e->len;
+    /* ev_parse_event checked offset + length against FL_PREFIX. Count only
+     * unique positions. An overlap must still agree byte for byte. */
+    unsigned offset = (unsigned)e->value[E_OFFSET];
+    unsigned unique = 0;
     for (unsigned i = 0; i < e->len; ++i) {
-        unsigned j = (unsigned)e->value[E_OFFSET] + i;
+        unsigned j = offset + i;
         unsigned char b = (unsigned char)(1u << (j % 8));
-        if ((a->present[j / 8] & b) && a->data[j] != e->data[i]) {
-            f->error = "overlap_conflict";
-            return;
+        if (a->present[j / 8] & b) {
+            if (a->data[j] != e->data[i]) {
+                f->error = "overlap_conflict";
+                return;
+            }
+        } else {
+            ++unique;
         }
+    }
+    if (unique > FL_PREFIX - a->size) {
+        f->error = "budget";
+        return;
+    }
+    for (unsigned i = 0; i < e->len; ++i) {
+        unsigned j = offset + i;
+        unsigned char b = (unsigned char)(1u << (j % 8));
+        if (a->present[j / 8] & b) continue;
         a->present[j / 8] |= b;
         a->data[j] = e->data[i];
-        if (a->end <= j) a->end = j + 1;
+        ++a->size;
     }
+    if (a->end < offset + e->len) a->end = offset + e->len;
 }
 
 static const char *classify(struct state *s, struct flow *f, const struct ev_event *e,
@@ -201,8 +217,7 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if ((k->port == 80 && !s->http) || !f->slot ||
         (flags & (FL_SAMPLE | FL_ACKED)) != (FL_SAMPLE | FL_ACKED)) return "no_evidence";
     const struct sample *a = &s->samples[f->slot - 1];
-    for (unsigned i = 0; i < a->end; ++i)
-        if (!(a->present[i / 8] & (1u << (i % 8)))) return "truncated";
+    if (a->size != a->end) return "truncated";
     /* Feed once after checking all overlaps. No early hit can escape a later
      * conflicting retransmission or a missing ordinal in this generation. */
     struct fl_handshake h = {0};
