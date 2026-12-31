@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-2.0-only
+(function (scope) {
+  'use strict';
+  var M = scope.FlowLoomModel || {};
+  var tabs = [["overview","概览"],["services","服务与设备"],["unknown","其他 / 未识别"],["routes","线路与分流"],["rules","规则与诊断"],["capture","采集与隐私"]];
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"\x27]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\x27":"&#39;"}[c]; }); };
+  var num = function (v) { return v == null || !/^\d+$/.test(String(v)) ? '—' : String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+  var bytes = M.bytes || function (v) { return v == null ? '—' : String(v); };
+  var duration = M.duration || function (v) { return v + ' 秒'; };
+  var reason = M.reason || function (v) { return v || '未知原因'; };
+  var evidence = M.evidence || function (v) { return v || '未知证据'; };
+  var card = function (t, b, c) { return '<section class="fl-card ' + (c || '') + '"><div class="fl-card-title">' + t + '</div>' + b + '</section>'; };
+  var pill = function (t, c) { return '<span class="fl-pill ' + (c || '') + '">' + esc(t) + '</span>'; };
+  var empty = function (t) { return '<div class="fl-empty">' + esc(t) + '</div>'; };
+  var metric = function (l, v, n, c) { return '<div class="fl-metric ' + (c || '') + '"><div class="fl-metric-label">' + esc(l) + '</div><strong>' + v + '</strong><small>' + esc(n || '') + '</small></div>'; };
+  var normalize = function (v) { return v && typeof v === 'object' ? v : {}; };
+
+  function App(root, api, opts) {
+    this.root = root; this.api = api || {}; this.opts = opts || {}; this.canWrite = this.opts.canWrite !== false;
+    this.dark = false; this.timer = null; this.active = true;
+    this.state = { tab: 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, notice: '', loading: true };
+    this.draft = ''; this.recordMode = 'all'; this.recordSearch = '';
+    this._bind(); this.refresh();
+  }
+  App.prototype._bind = function () {
+    var self = this;
+    this.root.classList.add('fl-root');
+    this.root.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest('[data-fl-tab]'); if (t) { self.state.tab = t.getAttribute('data-fl-tab'); self.render(); return; }
+      var a = e.target.closest && e.target.closest('[data-fl-action]'); if (a) self.action(a.getAttribute('data-fl-action')); 
+    });
+    this.root.addEventListener('input', function (e) {
+      if (e.target.matches('[data-fl-route-config]')) self.draft = e.target.value;
+      if (e.target.matches('[data-fl-record-search]')) { self.recordSearch = e.target.value; self.renderRecordsBody(); }
+    });
+    this.root.addEventListener('change', function (e) {
+      if (e.target.matches('[data-fl-record-mode]')) { self.recordMode = e.target.value; self.renderRecordsBody(); }
+    });
+  };
+  App.prototype.destroy = function () { this.active = false; if (this.timer) { clearInterval(this.timer); this.timer = null; } this.root.innerHTML = ""; };
+  App.prototype.call = function (name, args) {
+    var fn = this.api[name]; if (typeof fn !== 'function') return Promise.resolve({});
+    try { return Promise.resolve(fn.apply(this.api, args || [])); } catch (e) { return Promise.reject(e); }
+  };
+  App.prototype.refresh = function () {
+    var self = this, oldTab = this.state.tab, routeDraft = this.draft;
+    if (!this.active) return Promise.resolve();
+    this.state.loading = true;
+    return Promise.all([this.call('status'), this.call('catalog')]).then(function (a) {
+      self.state.status = normalize(a[0]); self.state.catalog = normalize(a[1]);
+      if (!self.canWrite) return [];
+      var reads = [self.call('records'), self.call('settings')];
+      if (self.state.status.capabilities && self.state.status.capabilities.policy === true) reads.push(self.call('policy'));
+      return Promise.all(reads);
+    }).then(function (a) {
+      if (self.canWrite && a && a.length) {
+        self.state.records = normalize(a[0]); self.state.settings = normalize(a[1]);
+        self.state.policy = a.length > 2 ? normalize(a[2]) : {};
+      }
+      self.state.loading = false; self.state.tab = oldTab; self.draft = routeDraft || self.draft;
+      self.render();
+      if (!self.timer) self.timer = setInterval(function () {
+        // Editing tabs keep their DOM, cursor and scroll position. Overview
+        // cards are the live snapshot surface and are safe to replace.
+        if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
+      }, 15000);
+    }).catch(function (e) { self.state.loading = false; self.state.notice = '读取失败：' + (e.message || e); self.render(); });
+  };
+  App.prototype.action = function (name) {
+    var self = this, s = this.state;
+    if (name === 'refresh') return this.refresh();
+    if (name === 'theme') { this.dark = !this.dark; this.render(); return; }
+    if (!this.canWrite) return;
+    if (name === 'export') return this.exportRows();
+    if (name === 'capture-start' || name === 'capture-stop') {
+      var seconds = name === 'capture-start' ? 604800 : 0;
+      return this.call('detail', [seconds]).then(function (r) { s.notice = r && r.ok === false ? '操作失败：' + (r.message || '未接受') : (r.message || '操作完成'); return self.refresh(); });
+    }
+    if (name === 'configure') return this.saveSettings();
+    if (name === 'policy-build') {
+      var f = {}; this.root.querySelectorAll('[data-fl-p]').forEach(function (el) { f[el.getAttribute('data-fl-p')] = el.type === 'checkbox' ? el.checked : el.value; });
+      try { this.draft = M.buildPolicy(f); s.notice = '策略文本已生成，请先预览'; this.render(); } catch (e) { s.notice = e.message; this.render(); }
+      return;
+    }
+    if (name === 'route-plan' || name === 'route-apply') {
+      var config = (this.root.querySelector('[data-fl-route-config]') || {}).value || this.draft || s.policy.config || '';
+      this.draft = config;
+      if (name === 'route-apply' && !window.confirm('确认应用当前策略？已有连接不会被重选。')) return;
+      return this.call('route', [name === 'route-plan' ? 'plan' : 'apply', config]).then(function (r) {
+        s.notice = r && r.ok === true ? (r.message || '已完成') : '操作未成功：' + ((r && r.message) || '控制器拒绝');
+        self.render(); if (r && r.ok === true) self.refresh();
+      });
+    }
+    if (name === 'route-stop') {
+      if (!window.confirm('确认停止 FlowLoom 接管？')) return;
+      return this.call('route', ['stop', '']).then(function (r) { s.notice = r && r.ok === true ? (r.message || '已停止') : '停止失败：' + ((r && r.message) || '控制器拒绝'); self.render(); });
+    }
+  };
+  App.prototype.saveSettings = function () {
+    var self = this, q = function (sel) { var x = self.root.querySelector(sel); return x ? x.value : ''; }, c = function (sel) { var x = self.root.querySelector(sel); return !!(x && x.checked); };
+    return this.call('configure', [c('[data-fl-enabled]'), q('[data-fl-interface]') || 'br-lan', q('[data-fl-profile]') || 'small', q('[data-fl-mode]') || 'observe', c('[data-fl-learning]'), c('[data-fl-http]')]).then(function (r) { self.state.notice = r && r.ok === false ? '设置失败：' + (r.message || '') : (r.message || '设置已保存'); self.refresh(); });
+  };
+  App.prototype.exportRows = function () {
+    var rows = M.matchRecords ? M.matchRecords((this.state.records || {}).rows || [], this.recordMode, this.recordSearch) : ((this.state.records || {}).rows || []);
+    var data = M.serialize ? M.serialize(rows, 'csv') : '';
+    var blob = new Blob([data], {type: 'text/csv;charset=utf-8'}), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'flowloom-records.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  };
+  App.prototype.render = function () {
+    var self = this, s = this.state.status || {}, readonly = !this.canWrite;
+    var policyEnabled = s.capabilities && s.capabilities.policy === true;
+    var shown = tabs.filter(function (t) { return t[0] !== 'routes' || (!readonly && policyEnabled); });
+    if (readonly) shown = shown.filter(function (t) { return t[0] === 'overview' || t[0] === 'services' || t[0] === 'rules'; });
+    if (shown.every(function (t) { return t[0] !== self.state.tab; })) this.state.tab = 'overview';
+    var nav = shown.map(function (t) { return '<button class="fl-tab ' + (self.state.tab === t[0] ? 'active' : '') + '" data-fl-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+    var body = this.state.loading ? '<div class="fl-loading">正在读取快照…</div>' : this.renderTab();
+    var perm = readonly ? '<div class="fl-notice warn">当前会话只有只读权限，逐条记录、策略和采集设置不会请求。</div>' : '';
+    this.root.innerHTML = '<div class="fl-shell' + (this.dark ? ' fl-dark' : '') + '"><header class="fl-header"><div><div class="fl-brand"><span class="fl-logo">F</span>' + esc(this.opts.title || 'FlowLoom') + '</div><div class="fl-subtitle">应用识别 · 连接级多 WAN 选路</div></div><div class="fl-header-actions">' + pill(s.online === false ? '离线' : '运行中', s.online === false ? 'warn' : 'ok') + '<button class="fl-icon-button" data-fl-action="theme" aria-label="切换主题">◐</button><button class="fl-icon-button" data-fl-action="refresh" aria-label="刷新">↻</button></div></header><nav class="fl-tabs">' + nav + '</nav><main class="fl-main">' + perm + (this.state.notice ? '<div class="fl-notice">' + esc(this.state.notice) + '</div>' : '') + body + '</main><footer class="fl-footer">FlowLoom 0.1 · 本地快照 · 明细默认关闭 · 快照年龄 ' + esc(duration(s.age)) + '</footer></div>';
+    if (this.state.tab === 'routes' && this.draft) { var ta = this.root.querySelector('[data-fl-route-config]'); if (ta) ta.value = this.draft; }
+  };
+  App.prototype.renderTab = function () { switch (this.state.tab) { case 'services': return this.services(); case 'unknown': return this.unknown(); case 'routes': return this.routes(); case 'rules': return this.rules(); case 'capture': return this.capture(); default: return this.overview(); } };
+  App.prototype.overview = function () {
+    var s = this.state.status || {}, st = s.stats || {}, r = s.rules || {}, set = this.state.settings || {};
+    return '<div class="fl-section-head"><div><h1>概览</h1><p>只读取引擎快照，不遍历整张连接跟踪表。</p></div>' + pill(s.mode === 'offline' ? '离线' : (s.mode === 'count' ? '仅计数' : '观察'), s.mode === 'offline' ? 'warn' : 'ok') + '</div><div class="fl-grid metrics">' +
+      metric('已观察连接', num(st.flows), '流级快照') + metric('已判定服务', num(st.known), '含端点规则', 'good') + metric('其他 / 未识别', num(st.unknown), '可按域名/IP导出', st.unknown ? 'attention' : '') + metric('丢失 / 淘汰', num((st.dropped || 0) + (st.evicted || 0)), '观察容量') + '</div>' +
+      card('运行状态', '<div class="fl-status-grid"><div><span>引擎版本</span><strong>' + esc(s.version || '—') + '</strong></div><div><span>接口</span><strong>' + esc(s.interface || '—') + '</strong></div><div><span>资源档位</span><strong>' + esc(s.profile || '—') + '</strong></div><div><span>规则版本</span><strong>' + esc(r.version == null ? '—' : r.version) + ' · ' + num(r.count) + ' 项</strong></div><div><span>明细状态</span><strong>' + (s.detail_left > 0 ? '已开启 · 剩余 ' + duration(s.detail_left) : '未开启') + '</strong></div><div><span>学习</span><strong>' + (set.learning ? '已启用' : '关闭') + '</strong></div></div>') +
+      '<div class="fl-grid two">' + card('流量计数', '<div class="fl-bars"><div><span>上行</span><b>' + bytes(st.up_bytes) + '</b></div><div><span>下行</span><b>' + bytes(st.down_bytes) + '</b></div><div><span>报文</span><b>' + num(st.packets) + '</b></div></div>') + card('识别提示', this.reasons(s.reasons || [])) + '</div>';
+  };
+  App.prototype.reasons = function (rs) { return rs.length ? '<ul class="fl-list">' + rs.slice(0, 6).map(function (x) { return '<li><span>' + esc(reason(x.reason)) + '</span><b>' + num(x.flows) + '</b></li>'; }).join('') + '</ul>' : empty('当前没有异常原因'); };
+  App.prototype.services = function () {
+    var s = this.state.status || {}, services = s.services || [], devices = s.devices || [];
+    var rows = services.length ? services.map(function (x) { return '<tr><td><strong>' + esc(x.name) + '</strong><small>#' + esc(x.id) + '</small></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无服务结果') + '</td></tr>';
+    var drows = devices.length ? devices.map(function (x) { return '<tr><td><strong>' + esc(x.client || '未知设备') + '</strong></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无设备摘要') + '</td></tr>';
+    return '<div class="fl-section-head"><div><h1>服务与设备</h1><p>服务端点和客户端分别统计，避免把域名误显示成应用。</p></div></div>' + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + card('设备摘要', '<div class="fl-table-wrap"><table><thead><tr><th>客户端</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + drows + '</tbody></table></div>');
+  };
+  App.prototype.unknown = function () {
+    var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;
+    var body = filtered.length ? filtered.map(function (x) { return '<tr><td>' + esc(x.client || '—') + '</td><td><strong>' + esc(x.host || x.dst || '—') + '</strong><small>' + esc(x.dst || '') + '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) + ' / ' + esc(x.port == null ? '' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td><td>' + pill(reason(x.reason), x.id > 0 ? 'ok' : 'attention') + '</td><td>' + esc(evidence(x.evidence)) + '</td><td>' + num(x.flows) + '</td></tr>'; }).join('') : '<tr><td colspan="6">' + empty('当前筛选没有记录。明细默认关闭，请在采集中按时限开启。') + '</td></tr>';
+    return '<div class="fl-section-head"><div><h1>其他 / 未识别</h1><p>支持域名、目标 IP、端口、协议、客户端和原因检索。腾讯云与阿里云公共 DNS 由端点规则归并。</p></div><button class="fl-button primary" data-fl-action="export">导出当前 CSV</button></div>' +
+      card('记录筛选 <small>' + num(filtered.length) + ' / ' + num(rows.length) + ' 行 · 被覆盖 ' + num(rec.evicted) + ' 行</small>', '<div class="fl-form-grid fl-record-filter"><label>范围<select data-fl-record-mode><option value="all" ' + (this.recordMode === 'all' ? 'selected' : '') + '>全部</option><option value="unknown" ' + (this.recordMode === 'unknown' ? 'selected' : '') + '>未识别</option><option value="known" ' + (this.recordMode === 'known' ? 'selected' : '') + '>已识别</option></select></label><label>关键词<input data-fl-record-search value="' + esc(this.recordSearch) + '" placeholder="域名、IP、端口、原因、客户端"></label></div><div class="fl-table-wrap" id="fl-records-table"><table><thead><tr><th>客户端</th><th>域名 / 目标</th><th>协议 / 端口</th><th>原因</th><th>证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div>');
+  };
+  App.prototype.renderRecordsBody = function () { var table = this.root.querySelector('#fl-records-table'); if (!table) return; var html = this.unknown(); var start = html.indexOf('<div class="fl-table-wrap" id="fl-records-table">'); if (start >= 0) table.outerHTML = html.slice(start, html.indexOf('</div>', start) + 6); };
+  App.prototype.routes = function () {
+    var self = this, p = this.state.policy || {}, st = p.state || {}, lines = st.lines || [];
+    var rows = lines.length ? lines.map(function (x) { return '<tr><td><strong>WAN ' + esc(x.id) + '</strong><small>' + esc(x.dev) + '</small></td><td>' + pill(x.health || 'unknown', x.health === 'up' ? 'ok' : 'warn') + '</td><td>' + esc(x.connections == null ? '未知' : x.connections) + '</td><td>' + bytes(x.tx_bytes) + '</td><td>' + bytes(x.rx_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="5">' + empty('策略控制器尚未返回线路状态') + '</td></tr>';
+    var cfg = this.draft || p.config || '# FlowLoom 策略\nlan br-lan 192.0.2.0/24\nreserves 24 1000 11000\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0\ngroup dual balanced random 1:10:1 2:10:3\ngroup backup main random 1:10:1 2:20:1\nservice 1001 dual\nfallback 4 * * tcp 443 dual\ndefault backup\n';
+    var builder = '<div class="fl-builder"><div class="fl-builder-group"><h3>局域网与线路</h3><div class="fl-form-grid"><label>LAN 接口<input data-fl-p="lan" value="br-lan"></label><label>LAN 源前缀<input data-fl-p="prefix" value="192.0.2.0/24"></label><label>WAN 1 接口<input data-fl-p="wan1dev" value="wan0"></label><label>WAN 1 网关<input data-fl-p="wan1gw" value="198.51.100.1"></label><label>WAN 1 本机地址<input data-fl-p="wan1local" value="198.51.100.2"></label><label>WAN 1 源前缀<input data-fl-p="wan1source" value="0.0.0.0/0"></label><label>WAN 1 权重<input data-fl-p="wan1weight" type="number" min="1" max="1000" value="1"></label><label>WAN 2 接口<input data-fl-p="wan2dev" value="wan1"></label><label>WAN 2 网关<input data-fl-p="wan2gw" value="203.0.113.1"></label><label>WAN 2 本机地址<input data-fl-p="wan2local" value="203.0.113.2"></label><label>WAN 2 源前缀<input data-fl-p="wan2source" value="0.0.0.0/0"></label><label>WAN 2 权重<input data-fl-p="wan2weight" type="number" min="1" max="1000" value="3"></label></div></div><div class="fl-builder-group"><h3>选路组</h3><div class="fl-form-grid"><label>分配方式<select data-fl-p="select"><option value="random">加权随机</option><option value="sticky">连接粘滞</option></select></label><label>无可用线路<select data-fl-p="failure"><option value="main">切到主表</option><option value="block">拒绝连接</option></select></label><label>静态规则组<input data-fl-p="rulegroup" value="dual"></label><label>默认组<input data-fl-p="defaultgroup" value="backup"></label></div></div><div class="fl-builder-group"><h3>应用与条件</h3><div class="fl-form-grid"><label>服务编号<input data-fl-p="serviceid" value="1001"></label><label>应用组<input data-fl-p="servicegroup" value="dual"></label><label>规则源地址<input data-fl-p="rulesrc" value="*"></label><label>规则目标地址<input data-fl-p="ruledst" value="*"></label><label>规则协议<select data-fl-p="ruleproto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="*">任意</option></select></label><label>规则端口<input data-fl-p="ruleport" value="443"></label><label>备用规则组<input data-fl-p="fallbackgroup" value="dual"></label><label class="fl-switch"><input type="checkbox" data-fl-p="rule" checked><span></span>加入静态规则</label><label class="fl-switch"><input type="checkbox" data-fl-p="service" checked><span></span>加入应用条件</label><label class="fl-switch"><input type="checkbox" data-fl-p="fallback"><span></span>加入 fallback</label></div></div><button class="fl-button primary" data-fl-action="policy-build">生成策略文本</button></div>';
+    return '<div class="fl-section-head"><div><h1>线路与分流</h1><p>新连接按策略选线，已有连接保留原有连接跟踪标记。</p></div><div class="fl-actions"><button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button></div></div>' + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。网关、地址和接口示例使用文档保留网段，请换成实际值。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
+  };
+  App.prototype.rules = function () {
+    var s = this.state.status || {}, c = this.state.catalog || {}, services = c.services || [], r = s.rules || {};
+    return '<div class="fl-section-head"><div><h1>规则与诊断</h1><p>规则库版本和服务目录来自本机引擎，未携带个人流量记录。</p></div></div>' + card('当前规则库', '<div class="fl-rule-hero"><div><strong>' + esc(r.version == null ? '—' : r.version) + '</strong><span>发行版本</span></div><div><strong>' + num(r.count) + '</strong><span>条目</span></div><div><strong>' + (s.capabilities && s.capabilities.policy ? '可用' : '未启用') + '</strong><span>策略模块</span></div></div>') + card('服务目录', services.length ? '<div class="fl-chip-list">' + services.map(function (x) { return '<span class="fl-service-chip"><b>' + esc(x.name) + '</b><small>' + esc(x.category || '其他') + ' · #' + esc(x.id) + '</small></span>'; }).join('') + '</div>' : empty('目录为空'));
+  };
+  App.prototype.capture = function () {
+    var set = this.state.settings || {}, left = Number((this.state.status || {}).detail_left || 0);
+    var learning = this.state.status.capabilities && this.state.status.capabilities.policy === true;
+    return '<div class="fl-section-head"><div><h1>采集与隐私</h1><p>明细按时限保留在本机，到期或重启清空。默认不采集逐条记录。</p></div></div>' + card('基础设置', '<div class="fl-form-grid"><label class="fl-switch"><input type="checkbox" data-fl-enabled ' + (set.enabled ? 'checked' : '') + '><span></span>开启识别观察</label><label>观察接口<input data-fl-interface value="' + esc(set.interface || 'br-lan') + '"></label><label>资源档位<select data-fl-profile><option value="tiny" ' + (set.profile === 'tiny' ? 'selected' : '') + '>tiny · 4 MiB</option><option value="small" ' + (set.profile === 'small' ? 'selected' : '') + '>small · 8 MiB</option><option value="medium" ' + (set.profile === 'medium' ? 'selected' : '') + '>medium · 16 MiB</option><option value="large" ' + (set.profile === 'large' ? 'selected' : '') + '>large · 64 MiB</option></select></label><label>模式<select data-fl-mode><option value="observe" ' + (set.mode === 'observe' ? 'selected' : '') + '>观察</option><option value="count" ' + (set.mode === 'count' ? 'selected' : '') + '>仅计数</option></select></label>' + (learning ? '<label class="fl-switch"><input type="checkbox" data-fl-learning ' + (set.learning ? 'checked' : '') + '><span></span>后续连接允许学习</label>' : '') + '<label class="fl-switch"><input type="checkbox" data-fl-http ' + (set.http ? 'checked' : '') + '><span></span>允许明文 HTTP Host</label></div><button class="fl-button primary" data-fl-action="configure">保存基础设置</button>') + card('明细留存', '<div class="fl-capture"><div><b>' + (left > 0 ? '已开启' : '已关闭') + '</b><span>' + (left > 0 ? '剩余 ' + duration(left) : '未保存逐条记录') + '</span></div><div class="fl-actions"><button class="fl-button primary" data-fl-action="capture-start">开启 7 天</button><button class="fl-button" data-fl-action="capture-stop">停止并清空</button></div></div><p class="fl-help">可导出域名、目标 IP、源端口、目标端口、协议、客户端别名、证据和原因。不会上传远程服务。</p>');
+  };
+  scope.FlowLoomUI = { mount: function (root, api, opts) { var app = new App(root, api, opts); root._flowloom = app; return root; } };
+})(window);
+
+
+

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The pure functions in this file run both in the browser and in offline tests.
+(function (scope) {
+  'use strict';
+
+  const fields = ['client', 'dst', 'sport', 'port', 'proto', 'host', 'id', 'name',
+    'reason', 'evidence', 'flows', 'up_bytes', 'down_bytes', 'last'];
+  const reasons = {
+    none: '已识别', no_rule: '无匹配规则', no_evidence: '缺少证据', budget: '观察预算已用完',
+    truncated: '报文不完整', malformed: '报文格式异常', ech_outer_only: 'ECH 仅外层域名',
+    rule_conflict: '规则冲突', overlap_conflict: '重叠数据冲突', unsupported: '暂不支持',
+    pending: '待判定', unknown: '未知原因'
+  };
+  const sources = {
+    endpoint: '服务端点', tls_sni: 'TLS SNI', tls: 'TLS SNI', http_host: 'HTTP Host',
+    http: 'HTTP Host', none: '无证据'
+  };
+  const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+  const reason = value => own(reasons, value) ? reasons[value] : String(value || '未知原因');
+  const evidence = value => own(sources, value) ? sources[value] : String(value || '未知证据');
+  const known = row => Number(row.id) > 0;
+  const lower = value => String(value == null ? '' : value).toLowerCase();
+
+  function matchRecords(rows, mode, search) {
+    const terms = lower(search).trim().split(/\s+/).filter(Boolean);
+    return rows.filter(row => {
+      if ((mode === 'unknown' && known(row)) || (mode === 'known' && !known(row))) return false;
+      const words = [row.client, row.dst, row.host, row.proto, row.port, row.sport, row.id,
+        row.name, row.reason, reason(row.reason), row.evidence, evidence(row.evidence)]
+        .map(lower).join(' ');
+      return terms.every(term => words.includes(term));
+    });
+  }
+
+  // Only aggregate rows the engine has attributed to the same service endpoint.
+  // The export always retains each original row, including its source port.
+  function endpoints(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      if (!known(row) || row.evidence !== 'endpoint') continue;
+      const key = JSON.stringify([row.id, row.dst, row.proto, row.port]);
+      if (!groups.has(key)) groups.set(key, { row, flows: 0, count: 0 });
+      const group = groups.get(key);
+      group.flows += Number(row.flows) || 0;
+      group.count++;
+    }
+    return Array.from(groups.values()).sort((a, b) => b.flows - a.flows);
+  }
+
+  function csvCell(value) {
+    let text = value == null ? '' : String(value);
+    // Quoting alone does not stop formula evaluation in spreadsheet programs.
+    if (/^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  function serialize(rows, type) {
+    if (type === 'ndjson') {
+      return rows.map(row => {
+        const record = {};
+        fields.forEach(field => { record[field] = row[field] == null ? null : row[field]; });
+        return JSON.stringify(record);
+      }).join('\n') + '\n';
+    }
+    return '\ufeff' + [fields.join(','), ...rows.map(row =>
+      fields.map(field => csvCell(row[field])).join(','))].join('\r\n') + '\r\n';
+  }
+
+  function duration(seconds) {
+    if (seconds == null || !Number.isFinite(+seconds) || seconds < 0) return '未知';
+    let n = Math.floor(+seconds);
+    const result = [];
+    for (const [size, unit] of [[86400, '天'], [3600, '小时'], [60, '分钟'], [1, '秒']]) {
+      if (n >= size) result.push(Math.floor(n / size) + ' ' + unit);
+      n %= size;
+      if (result.length === 2) break;
+    }
+    return result.join(' ') || '0 秒';
+  }
+
+  function bytes(value) {
+    if (value == null || value === '' || !Number.isFinite(+value) || +value < 0) return '—';
+    let n = +value, index = 0;
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
+    while (n >= 1024 && index < units.length - 1) { n /= 1024; index++; }
+    return (index === 0 ? n : n.toFixed(n >= 100 ? 0 : 1)) + ' ' + units[index];
+  }
+
+  function integer(value) {
+    if (value == null || !/^\d+$/.test(String(value))) return '—';
+    return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function validIPv4(value) {
+    const parts = value.split('.');
+    return parts.length === 4 && parts.every(part => /^(0|[1-9]\d{0,2})$/.test(part) && +part <= 255);
+  }
+
+  function validPrefix(value) {
+    const parts = value.split('/');
+    return parts.length === 2 && validIPv4(parts[0]) &&
+      /^(0|[1-9]\d?)$/.test(parts[1]) && +parts[1] <= 32;
+  }
+
+  // The builder intentionally covers a small, explicit IPv4 topology.
+  // The policy compiler remains authoritative for validation and previews.
+  function buildPolicy(form) {
+    function token(field, title, valid) {
+      const value = String(form[field] == null ? '' : form[field]).trim();
+      if (!value || /\s/.test(value) || !valid(value)) throw new Error('请检查' + title);
+      return value;
+    }
+    const oneOf = values => value => values.includes(value);
+    const identifier = value => /^[a-zA-Z0-9_.-]{1,15}$/.test(value);
+    const weight = value => /^[1-9]\d{0,3}$/.test(value) && +value <= 1000;
+    const prefixOrAll = value => value === '*' || validPrefix(value);
+    const group = oneOf(['dual', 'backup', 'primary', 'secondary']);
+    const lan = token('lan', ' LAN 接口', identifier);
+    const prefix = token('prefix', ' LAN 源前缀', validPrefix);
+    const lines = ['lan ' + lan + ' ' + prefix, 'reserves 24 1000 11000'];
+    const interfaces = new Set([lan]);
+    const weights = [];
+    for (let i = 1; i <= 2; i++) {
+      const key = 'wan' + i;
+      const label = ' WAN ' + i + ' ';
+      const device = token(key + 'dev', label + '接口', identifier);
+      if (interfaces.has(device)) throw new Error('LAN 和两个 WAN 需要使用不同接口');
+      interfaces.add(device);
+      const gateway = token(key + 'gw', label + '网关', value => value === '-' || validIPv4(value));
+      const local = token(key + 'local', label + '本机地址', validIPv4);
+      if (gateway === local) throw new Error(label + '网关和本机地址不能相同');
+      const source = token(key + 'source', label + '源前缀', validPrefix);
+      weights.push(token(key + 'weight', label + '权重', weight));
+      lines.push(['wan', i, 'line' + i, device, gateway, local, source].join(' '));
+    }
+    const select = token('select', '分配方式', oneOf(['random', 'sticky']));
+    const block = token('failure', '无可用线路时的动作', oneOf(['main', 'block'])) === 'block';
+    lines.push('group dual ' + (block ? 'block' : 'balanced') + ' ' + select +
+      ' 1:10:' + weights[0] + ' 2:10:' + weights[1]);
+    lines.push('group backup ' + (block ? 'block' : 'main') + ' random 1:10:1 2:20:1');
+
+    function condition(kind) {
+      if (!form[kind]) return;
+      const src = token(kind + 'src', '源地址前缀', prefixOrAll);
+      const dst = token(kind + 'dst', '目标地址前缀', prefixOrAll);
+      const proto = token(kind + 'proto', '传输协议', oneOf(['tcp', 'udp', '*']));
+      const port = token(kind + 'port', '目标端口',
+        value => value === '*' || (/^[1-9]\d{0,4}$/.test(value) && +value <= 65535));
+      if (proto === '*' && port !== '*') throw new Error('指定端口时请选择 TCP 或 UDP');
+      lines.push([kind, 4, src, dst, proto, port, token(kind + 'group', '线路组', group)].join(' '));
+    }
+    condition('rule');
+    if (form.service) {
+      const id = token('serviceid', '服务编号', value => /^[1-9]\d{0,9}$/.test(value) && +value <= 4294967295);
+      lines.push('service ' + id + ' ' + token('servicegroup', '应用线路组', group));
+    }
+    condition('fallback');
+    lines.push('default ' + token('defaultgroup', '默认线路组', group));
+    return lines.join('\n') + '\n';
+  }
+
+  function policyInfo(text) {
+    const result = { groups: [], services: [], fallback: [], rules: [], defaultGroup: '' };
+    String(text || '').split(/\r?\n/).forEach(line => {
+      const [kind, ...args] = line.replace(/#.*/, '').trim().split(/\s+/);
+      if (kind === 'group') {
+        const [name, mode, select, ...members] = args;
+        result.groups.push({ name, mode, select, members: members.map(member => {
+          const [id, metric, weight] = member.split(':');
+          return { id, metric, weight };
+        }) });
+      } else if (kind === 'default') result.defaultGroup = args[0];
+      else if (kind === 'service') result.services.push(args);
+      else if (kind === 'fallback') result.fallback.push(args);
+      else if (kind === 'rule') result.rules.push(args);
+    });
+    return result;
+  }
+
+  const model = { fields, known, reason, evidence, matchRecords, endpoints, serialize, duration,
+    bytes, integer, buildPolicy, policyInfo };
+  if (typeof module !== 'undefined' && module.exports) module.exports = model;
+  else scope.FlowLoomModel = model;
+})(typeof window === 'undefined' ? null : window);
+
+
+

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef FLOWLOOM_FL_H
 #define FLOWLOOM_FL_H
 #include "flowloom_engine.h"
@@ -16,7 +17,9 @@ struct fl_result {
 };
 struct fl_rules {
     struct didx_file file;
+    const uint8_t *archive;
     uint32_t version, count, domain_count, endpoint_count, rule_count;
+    uint32_t service_offset, endpoint_offset, didx_offset, didx_size;
 };
 struct fl_handshake {
     struct flowloom_engine core;
@@ -27,8 +30,12 @@ struct fl_service {
     int learnable;
     char service[64], category[32];
 };
+/* Start with a zeroed object. Publish only a successful candidate, then close
+ * its predecessor once readers have drained. Never truncate a mapped file. */
 int fl_rules_open(struct fl_rules *rules, const char *path, size_t max_bytes);
 void fl_rules_close(struct fl_rules *rules);
+/* Use one zeroed handshake per connection generation. Only submit the first
+ * client request and stop on any result other than FL_MORE. */
 int fl_feed(const struct fl_rules *rules, struct fl_handshake *handshake,
             uint32_t stream_offset, const void *data, size_t len,
             uint16_t destination_port, int evidence, struct fl_result *out);

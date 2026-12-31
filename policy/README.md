@@ -18,7 +18,7 @@ default backup
 
 - `wan ID NAME IFACE GATEWAY LOCAL SOURCE_PREFIX [metric] [weight]`（简写形式 `wan ID IFACE GATEWAY LOCAL SOURCE_PREFIX` 也可）
 - `group NAME MODE SELECT MEMBERS...` where `MODE` is `balanced`, `main`, or `block`, `SELECT` is `random` or `sticky`, and a member is `ID:metric:weight`.
-- `rule FAMILY SRC DST PROTO DPORT GROUP` with family `4`, `6`, or `*` and wildcard `*` for address/protocol/port.
+- `rule FAMILY SRC DST PROTO DPORT GROUP` with family `4`, `6`, or `*` and wildcard `*` for address/protocol/port. `fallback` uses the same syntax and is placed after ordinary rules.
 - `service ID GROUP` stores a service-learning target. Learning only affects later connections through a separate adapter.
 - Names are ASCII letters, digits, `_`, `-`, or `.`, up to 31 bytes. IDs are 1–14. The complete file is limited to 64 KiB.
 
@@ -37,4 +37,3 @@ The generated mark is `(wan_id << shift) & mask`, with the default reservation `
 - `status CONFIG` emits JSON with active state and per-interface byte counters.
 
 Apply and stop require root and nftables. The target baseline is nftables 1.0.9 or newer with `inet` tables, conntrack marks, `numgen random`, and verdict maps. `ip-full` is needed to consume the route preview. Health and byte counters are intentionally reported separately from hardware offload counters.
-

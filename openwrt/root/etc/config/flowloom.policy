@@ -1,0 +1,7 @@
+# FlowLoom policy example. Replace local WANs before enabling.
+lan br-lan 192.0.2.0/24
+reserves 24 1000 11000
+wan 1 main wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 10 1
+wan 2 backup wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 20 1
+group main main random 1:10:1 2:20:1
+default main

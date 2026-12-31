@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef FLOWLOOM_OBSERVER_ABI_H
+#define FLOWLOOM_OBSERVER_ABI_H
+/* Private, native-endian ABI between one TCX link pair and its owner.
+ * IP addresses are network-order bytes. No kernel types or CO-RE required. */
+typedef unsigned char fl_u8;
+typedef unsigned short fl_u16;
+typedef unsigned int fl_u32;
+typedef unsigned long long fl_u64;
+#define FL_OBS_ABI 1u
+#define FL_PREFIX 4096u
+#define FL_FRAGMENTS 12u
+#define FL_WINDOW_NS 1000000000ull
+#define FL_UNTAGGED 65535u
+
+struct fl_key {
+    fl_u32 ifindex;
+    fl_u16 vlan;
+    fl_u8 family, proto;
+    fl_u8 client[16], remote[16];
+    fl_u16 sport, port;
+};
+struct bpf_spin_lock { fl_u32 val; };
+enum fl_flags {
+    FL_SAMPLE = 1, FL_ACKED = 2, FL_CLOSED = 4, FL_LOST = 8,
+    FL_LIMIT = 16, FL_MIDSTREAM = 32, FL_NO_COPY = 64, FL_EXHAUSTED = 128
+};
+struct fl_meter {
+    struct bpf_spin_lock lock;
+    fl_u32 flags;
+    fl_u64 cookie, born, last, up_bytes, down_bytes;
+    fl_u32 client_seq, server_seq;
+    fl_u16 copied, issued;
+    fl_u32 reserved;
+};
+struct fl_fragment {
+    struct fl_key key;
+    fl_u16 abi, ordinal;
+    fl_u64 cookie, born;
+    fl_u32 offset, length;
+    fl_u8 bytes[FL_PREFIX];
+};
+#define FL_HEADER 72u
+struct fl_options {
+    fl_u32 observe, http, starts_per_cpu, bytes_per_cpu;
+};
+struct fl_health {
+    fl_u64 up_bytes, down_bytes, packets, started;
+    fl_u64 unsupported, truncated, fragmented, table_full;
+    fl_u64 lost, limited, replaced, copies;
+    fl_u64 serial, second;
+    fl_u32 starts, bytes;
+};
+_Static_assert(sizeof(struct fl_key) == 44, "key layout");
+_Static_assert(sizeof(struct fl_meter) == 64, "meter layout");
+_Static_assert(__builtin_offsetof(struct fl_fragment, bytes) == FL_HEADER, "event layout");
+_Static_assert(sizeof(struct fl_health) == 120, "health layout");
+#endif

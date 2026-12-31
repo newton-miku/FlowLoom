@@ -2,13 +2,18 @@
 START=96
 USE_PROCD=1
 start_service() {
+    [ -x /usr/sbin/flowloomd ] || return 0
+    mkdir -p /var/run/flowloom
     procd_open_instance
-    procd_set_param command /usr/sbin/flowloom-policy status /etc/config/flowloom.policy
+    # The core is an observer/record consumer. It does not call nftables or
+    # require a policy configuration. An integration may replace stdin with
+    # the TCX consumer socket or a named pipe.
+    procd_set_param command /usr/sbin/flowloomd - /var/run/flowloom/records.json
     procd_set_param respawn 3600 5 5
     procd_set_param stdout 1
     procd_set_param stderr 1
     procd_close_instance
 }
 stop_service() {
-    [ -x /usr/sbin/flowloom-policy ] && /usr/sbin/flowloom-policy stop /etc/config/flowloom.policy >/dev/null 2>&1 || true
+    :
 }

@@ -3,12 +3,12 @@
     "description": "FlowLoom local application recognition and multi-WAN UI",
     "read": {
       "ubus": {
-        "flowloom": [ "status", "records", "policy", "settings", "catalog" ]
+        "flowloom": [ "status", "catalog" ]
       }
     },
     "write": {
       "ubus": {
-        "flowloom": [ "configure", "detail", "route" ]
+        "flowloom": [ "records", "settings", "policy", "configure", "detail", "route" ]
       }
     }
   }

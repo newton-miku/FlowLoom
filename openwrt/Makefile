@@ -1,44 +1,52 @@
 # SPDX-License-Identifier: GPL-2.0-only
 include $(TOPDIR)/rules.mk
-
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
 PKG_RELEASE:=1
-
 include $(INCLUDE_DIR)/package.mk
 FLOWLOOM_ROOT:=$(CURDIR)/..
-
-define Package/flowloom
+define Package/flowloom-core
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=FlowLoom application recognition and multi-WAN policy engine
-  DEPENDS:=+nftables +ip-full
+  TITLE:=FlowLoom recognition core
+  DEPENDS:=+libc
 endef
-
-define Package/flowloom/description
-  Bounded TCX observation, connection-scoped protocol evidence and conntrack-mark multi-WAN policy routing.
+define Package/flowloom-core/description
+ Bounded application-recognition runtime and observer ABI without policy routing.
 endef
-
+define Package/flowloom-policy
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=FlowLoom multi-WAN policy control plane
+  DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping
+endef
+define Package/flowloom-policy/description
+ Connection-scoped nftables marks, health probes, and Linux policy-routing integration.
+endef
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include \
-		$(FLOWLOOM_ROOT)/engine/src/didx.c $(FLOWLOOM_ROOT)/engine/src/flowloom_engine.c \
-		-o $(PKG_BUILD_DIR)/flowloom-engine
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic \
-		$(FLOWLOOM_ROOT)/policy/flowloom_policy.c $(FLOWLOOM_ROOT)/policy/flowloom_policy_main.c \
-		-o $(PKG_BUILD_DIR)/flowloom-policy
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic $(FLOWLOOM_ROOT)/app/flowloomd.c -o $(PKG_BUILD_DIR)/flowloomd
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic $(FLOWLOOM_ROOT)/policy/flowloom_policy.c $(FLOWLOOM_ROOT)/policy/flowloom_policy_main.c -o $(PKG_BUILD_DIR)/flowloom-policy
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/didx.c -o $(PKG_BUILD_DIR)/didx.o
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/didx_file.c -o $(PKG_BUILD_DIR)/didx_file.o
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/flowloom_engine.c -o $(PKG_BUILD_DIR)/flowloom_engine.o
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/flowloom_fl.c -o $(PKG_BUILD_DIR)/flowloom_fl.o
+	$(TARGET_AR) rcs $(PKG_BUILD_DIR)/libflowloom-engine.a $(PKG_BUILD_DIR)/didx.o $(PKG_BUILD_DIR)/didx_file.o $(PKG_BUILD_DIR)/flowloom_engine.o $(PKG_BUILD_DIR)/flowloom_fl.o
 endef
-
-define Package/flowloom/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-engine $(1)/usr/sbin/
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-policy $(1)/usr/sbin/
+define Package/flowloom-core/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/include/flowloom $(1)/etc/init.d $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(1)/usr/sbin/
 	$(INSTALL_BIN) ./root/etc/init.d/flowloom $(1)/etc/init.d/
 	$(INSTALL_BIN) ./root/usr/libexec/rpcd/flowloom $(1)/usr/libexec/rpcd/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-flowloom.json $(1)/usr/share/rpcd/acl.d/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libflowloom-engine.a $(1)/usr/lib/flowloom/
+	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/observe.bpf.c $(1)/usr/lib/flowloom/
+	$(CP) $(FLOWLOOM_ROOT)/engine/include/*.h $(1)/usr/include/flowloom/
 endef
-
-$(eval $(call BuildPackage,flowloom))
-
-
-
-
+define Package/flowloom-policy/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-policy $(1)/usr/sbin/
+	$(INSTALL_BIN) ./root/etc/init.d/flowloom-policy $(1)/etc/init.d/flowloom-policy
+	$(INSTALL_CONF) ./root/etc/config/flowloom.policy $(1)/etc/config/flowloom.policy
+endef
+$(eval $(call BuildPackage,flowloom-core))
+$(eval $(call BuildPackage,flowloom-policy))

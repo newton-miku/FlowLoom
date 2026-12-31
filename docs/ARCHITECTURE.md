@@ -6,9 +6,21 @@ LAN ingress and egress are the preferred observation boundary because it preserv
 
 The policy path is independent. nftables first restores an existing conntrack mark. A new connection is classified by explicit rules, optional short-lived application learning and health state. The selected mark is mapped to an independent route table. A later parser result never changes the mark of an existing conntrack entry.
 
+## Module boundary
+
+The application recognition engine is the core module. It can run without the
+policy controller and without changing the router's forwarding path. The policy
+controller is an optional consumer that turns stable recognition results into
+connection marks and route-table choices.
+
 ## Process boundary
 
-`flowloom-observed` owns BPF link and map file descriptors. `flowloom-engine` is a bounded, privilege-separated consumer. `flowloom-policy` is the only writer for its reserved mark mask and route tables. `rpcd` exposes snapshots through LuCI. No component opens a WAN-facing administration port.
+`flowloom-observed` owns BPF link and map file descriptors. `flowloom-engine` is
+a bounded, privilege-separated consumer. `flowloom-policy` is optional and is
+the only writer for its reserved mark mask and route tables. If it is absent,
+recognition remains usable for statistics and external policy consumers.
+`rpcd` exposes snapshots through LuCI. No component opens a WAN-facing
+administration port.
 
 ## Resource profiles
 

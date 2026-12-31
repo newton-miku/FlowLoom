@@ -1,6 +1,56 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include "flowloom_policy.h"
-#include <stdio.h>
 #include <string.h>
-#include <stdlib.h>
-static void usage(void){puts("flowloom-policy check|plan|nft|ip|apply|reload|tick|learn|status CONFIG; stop");}
-int main(int ac,char**av){if(ac<2){usage();return 2;}const char*cmd=av[1];if(!strcmp(cmd,"stop"))return fl_stop((char[256]){0},256)?1:0;if(ac<3){usage();return 2;}FlConfig c;char err[256];if(fl_load(av[2],&c,err,sizeof err)){fprintf(stderr,"flowloom-policy: %s\n",err);return 1;}if(!strcmp(cmd,"check")){puts("ok");return 0;}if(!strcmp(cmd,"plan")){printf("lan %s %s\nwans %zu groups %zu rules %zu services %zu\ndefault %s mark 0x%X/0x%X\n",c.lan_if,c.lan_cidr,c.nwans,c.ngroups,c.nrules,c.nservices,c.default_group,c.mark,c.mask);for(size_t i=0;i<c.nwans;i++)printf("wan %d dev=%s gw=%s local=%s source=%s table=%d metric=%d weight=%d\n",c.wans[i].id,c.wans[i].ifname,c.wans[i].gateway,c.wans[i].local,c.wans[i].source,c.wans[i].table,c.wans[i].metric,c.wans[i].weight);return 0;}if(!strcmp(cmd,"nft"))return fl_emit_nft(&c,stdout);if(!strcmp(cmd,"ip"))return fl_emit_ip(&c,stdout);if(!strcmp(cmd,"status"))return fl_status(&c,stdout);if(!strcmp(cmd,"tick"))return fl_tick(&c,err,sizeof err);if(!strcmp(cmd,"learn"))return fl_learn(&c,stdin,err,sizeof err);if(!strcmp(cmd,"apply")||!strcmp(cmd,"reload"))return fl_apply(&c,!strcmp(cmd,"reload"),err,sizeof err);usage();return 2;}
+
+static int usage(void)
+{
+    fprintf(stderr, "usage: flowloom-policy check|plan|nft|ip|apply|reload|tick|learn|status CONFIG\n"
+                    "       flowloom-policy stop\n");
+    return 2;
+}
+
+int main(int argc, char **argv)
+{
+    static FlConfig c;
+    char err[256] = {0};
+    int result;
+    if (argc < 2) return usage();
+    const char *cmd = argv[1];
+    if (!strcmp(cmd, "stop") && (argc == 2 || argc == 3)) {
+        if (argc == 3) {
+            if (fl_load(argv[2], &c, err, sizeof(err))) goto fail;
+            result = fl_stop_config(&c, err, sizeof(err));
+        } else result = fl_stop(err, sizeof(err));
+    } else {
+        if (argc != 3) return usage();
+        if (fl_load(argv[2], &c, err, sizeof(err))) goto fail;
+        if (!strcmp(cmd, "check")) {
+            puts("ok");
+            return 0;
+        }
+        if (!strcmp(cmd, "plan")) {
+            printf("lan %s %s %s\nwans %zu groups %zu rules %zu services %zu\n"
+                   "default %s mask 0x%08X\n", c.lan_if, c.lan[0], c.lan[1],
+                   c.nwans, c.ngroups, c.nrules, c.nservices, c.default_group, c.mask);
+            for (size_t i = 0; i < c.nwans; ++i) {
+                const FlWan *w = &c.wans[i];
+                printf("wan %d dev=%s gw=%s local=%s source=%s table=%d metric=%d weight=%d probes=%d\n",
+                       w->id, w->ifname, w->gateway, w->local, w->source, w->table,
+                       w->metric, w->weight, w->nprobes);
+            }
+            return 0;
+        }
+        if (!strcmp(cmd, "nft")) result = fl_emit_nft(&c, stdout);
+        else if (!strcmp(cmd, "ip")) result = fl_emit_ip(&c, stdout);
+        else if (!strcmp(cmd, "status")) result = fl_status(&c, stdout);
+        else if (!strcmp(cmd, "tick")) result = fl_tick(&c, err, sizeof(err));
+        else if (!strcmp(cmd, "learn")) result = fl_learn(&c, stdin, err, sizeof(err));
+        else if (!strcmp(cmd, "apply") || !strcmp(cmd, "reload"))
+            result = fl_apply(&c, !strcmp(cmd, "reload"), err, sizeof(err));
+        else return usage();
+    }
+    if (!result) return 0;
+fail:
+    fprintf(stderr, "flowloom-policy: %s\n", *err ? err : "operation failed");
+    return 1;
+}

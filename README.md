@@ -1,8 +1,16 @@
 # FlowLoom
 
-FlowLoom is an open-source Linux/OpenWrt engine for connection-scoped application evidence and high-performance multi-WAN policy routing.
+FlowLoom is an open-source Linux/OpenWrt engine for connection-scoped
+application evidence. An optional policy module can consume those results for
+high-performance multi-WAN routing.
 
-The forwarding path remains in the kernel. The observer is a bounded eBPF TCX program that only counts packets and copies explicitly budgeted handshake fragments. The user-space engine parses TLS SNI and HTTP Host with strict connection generation isolation. The policy controller programs conntrack marks and independent routing tables through nftables and iproute2. The LuCI app is a local authenticated view over rpcd.
+The forwarding path remains in the kernel. The observer is a bounded eBPF TCX
+program that only counts packets and copies explicitly budgeted handshake
+fragments. The user-space engine parses TLS SNI and HTTP Host with strict
+connection generation isolation. The optional policy controller programs
+conntrack marks and independent routing tables through nftables and iproute2.
+The LuCI app is a local authenticated view over rpcd and can show recognition
+data without the policy module.
 
 ## Status
 
@@ -12,8 +20,15 @@ This repository is an active engineering preview. The offline engine and rule re
 
 ```sh
 make test
-make all
+make core
+make policy       # optional
+make all          # core plus policy
 ```
+
+On OpenWrt, install `flowloom-core` for recognition and bounded records. Add
+`flowloom-policy` only when application results should drive multi-WAN routing.
+The policy package is independent and can be removed while the recognition
+service continues to run.
 
 Required for the runtime policy controller are `nft` 1.0.9 or newer, `ip-full`, a Linux kernel with conntrack marks and policy routing, and CAP_NET_RAW only when active health probes are enabled. The engine itself has no network access and can be built without libpcap, Python or a regex runtime.
 

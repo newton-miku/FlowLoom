@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install rule compiler dependencies
+        run: python3 -m pip install --disable-pip-version-check -r tools/requirements-build.txt
       - name: Build and test C components
         run: make -C engine test && make -C policy all && make -C app all
       - name: Validate UI contract

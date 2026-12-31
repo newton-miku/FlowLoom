@@ -2,13 +2,7 @@
   "admin/network/flowloom": {
     "title": "FlowLoom",
     "order": 45,
-    "action": { "type": "firstchild" },
-    "depends": { "acl": [ "luci-app-flowloom" ] }
-  },
-  "admin/network/flowloom/overview": {
-    "title": "应用识别与多 WAN",
-    "order": 1,
-    "action": { "type": "view", "path": "flowloom" },
+    "action": { "type": "view", "path": "flowloom/index" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   }
 }

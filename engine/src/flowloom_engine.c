@@ -74,7 +74,7 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
     if (n < 5u) {
         return 0;
     }
-    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 4u) {
+    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 3u) {
         *reason = FLOWLOOM_REASON_MALFORMED;
         return -1;
     }
@@ -87,7 +87,7 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
         return -1;
     }
     hello_len = read_be24(b + 6u);
-    if (hello_len > (uint32_t)record_len - 4u) {
+    if (hello_len != (uint32_t)record_len - 4u) {
         *reason = FLOWLOOM_REASON_MALFORMED;
         return -1;
     }
@@ -148,6 +148,10 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
             *reason = FLOWLOOM_REASON_ECH;
             return -2;
         }
+        if (type == 0u && found) {
+            *reason = FLOWLOOM_REASON_MALFORMED;
+            return -1;
+        }
         if (type == 0u && !found) {
             const uint8_t *q;
             const uint8_t *qe;
@@ -177,6 +181,10 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
                     *reason = FLOWLOOM_REASON_MALFORMED;
                     return -1;
                 }
+                if (name_type != 0u) {
+                    q += name_len;
+                    continue;
+                }
                 if (name_type == 0u && !found) {
                     if (!normalize_host(q, name_len, host)) {
                         *reason = FLOWLOOM_REASON_MALFORMED;
@@ -201,6 +209,27 @@ static int parse_http_host(const uint8_t *b, size_t n,
     int seen_host = 0;
     size_t i;
 
+    /* Validate the request line before scanning headers. Only origin-form
+     * HTTP/1.1 requests are accepted. CONNECT and absolute URIs are excluded. */
+    size_t first_end = 0u;
+    for (i = 0u; i + 1u < n; ++i) {
+        if (b[i] == '\r' && b[i + 1u] == '\n') { first_end = i; break; }
+    }
+    if (!first_end || first_end > 4096u) { return 0; }
+    size_t sp1 = 0u, sp2 = 0u;
+    while (sp1 < first_end && b[sp1] != ' ') ++sp1;
+    if (!sp1 || sp1 == first_end || (sp1 == 7u && memcmp(b, "CONNECT", 7u) == 0)) {
+        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
+    }
+    sp2 = sp1 + 1u;
+    while (sp2 < first_end && b[sp2] != ' ') ++sp2;
+    if (sp2 <= sp1 + 1u || sp2 == first_end || b[sp1 + 1u] != '/' ||
+        sp2 + 9u != first_end || memcmp(b + first_end - 8u, "HTTP/1.1", 8u) != 0) {
+        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
+    }
+    for (i = 0u; i < first_end; ++i) if (b[i] < 0x20u && b[i] != '\t') {
+        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
+    }
     for (i = 3u; i < n; ++i) {
         if (b[i - 3u] == '\r' && b[i - 2u] == '\n' &&
             b[i - 1u] == '\r' && b[i] == '\n') {

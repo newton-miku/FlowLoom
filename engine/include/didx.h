@@ -1,4 +1,5 @@
-/* Reader for the local v1 domain experiment. No dependency on Protobuf.
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Reader for the v1 domain index.
  * Caller owns immutable bytes for the lifetime of the view, including readers
  * that are still using the old generation during a reload. */
 #ifndef DIDX_H
@@ -10,7 +11,7 @@
 extern "C" {
 #endif
 
-enum { DIDX_OAF=1, DIDX_IKUAI_TRIAL=2, DIDX_TEST=3 };
+enum { DIDX_TEST=3, DIDX_FLOWLOOM=4 };
 enum { DIDX_TLS_TCP=1, DIDX_HTTP_TCP=2 };
 enum { DIDX_INVALID=-1, DIDX_MISS=0, DIDX_HIT=1, DIDX_CONFLICT=2 };
 
@@ -23,6 +24,10 @@ struct didx_result { uint32_t app_id, rule_id; };
 
 /* A failed open leaves view untouched. Supply the expected namespace. */
 int didx_open(struct didx *view, const void *image, size_t size, uint32_t space);
+/* 254 bytes of output, including NUL. Returns length or zero on failure. */
+size_t didx_normalize(char out[254], const char *host, size_t len);
+/* CRC-32 of a complete image with its checksum field treated as zero. */
+uint32_t didx_crc32(const uint8_t *image, size_t size);
 
 /* Input is one bare DNS host (ASCII or already converted to A-labels).
  * Strip a validated HTTP authority port in the protocol parser, not here.

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include "didx.h"
 
 typedef uint8_t byte;
@@ -8,7 +9,7 @@ enum { HASH=0, BINARY=1, LINEAR=2 };
 static inline u32 le16(const byte *p) { return p[0] | ((u32)p[1]<<8); }
 static inline u32 le32(const byte *p) { return le16(p) | (le16(p+2)<<16); }
 
-static u32 crc(const byte *p, size_t n) {
+u32 didx_crc32(const byte *p, size_t n) {
     u32 table[256], c=~(u32)0;
     for (u32 i=0; i<256; ++i) {
         u32 v=i;
@@ -77,6 +78,13 @@ static inline u32 canonical(const byte *s, size_t n, byte *out, u32 *hash, struc
     return (u32)n;
 }
 
+size_t didx_normalize(char out[254], const char *host, size_t len) {
+    if (!out) return 0;
+    u32 n=host?canonical((const byte *)host,len,(byte *)out,NULL,NULL):0;
+    out[n]='\0';
+    return n;
+}
+
 static inline const byte *hashed(const struct didx *d, const byte *key, u32 n, u32 h) {
     for (u32 i=0; i<d->probes; ++i) {
         const byte *slot=d->slot+SLOT*((h+i)&d->mask);
@@ -91,7 +99,8 @@ static inline const byte *hashed(const struct didx *d, const byte *key, u32 n, u
 
 int didx_open(struct didx *view, const void *image, size_t size, u32 space) {
     const byte *b=(const byte *)image;
-    if (!view || !b || size<HLEN || size>(64u<<20) || space<1 || space>3) return 0;
+    if (!view || !b || size<HLEN || size>(64u<<20) ||
+        (space!=DIDX_TEST && space!=DIDX_FLOWLOOM)) return 0;
     if (b[0]!='D' || b[1]!='I' || b[2]!='D' || b[3]!='X' || le32(b+4)!=1 ||
         le32(b+8)!=size || le32(b+12)!=space || le32(b+56)!=0) return 0;
     u32 hosts=le32(b+16), cap=le32(b+20), rules=le32(b+24), sub=le32(b+28);
@@ -101,7 +110,7 @@ int didx_open(struct didx *view, const void *image, size_t size, u32 space) {
     /* Counts are now small enough for all the following products and sums. */
     u32 so=HLEN+ENTRY*hosts, co=so+SLOT*cap, po=co+CLAUSE*rules;
     if (le32(b+32)!=HLEN || le32(b+36)!=so || le32(b+40)!=co || le32(b+44)!=po ||
-        po+pool!=size || crc(b,size)!=le32(b+60)) return 0;
+        po+pool!=size || didx_crc32(b,size)!=le32(b+60)) return 0;
     struct didx d={b+HLEN,b+so,b+co,b+po,space,hosts,cap-1,probes,sub};
     u32 used=0;
     for (u32 i=0; i<cap; ++i) {
@@ -193,7 +202,8 @@ static inline int query(const struct didx *d,const char *host,size_t len,
                         u32 evidence,u32 port,struct didx_result *out,unsigned method) {
     if (!out) return DIDX_INVALID;
     out->app_id=out->rule_id=0;
-    if (!host || !d || !port || port>65535 || (evidence!=1 && evidence!=2))
+    if (!host || !d || !d->entry || !d->hosts || !port || port>65535 ||
+        (evidence!=1 && evidence!=2))
         return DIDX_INVALID;
     byte s[253];
     u32 full=0;
