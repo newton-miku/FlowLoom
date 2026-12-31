@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -129,10 +129,11 @@ define Package/flowloom-policy/install
 endef
 
 define Package/luci-app-flowloom/install
-	$(INSTALL_DIR) $(1)/www $(1)/usr/libexec/rpcd
+	$(INSTALL_DIR) $(1)/www $(1)/usr/libexec/rpcd $(1)/usr/libexec/flowloom
 	$(CP) $(FLOWLOOM_ROOT)/ui/htdocs/. $(1)/www/
 	$(CP) $(FLOWLOOM_ROOT)/ui/root/. $(1)/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/rpcd/flowloom $(1)/usr/libexec/rpcd/
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/devices $(1)/usr/libexec/flowloom/
 endef
 
 $(eval $(call BuildPackage,flowloom-core))

@@ -13,6 +13,7 @@ function method(name, params) {
 
 var api = {
   status: method('status'),
+  devices: method('devices'),
   catalog: method('catalog'),
   records: method('records'),
   settings: method('settings'),

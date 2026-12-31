@@ -3,7 +3,7 @@
 
 // SPDX-License-Identifier: GPL-2.0-only
 // LuCI modules are constructors. The renderer is also used as a local file
-// without LuCI, so load its two ordinary scripts as resources, in order.
+// without LuCI, so load its ordinary scripts as local resources.
 var pending;
 
 function resource(name) {
@@ -33,7 +33,10 @@ return baseclass.extend({
     if (!pending) {
       pending = Promise.all([
         resource('style.css'),
-        resource('model.js').then(function () { return resource('render.js'); })
+        resource('model.js').then(function () {
+          return Promise.all([resource('icons.js'), resource('identity.js')]);
+        })
+          .then(function () { return resource('render.js'); })
       ]).catch(function (error) {
         pending = null;
         throw error;
@@ -42,6 +45,9 @@ return baseclass.extend({
     return pending;
   },
   mount: function (root, api, options) {
+    options = options || {};
+    options.resource = function (path) { return L.resource(path); };
+    options.iconOptions = { resource: options.resource, firmware: false, files: options.iconFiles || {} };
     return window.FlowLoomUI.mount(root, api, options);
   }
 });

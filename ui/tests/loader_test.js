@@ -56,7 +56,10 @@ function harness() {
       assert.equal(reject, true);
       assert.ok(!declared.has(method));
       declared.set(method, Array.from(params));
-      return () => { called.push(method); return {}; };
+      return () => { called.push(method);
+        if (method === 'status') return { device_epoch: '1-1', devices: [{ client: 'device-001' }] };
+        if (method === 'devices') return { device_epoch: '1-1', devices: [] };
+        return {}; };
     }
   };
   const simpleClass = { extend(obj) { return obj; } };
@@ -92,7 +95,7 @@ async function main() {
   assert.notEqual(first, second);
   await second;
   assert.equal(view.load(), second);
-  assert.deepEqual(requested.slice(2), ['flowloom/style.css', 'flowloom/model.js', 'flowloom/render.js']);
+  assert.deepEqual(requested.slice(2), ['flowloom/style.css', 'flowloom/model.js', 'flowloom/icons.js', 'flowloom/identity.js', 'flowloom/render.js']);
 
   // An absent or non-boolean permission must never trigger private reads.
   for (const permission of [false, undefined, 'true', true]) {
@@ -102,7 +105,7 @@ async function main() {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(root.innerHTML, /data-fl-tab="overview"/);
     const writable = permission === true;
-    const expected = writable ? [...contract.read, 'settings', 'policy'] : contract.read;
+    const expected = writable ? [...contract.read, 'settings', 'policy', 'devices'] : contract.read;
     assert.deepEqual(called, expected);
     assert.equal(root.innerHTML.includes('data-fl-tab="capture"'), writable);
     const app = root._flowloom;

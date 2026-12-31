@@ -20,4 +20,4 @@ ui/ui-generated.conf
 /engine/tests/prefix_test
 /observer/flowloom-observer
 /policy/flowloom-policy
-
+/.screens-ui/

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const model = require('../htdocs/luci-static/resources/flowloom/model.js');
+const identity = require('../htdocs/luci-static/resources/flowloom/identity.js');
 
 const root = {
   classList: { add() {} },
@@ -63,15 +64,189 @@ assert.equal(traffic.accounted.total, 9000n);
 assert.deepEqual(traffic.categories.map(x => x.name), ['开发者', '办公', '未识别']);
 assert.equal(model.rates(status).at(-1)[0], 0);
 
+// Inventory is keyed by an anonymous client ID within one daemon run. One
+// physical device can have multiple IDs, and an IP can be reused by another MAC.
+function testDeviceGroups() {
+  const epoch = 'run-42', mac = 'f0:ee:7a:12:34:56', ipv4 = '192.0.2.10', ipv6 = '2001:db8::10';
+  const sample = {
+    ...status, device_epoch: epoch, devices: [
+      { client: 'v6', up_bytes: '9007199254740993', down_bytes: '7', flows: '9007199254740993' },
+      { client: 'v4', up_bytes: '10', down_bytes: '30', flows: 20 },
+      { client: 'other', up_bytes: '1', down_bytes: '42', flows: 2 }
+    ]
+  };
+  const inventory = {
+    device_epoch: epoch, interface: sample.interface, devices: [
+      { client: 'v4', mac, ip: ipv4, ips: [ipv4, ipv6], alias: '桌面主机',
+        link_kind: 'wired', iface: 'lan2', link_rate_mbps: 1000 },
+      { client: 'other', mac: '02:11:22:33:44:55', ip: ipv4, private_mac: false },
+      { client: 'v6', mac: mac.toUpperCase(), ip: ipv6, hostname: 'desktop', link_kind: 'unknown' },
+      { client: 'idle', mac: '00:11:22:33:44:56', ip: '192.0.2.11' }
+    ]
+  };
+  const grouped = model.traffic(sample, catalog, undefined, inventory);
+  assert.equal(grouped.deviceEpochMatched, true);
+  assert.equal(grouped.devices.length, 2);
+  const [desktop, other] = grouped.devices;
+  assert.equal(desktop.mac, mac);
+  assert.deepEqual(desktop.clients, ['v6', 'v4']);
+  assert.deepEqual(desktop.ips, [ipv4, ipv6]);
+  assert.equal(desktop.ip, ipv4);
+  assert.equal(desktop.hostname, 'desktop');
+  assert.equal(desktop.name, '桌面主机');
+  assert.equal(desktop.link_kind, 'wired');
+  assert.equal(desktop.iface, 'lan2');
+  assert.equal(desktop.link_rate_mbps, 1000);
+  assert.equal(desktop.up, 9007199254741003n);
+  assert.equal(desktop.down, 37n);
+  assert.equal(desktop.flows, 9007199254741013n);
+  assert.equal(desktop.total, 9007199254741040n);
+  assert.equal(desktop.value, desktop.total);
+  assert.deepEqual(other.clients, ['other']);
+  assert.equal(other.ip, ipv4);
+  assert.equal(other.total, 43n);
+  assert.equal(other.private_mac, true, 'a locally administered MAC stays private');
+  assert.deepEqual(model.traffic(sample, catalog, 'down', inventory).devices.map(x => x.value), [42n, 37n]);
+  assert.deepEqual(model.traffic(sample, catalog, 'up', inventory).devices.map(x => x.value), [desktop.up, 1n]);
+  assert.deepEqual(model.traffic({ ...sample, devices: [] }, catalog, undefined, inventory).devices, []);
+
+  for (const [s, info] of [
+    [sample, undefined],
+    [sample, { ...inventory, device_epoch: 'run-41' }],
+    [sample, { ...inventory, interface: 'br-guest' }],
+    [{ ...sample, device_epoch: '' }, { ...inventory, device_epoch: '' }]
+  ]) {
+    const result = model.traffic(s, catalog, undefined, info);
+    assert.equal(result.deviceEpochMatched, false);
+    assert.equal(result.devices.length, 3);
+    for (const row of result.devices) {
+      assert.equal(row.name, row.client);
+      assert.equal(row.mac, '');
+      assert.deepEqual(row.ips, []);
+    }
+  }
+}
+
+function testAnonymousDevices() {
+  const counters = { up_bytes: '2', down_bytes: '3' };
+  const devices = model.traffic({ devices: [
+    { ...counters, mac: '00:00:00:00:00:00' },
+    { ...counters, mac: '01:00:5e:00:00:01' },
+    { ...counters, ip: '192.0.2.3' },
+    { ...counters, ip: '192.0.2.4' }
+  ] }, catalog).devices;
+  assert.equal(new Set(devices.map(x => x.key)).size, 4, 'anonymous rows must not share an empty client ID');
+  assert.deepEqual(devices.map(x => x.name), ['未知设备', '未知设备', '192.0.2.3', '192.0.2.4']);
+  for (const row of devices) {
+    assert.deepEqual(row.clients, []);
+    assert.equal(row.mac, '');
+    assert.equal(row.total, 5n);
+    assert.equal(row.flows, null);
+  }
+  const invalid = ['::', ':::', '2001:::1', '2001:db8::1::2', '2001:db8:1:2:3:4:5',
+    '2001:db8:1:2:3:4:5:6:7', '2001:db8::1:2:3:4:5:6', '2001:db8::10000', 'ff02::1',
+    '2001:db8::z', '0.0.0.0', '224.0.0.1', '192.0.2.256', null, 42];
+  const [row] = model.traffic({ devices: [{ ...counters, ip: '2001:::1',
+    ips: [...invalid, '2001:db8::2', '2001:db8:1:2:3:4:5:6'] }] }, catalog).devices;
+  assert.deepEqual(row.ips, ['2001:db8::2', '2001:db8:1:2:3:4:5:6']);
+  assert.equal(row.ip, '2001:db8::2');
+}
+
+testDeviceGroups();
+testAnonymousDevices();
+
 const html = app.overview();
 for (const text of ['<h1>仪表盘</h1>', '已计量总流量', '实时流量',
-  '流量分类', '应用流量排行', '设备流量排行', 'GitHub', '下载', '上传']) {
+  '流量分类', '应用流量排行', '设备流量排行', 'GitHub', '下载', '上传',
+  'fl-donut', 'fl-app-icon', 'fl-device-rank']) {
   assert.ok(html.includes(text), text);
 }
 assert.match(html, /<svg class="fl-chart"/);
 assert.match(html, /--fl-bar:/);
+assert.match(html, /fl-donut-segment/);
+assert.match(html, /fl-rank-track/);
+
+const deviceDetail = app.deviceDetail({
+  client: 'device-001', name: '客厅电脑', brand: '联想', type: '电脑',
+  ip: '192.0.2.10', ips: ['192.0.2.10', '2001:db8::10'],
+  mac: '02:11:22:33:44:55', private_mac: true, link_kind: 'wireless',
+  iface: 'wlan0', band: '5', rssi_dbm: -52, link_rate_mbps: 866,
+  up: '1000', down: '8000', flows: 12, identity_source: 'DHCP + OUI'
+});
+for (const text of ['fl-device-detail', '联想', '192.0.2.10 / 2001:db8::10',
+  '02:11:22:33:44:55', 'DHCP + OUI', '-52 dBm', '866 Mbps', '累计上行'])
+  assert.ok(deviceDetail.includes(text), text);
+assert.ok(app.deviceDetail({ client: 'device-002' }).includes('>—</b>'), 'missing device fields use placeholders');
+context.FlowLoomIdentity = { describe() { return { brand: '', type: '' }; } };
+assert.match(app.deviceDetail({ client: 'device-003', brand: 'RPC 品牌', type: 'RPC 类型' }), /RPC 品牌/);
+assert.match(app.deviceDetail({ client: 'device-003', brand: 'RPC 品牌', type: 'RPC 类型' }), /RPC 类型/);
+context.FlowLoomIdentity = identity;
+const mixedSource = app.deviceDetail({ hostname: '123456Station', mac: 'f0:ee:7a:12:34:56' });
+assert.match(mixedSource, /主机名<\/span><b[^>]*>123456Station</);
+assert.match(mixedSource, /品牌来源<\/span><b[^>]*>MAC 厂商前缀（OUI）</);
+assert.match(mixedSource, /类型来源<\/span><b[^>]*>主机名</);
+const component = app.deviceDetail({ hostname: 'ThinkPad-T14', mac: '00:1c:bf:12:34:56' });
+assert.match(component, /品牌<\/span><b[^>]*>联想</);
+assert.match(component, /MAC 登记厂商<\/span><b[^>]*>英特尔</);
+const privateDevice = app.deviceDetail({ mac: '00:1c:bf:12:34:56', private_mac: true });
+assert.match(privateDevice, /MAC 登记厂商<\/span><b[^>]*>私有地址，未查询</);
+assert.doesNotMatch(privateDevice, /英特尔/);
+const manual = app.deviceDetail({ hostname: 'phone', kind: '笔记本', alias: '书房设备' });
+assert.match(manual, /类型来源<\/span><b[^>]*>手动设置</);
+assert.match(manual, /IP 地址<\/span><b[^>]*>—</);
+assert.doesNotMatch(app.deviceDetail({ hostname: '<i>bad</i>' }), /<i>bad<\/i>/);
 
 status.mode = 'count';
 const countHtml = app.overview();
 assert.ok(countHtml.includes('仅计数模式，不采集应用分类'));
-console.log('Dashboard traffic accounting, categories, rate chart and count mode passed');
+app.destroy();
+
+async function testInventoryCache() {
+  let now = 100000, epoch = '1-1', calls = 0;
+  context.Date = { now() { return now; } };
+  const valid = { device_epoch: epoch, devices: [{ client: 'device-001', ip: '192.0.2.50' }] };
+  let answer = valid;
+  const dashboard = context.FlowLoomUI.mount(root, {
+    status() { return { ...status, mode: 'observe', device_epoch: epoch }; },
+    catalog() { return catalog; },
+    devices() { ++calls; return answer; }
+  }, { page: 'overview', canWrite: true, url: target => '#' + target })._flowloom;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  assert.equal(dashboard.deviceInfoAt, now);
+  assert.equal(dashboard.state.deviceInfo, valid);
+  for (const time of [105000, 110000, 115000, 119999]) {
+    now = time;
+    await dashboard.refresh();
+    assert.equal(calls, 1, 'cache miss inside the 20 second interval');
+    assert.equal(dashboard.deviceInfoAt, 100000, 'reading the cache extended its lifetime');
+  }
+  now = 120000;
+  answer = Promise.reject(new Error('temporary failure'));
+  await dashboard.refresh();
+  assert.equal(calls, 2);
+  assert.equal(dashboard.deviceInfoAt, 100000, 'a failed request refreshed the cache');
+  assert.ok(!dashboard.failed, 'optional inventory failure should not hide the dashboard');
+  now += 5000;
+  answer = { device_epoch: epoch, devices: [] };
+  await dashboard.refresh();
+  assert.equal(calls, 3);
+  assert.equal(dashboard.deviceInfoAt, now, 'a valid empty snapshot must be cacheable');
+  now += 5000;
+  epoch = '2-1';
+  answer = valid;
+  await dashboard.refresh();
+  assert.equal(calls, 4, 'new daemon epoch must bypass the cache');
+  assert.equal(dashboard.deviceInfoAt, 125000, 'a mismatched response refreshed the cache');
+  assert.ok(!dashboard.state.deviceInfo.device_epoch, 'previous daemon inventory persisted');
+  answer = { device_epoch: epoch, devices: valid.devices };
+  await dashboard.refresh();
+  assert.equal(calls, 5);
+  assert.equal(dashboard.state.deviceInfo, answer);
+  assert.equal(dashboard.deviceInfoAt, now);
+  dashboard.destroy();
+}
+
+testInventoryCache().then(() => {
+  console.log('Dashboard traffic, categories, rates, device details and cache expiry passed');
+}).catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,145 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Administrator-only, local lookups. No discovery traffic, capture or writes.
+set -eu
+export LC_ALL=C
+map=${FLOWLOOM_RUNDIR:-/var/run/flowloom}/clients.tsv
+leases=${FLOWLOOM_LEASES:-/tmp/dhcp.leases}
+net=${FLOWLOOM_NET:-/sys/class/net}
+empty() { printf '{"devices":[]}\n'; exit 0; }
+[ -f "$map" ] && [ ! -L "$map" ] || empty
+# Keep one inode open across atomic daemon restarts.
+exec 3<"$map"
+read -r tag epoch iface extra <&3 || empty
+[ "$tag" = run ] && [ -z "$extra" ] && [ "${#iface}" -le 15 ] || empty
+case "$epoch" in ''|*[!0-9-]*) empty ;; esac
+case "$iface" in ''|.|..|-*|*[!a-zA-Z0-9_.-]*) empty ;; esac
+
+# One stream for the whole inventory. Per-radio calls only, never per client.
+{
+    cat <&3
+    printf '@leases\n'
+    if [ -r "$leases" ]; then cat "$leases" || :; fi
+    printf '\n@neigh\n'
+    ip neigh show dev "$iface" 2>/dev/null || :
+    printf '@fdb\n'
+    bridge fdb show br "$iface" 2>/dev/null || :
+    for p in "$net/$iface/brif/"* "$net/$iface"; do
+        [ -d "$p" ] || continue
+        dev=${p##*/}
+        case "$dev" in ''|.|..|-*|*[!a-zA-Z0-9_.-]*) continue ;; esac
+        case "$dev" in
+            phy*|wl*|ra[0-9]*|rax[0-9]*|rai[0-9]*|ath*|wifi*) radio=1 ;;
+            *) radio=0 ;;
+        esac
+        if [ "$radio" = 1 ] || [ -e "$net/$dev/phy80211" ] || [ -d "$net/$dev/wireless" ]; then
+            printf '@radio %s\n' "$dev"
+            iwinfo "$dev" info 2>/dev/null || :
+            iwinfo "$dev" assoclist 2>/dev/null || :
+        else
+            case "$dev" in
+                lan[0-9]*|eth[0-9]*|en[ops]*)
+                    speed=
+                    read -r speed 2>/dev/null <"$net/$dev/speed" || speed=
+                    printf '@port %s %s\n' "$dev" "$speed" ;;
+            esac
+        fi
+    done
+    printf '@labels\n'
+    # Optional, read only user-assigned labels, never policies or history.
+    uci -q show mwrt_behav 2>/dev/null | grep -E '^mwrt_behav\.@dev\[[0-9]+\]\.(mac|icon|cname|name)=' || :
+} | awk -v epoch="$epoch" -v lan="$iface" -v now="$(date +%s)" '
+function quote(s,    i,c,r) {
+    r = "\""
+    for (i = 1; i <= length(s); ++i) {
+        c = substr(s,i,1)
+        if (c == "\\" || c == "\"") r = r "\\"
+        if (c !~ /[[:cntrl:]]/) r = r c
+    }
+    return r "\""
+}
+function unicast(m) {
+    return length(m)==17 && m ~ /^[0-9a-f][02468ace]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/ && m!="00:00:00:00:00:00"
+}
+function positive(v) { return v+0>0 && v+0<=1000000 ? v+0 : "null" }
+BEGIN {
+    mode="clients"
+    types["phone"]="手机"; types["tablet"]="平板"; types["pc"]="电脑"
+    types["laptop"]="笔记本"; types["tv"]="电视"; types["game"]="游戏机"
+    types["speaker"]="音箱"; types["printer"]="打印机"; types["camera"]="摄像头"
+    types["watch"]="手表"; types["router"]="路由器"; types["iot"]="智能设备"
+    types["nas"]="存储设备"; types["other"]="其他"
+}
+$1 ~ /^@/ {
+    mode=substr($1,2)
+    if (mode=="radio") { dev=$2; wifi[dev]=1; sta="" }
+    if (mode=="port") { wired[$2]=1; speed[$2]=$3 }
+    next
+}
+mode=="clients" && NF==2 && $1~/^device-[0-9]+$/ && $2~/^[0-9A-Fa-f:.]+$/ {
+    ip=tolower($2); addr[++n]=ip; client[ip]=$1; next
+}
+mode=="leases" && NF>=4 && $1~/^[0-9]+$/ && ($1==0 || $1>now) {
+    mac=tolower($2); ip=tolower($3)
+    if (!unicast(mac)) next
+    if (ip in client) lease[ip]=mac
+    if ($4!="*" && $4!="-" && length($4)<=253 && $4~/^[[:alnum:]_.-]+$/) host[mac]=$4
+    next
+}
+mode=="neigh" && (tolower($1) in client) && $NF!~/^(FAILED|INCOMPLETE)$/ {
+    ip=tolower($1)
+    if ($2=="dev" && $3!=lan) next
+    for (i=2; i<NF; i++) if ($i=="lladdr" && unicast(tolower($(i+1)))) neighbor[ip]=tolower($(i+1))
+    next
+}
+mode=="fdb" && $2=="dev" && $0!~/ (permanent|self)( |$)/ {
+    for (i=4; i<NF; i++) if ($i=="master" && $(i+1)==lan) fdb[tolower($1)]=$3
+    next
+}
+mode=="radio" {
+    if ($0~/Channel:.*GHz/) {
+        for (i=2; i<=NF; i++) if ($i~/^GHz/) {
+            f=substr($(i-1),2)+0
+            if (f>=2.4 && f<2.5) band[dev]="2.4"
+            if (f>=4.9 && f<5.925) band[dev]="5"
+            if (f>=5.925 && f<=7.125) band[dev]="6"
+        }
+    } else if (unicast(tolower($1))) {
+        sta=tolower($1); radio[sta]=dev
+        if ($3=="dBm" && $2+0<0 && $2+0>=-127) signal[sta]=$2+0
+    } else if (sta!="" && $3~/^MBit\/s/ && $2~/^[0-9.]+$/) {
+        if ($1=="TX:") tx[sta]=$2
+        if ($1=="RX:") rx[sta]=$2
+    }
+    next
+}
+mode=="labels" {
+    split(substr($0,1,index($0,"=")-1),opt,".")
+    val=substr($0,index($0,"=")+1)
+    if (substr(val,1,1)=="\047" && substr(val,length(val))=="\047") val=substr(val,2,length(val)-2)
+    if (opt[3]=="mac") labels[opt[2]]=tolower(val)
+    if (opt[3]=="icon") kind[opt[2]]=types[val]
+    if ((opt[3]=="cname" || opt[3]=="name") && length(val)<=128) alias[opt[2]]=val
+}
+END {
+    for (id in labels) if (unicast(labels[id])) override[labels[id]]=id
+    # Include the interface in the administrator-only snapshot.  The daemon
+    # epoch alone protects against a restart, while the interface prevents a
+    # delayed response from br-lan being attached to a later configuration
+    # that observes another bridge or VLAN.
+    printf "{\"device_epoch\":%s,\"interface\":%s,\"devices\":[", quote(epoch), quote(lan)
+    for (j=1; j<=n; j++) {
+        ip=addr[j]; mac=neighbor[ip] ? neighbor[ip] : lease[ip]
+        # Never attach the previous DHCP name to a new neighbour on this IP.
+        id=override[mac]
+        port=radio[mac] ? radio[mac] : fdb[mac]
+        if (!port && (lan in wired)) port=lan
+        link=wifi[port] ? "wireless" : (wired[port] ? "wired" : "unknown")
+        priv=mac=="" ? "null" : (substr(mac,2,1)~/[26ae]/ ? "true" : "false")
+        printf "%s{\"client\":%s,\"ip\":%s,\"mac\":%s,\"private_mac\":%s", (j>1?",":""),quote(client[ip]),quote(ip),quote(mac),priv
+        printf ",\"hostname\":%s,\"alias\":%s,\"kind\":%s",quote(host[mac]),quote(alias[id]),quote(kind[id])
+        printf ",\"link_kind\":%s,\"iface\":%s,\"band\":%s",quote(link),quote(port),quote(band[port])
+        printf ",\"rssi_dbm\":%s,\"link_rate_mbps\":%s,\"rx_mbps\":%s}",(signal[mac]?signal[mac]:"null"),positive(wired[port]?speed[port]:tx[mac]),positive(rx[mac])
+    }
+    print "]}"
+}'

@@ -56,5 +56,5 @@ for (const name of names) {
 }
 
 assert.deepEqual(calls.map(x => x.method),
-  ['status', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
+  ['status', 'devices', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
 console.log('Native LuCI page factory and six view entry points passed');

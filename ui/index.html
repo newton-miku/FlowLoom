@@ -10,6 +10,8 @@
 <body>
 <div id="app"></div>
 <script src="htdocs/luci-static/resources/flowloom/model.js"></script>
+<script src="htdocs/luci-static/resources/flowloom/icons.js"></script>
+<script src="htdocs/luci-static/resources/flowloom/identity.js"></script>
 <script src="htdocs/luci-static/resources/flowloom/render.js"></script>
 <script>
 (function () {
@@ -67,16 +69,24 @@
 
   // Divide cumulative totals at rounded boundaries to avoid lost bytes.
   var previous = [0, 0, 0];
+  var inventory = [];
   var devices = [
     ['卧室电脑', 25, 19, 32], ['客厅手机', 48, 30, 49],
     ['办公笔记本', 67, 50, 62], ['客厅电视', 70, 52, 78],
     ['家庭云盘', 76, 89, 82], ['游戏主机', 85, 94, 93],
     ['平板电脑', 96, 98, 98], ['阅读器', 100, 100, 100]
-  ].map(function (item) {
+  ].map(function (item, index) {
+    var client = 'device-00' + (index + 1);
+    var wired = [0, 4, 5].indexOf(index) >= 0;
+    inventory.push({ client: client, ip: '192.0.2.' + (index + 10), mac: '02:00:00:00:00:0' + index,
+      alias: item[0], private_mac: true,
+      hostname: ['Desktop-Lab', 'Mi-12', 'ThinkPad-X1', 'Apple-TV', 'DiskStation', 'Xbox', 'iPad', ''][index],
+      link_kind: wired ? 'wired' : 'wireless', iface: wired ? 'lan1' : 'wlan1',
+      band: wired ? '' : '5', rssi_dbm: wired ? null : -40 - index, link_rate_mbps: wired ? 1000 : 866 });
     var totals = [stats.flows, up, down].map(function (n, i) {
       return Math.round(n * item[i + 1] / 100);
     });
-    var device = { client: item[0], flows: totals[0] - previous[0],
+    var device = { client: client, flows: totals[0] - previous[0],
       up_bytes: String(totals[1] - previous[1]), down_bytes: String(totals[2] - previous[2]) };
     previous = totals;
     return device;
@@ -93,7 +103,9 @@
   ].map(function (pair, i) { return [(59 - i) * 1000, bytes(pair[0]), bytes(pair[1])]; });
 
   var data = {
+    devices: { device_epoch: "1-1", devices: inventory },
     status: {
+      device_epoch: "1-1",
       online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small',
       uptime: 7463, age: 1, learning: false, capabilities: { policy: true },
       rules: { version: 2, count: 102 }, health: { limited: 2, table_full: 0 },

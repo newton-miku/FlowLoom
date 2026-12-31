@@ -7,6 +7,7 @@ RUNDIR=${FLOWLOOM_RUNDIR:-/var/run/flowloom}
 STATE="$RUNDIR/status.json"
 RECORDS="$RUNDIR/records.json"
 CATALOG="$RUNDIR/catalog.json"
+DEVICES=${FLOWLOOM_DEVICES_BIN:-/usr/libexec/flowloom/devices}
 SETTINGS=${FLOWLOOM_SETTINGS:-/etc/config/flowloom.settings}
 POLICY_CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
 POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
@@ -42,7 +43,7 @@ fail() { printf '{"ok":false,"message":"%s"}\n' "$(json_escape "$1")"; exit 1; }
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false},"detail":{"seconds":0},"route":{"action":"","config":""}}'
+    printf '%s\n' '{"status":{},"records":{},"devices":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false},"detail":{"seconds":0},"route":{"action":"","config":""}}'
 }
 
 read_request() {
@@ -296,7 +297,17 @@ call() {
     case "$1" in
         status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;;
         records) records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
-        catalog) [ -r "$CATALOG" ] && cat "$CATALOG" || printf '{"services":[]}\n' ;;
+        devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
+        catalog)
+            # Probe directories locally once per catalogue, never HTTP-probe icons.
+            icons=${FLOWLOOM_ICON_ROOT:-/www/luci-static/resources/mwbehav}
+            if [ ! -r "$CATALOG" ]; then
+                printf '{"services":[]}\n'
+            elif [ -d "$icons/app" ] || [ -d "$icons/icons" ]; then
+                sed '1s/^{/{"firmware_icons":true,/' "$CATALOG"
+            else
+                cat "$CATALOG"
+            fi ;;
         settings) read_settings ;;
         policy) policy_status ;;
         configure) read_request; write_settings ;;

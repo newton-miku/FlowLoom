@@ -9,6 +9,8 @@ required = [
     ROOT / "htdocs/luci-static/resources/flowloom/app.js",
     ROOT / "htdocs/luci-static/resources/flowloom/model.js",
     ROOT / "htdocs/luci-static/resources/flowloom/render.js",
+    ROOT / "htdocs/luci-static/resources/flowloom/icons.js",
+    ROOT / "htdocs/luci-static/resources/flowloom/identity.js",
     ROOT / "htdocs/luci-static/resources/flowloom/style.css",
     ROOT / "htdocs/luci-static/resources/flowloom/page.js",
     ROOT / "htdocs/luci-static/resources/view/flowloom/index.js",

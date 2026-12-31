@@ -26,6 +26,106 @@
     return b > 0 ? Math.max(0, Math.min(100, a * 100 / b)) : 0;
   };
   var trafficValue = function (v) { return v == null ? '—' : bytes(String(v)); };
+  var appIcon = function (item, options) {
+    return scope.FlowLoomIcons && typeof scope.FlowLoomIcons.app === 'function' ?
+      scope.FlowLoomIcons.app(item || {}, options || {}) : '<span class="fl-app-icon generic" aria-hidden="true">?</span>';
+  };
+  var deviceArt = function (type) {
+    var t = String(type || '').toLowerCase();
+    if (t.indexOf('手机') >= 0) return '<rect x="7" y="2.5" width="10" height="19" rx="2.4"></rect><path d="M11 18.6h2"></path>';
+    if (t.indexOf('平板') >= 0) return '<rect x="4.5" y="3" width="15" height="18" rx="2.2"></rect><path d="M11 18h2"></path>';
+    if (t.indexOf('电视') >= 0 || t.indexOf('盒子') >= 0) return '<rect x="3" y="5" width="18" height="12" rx="2"></rect><path d="M8 21h8M12 17v4"></path>';
+    if (/笔记本/.test(t)) return '<rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20"/>';
+    if (/游戏/.test(t)) return '<path d="M8 6h8q4 0 5 7l1 4q-1 4-5 0l-2-2H9l-2 2q-4 4-5 0l1-4q1-7 5-7Z"/><path d="M6 11h4M8 9v4M15 12h.1M18 10h.1"/>';
+    if (/路由/.test(t)) return '<rect x="2" y="12" width="20" height="7" rx="2"/><path d="M5 12V4m14 8V4M6 15.5h.1M10 15.5h.1"/>';
+    if (/打印/.test(t)) return '<path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h.1"/>';
+    if (/摄像/.test(t)) return '<rect x="3" y="3" width="18" height="14" rx="4"/><circle cx="12" cy="10" r="3.5"/><path d="M12 17v4M8 21h8"/>';
+    if (/存储/.test(t)) return '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18M7 7h.1M7 16h.1M12 7h5M12 16h5"/>';
+    if (/音箱/.test(t)) return '<rect x="5" y="2" width="14" height="20" rx="4"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.1"/>';
+    if (/手表/.test(t)) return '<rect x="5" y="5" width="14" height="14" rx="5"/><path d="M9 5V2h6v3M9 19v3h6v-3M12 9v3l2 1"/>';
+    if (/智能|iot/.test(t)) return '<path d="M3 11 12 3l9 8v9H3z"/><circle cx="12" cy="14" r="2.5"/>';
+    return '<rect x="3" y="4" width="18" height="12" rx="1.8"></rect><path d="M8 20h8M12 16v4"></path>';
+  };
+  var deviceMeta = function (item) {
+    var x = item || {}, identity = scope.FlowLoomIdentity && typeof scope.FlowLoomIdentity.describe === 'function' ?
+      scope.FlowLoomIdentity.describe(x) : {};
+    // An empty local lookup must not erase a value supplied by the device RPC.
+    var merged = Object.assign({}, x);
+    Object.keys(identity || {}).forEach(function (key) {
+      if (identity[key] != null && identity[key] !== '') merged[key] = identity[key];
+    });
+    if (scope.FlowLoomIdentity && scope.FlowLoomIdentity.registrant)
+      merged.registrant = scope.FlowLoomIdentity.registrant(x);
+    merged.brand = merged.brand || x.brand || '';
+    merged.type = merged.type || x.type || x.kind || '';
+    merged.name = x.alias || x.name || x.hostname || x.ip || x.client || '未知设备';
+    return merged;
+  };
+  var deviceKey = function (item) {
+    var x = item || {};
+    return String(x.mac || x.client || x.ip || x.key || x.hostname || x.name || 'unknown');
+  };
+  var detailValue = function (value) { return value == null || value === '' ? '—' : esc(value); };
+  var identitySource = function (value) {
+    if (value === 'hostname') return '主机名';
+    if (value === 'oui') return 'MAC 厂商前缀（OUI）';
+    if (value === 'manual') return '手动设置';
+    return value;
+  };
+  var brandTiles = new Map([
+    ['小米', ['xiaomi', 'mi']], ['苹果', ['apple', '']], ['华为', ['huawei', '华']],
+    ['海尔', ['haier', 'H']], ['美的', ['midea', 'M']], ['联想', ['lenovo', 'L']],
+    ['三星', ['samsung', 'S']], ['Yeelight', ['yeelight', 'Y']], ['Aqara', ['aqara', 'A']],
+    ['群晖', ['synology', '群']], ['OPPO', ['oppo', 'O']], ['vivo', ['vivo', 'v']],
+    ['荣耀', ['honor', 'H']], ['TP-Link', ['tplink', 'tp']]
+  ]);
+  var deviceIcon = function (item) {
+    var x = deviceMeta(item), tile = !x.kind && brandTiles.get(x.brand);
+    var typed = /手机|平板|电视|盒子|游戏|电脑|笔记本|智能|路由|IoT|音箱|打印|摄像|存储|手表/i.test(x.type || '');
+    var macEnd = /^([\da-f]{2}:){5}[\da-f]{2}$/i.test(x.mac) ? x.mac.slice(-2).toUpperCase() : '';
+    var fallback = macEnd || (x.ip && x.ip.split(/[.:]/).pop().slice(-2)) || '?';
+    var style = tile ? 'brand-' + tile[0] : typed ? 'typed' : 'fallback';
+    var art;
+    if (tile && tile[0] === 'xiaomi') {
+      art = '<rect x="1" y="1" width="22" height="22" rx="7" fill="white" stroke="none"/>' +
+        '<path d="M5.5 17V7.5h6q4 0 4 4V17h-2.2v-5.5q0-2-2-2H7.7V17zm4-5.9h2V17h-2zM17 7.5h2.2V17H17z" stroke="none" fill="#ff6900"/>';
+    } else if (tile && tile[0] === 'apple') {
+      art = '<path fill="white" stroke="none" d="M12 6q0-4 4.5-5Q16 5.2 12 6ZM20 8q-5 4 0 8c-2.5 6.9-4.7 6.6-7.8 5.1C9 22.5 7 23 4.5 17 1 8 6.7 4.5 12 7q5-2.3 8 1Z"/>';
+    } else if (!tile && typed) art = deviceArt(x.type);
+    else art = '<text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="700" stroke="none" fill="currentColor">' + esc(tile ? tile[1] : fallback) + '</text>';
+    return '<span class="fl-device-icon ' + style + '" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + art + '</svg></span>';
+  };
+  var deviceSubtitle = function (x) {
+    x = deviceMeta(x);
+    var parts = [];
+    if (x.brand) parts.push(x.brand);
+    if (x.type && x.type !== '未知设备') parts.push(x.type);
+    if (x.ips && x.ips.length > 1) parts.push(x.ips.join(' / '));
+    else if (x.ip) parts.push(x.ip);
+    if (x.private_mac) parts.push('私有地址');
+    if (x.link_kind && x.link_kind !== 'unknown') parts.push(x.link_kind === 'wireless' ? '无线' : '有线');
+    if (x.iface) parts.push(x.iface);
+    return parts.join(' · ') || '设备信息待识别';
+  };
+  var deviceTitle = function (x) {
+    if (!x) return '未知设备';
+    x = deviceMeta(x);
+    if (x.alias) return x.alias;
+    if (x.name && x.name !== x.ip) return x.name;
+    if (x.hostname) return x.hostname;
+    return x.ip || x.client || '未知设备';
+  };
+  var linkLabel = function (x) {
+    if (x.link_kind === 'wireless') return 'Wi-Fi' + (x.band ? ' ' + x.band + 'G' : '');
+    if (x.link_kind === 'wired') return '有线' + (x.iface ? ' · ' + x.iface : '');
+    return '';
+  };
+  var deviceRankSubtitle = function (item) {
+    var x = deviceMeta(item);
+    return [x.brand, x.type, x.ip !== deviceTitle(x) && x.ip, linkLabel(x), x.private_mac && '私有地址']
+      .filter(Boolean).join(' · ') || num(x.flows) + ' 条连接';
+  };
   var lease = function (status) {
     var left = status && status.detail_left;
     return Number.isInteger(left) && left >= 0 && left <= 604800 ? left : null;
@@ -37,9 +137,12 @@
     this.dark = null; this.timer = null; this.active = true;
     this.refreshId = 0; this.detailId = 0; this.detailPending = ''; this.stopRequested = false;
     this.expiryTimer = null; this.confirmTimer = null; this.expires = 0;
-    this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, notice: '', loading: true };
+    this.deviceInfoAt = 0;
+    this.deviceFilter = 'all'; this.deviceSearch = '';
+    this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, deviceInfo: {}, notice: '', loading: true, selectedDeviceKey: '' };
     this.draft = null; this.preview = ''; this.builderValues = {}; this.recordMode = 'all'; this.recordSearch = '';
-    this._bind(); this.refresh();
+    if (scope.FlowLoomIcons && typeof scope.FlowLoomIcons.bind === 'function') scope.FlowLoomIcons.bind(root);
+    this._bind(); this.render(); this.refresh();
   }
   App.prototype._bind = function () {
     var self = this;
@@ -47,16 +150,46 @@
     this.root.addEventListener('click', function (e) {
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
       if (t && !self.page) {
+        self.state.selectedDeviceKey = '';
         self.state.tab = t.getAttribute('data-fl-tab');
         self.state.records = {};
         self.render();
         if (self.state.tab === 'unknown' || self.state.tab === 'capture') self.readDetails();
         return;
       }
+      var filter = e.target.closest && e.target.closest('[data-fl-link-filter]');
+      if (filter) {
+        self.deviceFilter = filter.getAttribute('data-fl-link-filter');
+        self.filterDeviceList();
+        return;
+      }
+      var device = e.target.closest && e.target.closest('[data-fl-device]');
+      if (device) {
+        self.state.selectedDeviceKey = device.getAttribute('data-fl-device') || '';
+        self.render();
+        return;
+      }
+      var closeDevice = e.target.closest && e.target.closest('[data-fl-device-close]');
+      if (closeDevice || (e.target.matches && e.target.matches('[data-fl-device-dialog]'))) {
+        self.closeDevice();
+        return;
+      }
       var a = e.target.closest && e.target.closest('[data-fl-action]'); if (a) Promise.resolve(self.action(a.getAttribute('data-fl-action'))).catch(function (err) {
         self.state.notice = '操作失败：' + (err.message || err);
         self.render();
       });
+    });
+    this.root.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && self.state.selectedDeviceKey) {
+        e.preventDefault();
+        self.closeDevice();
+        return;
+      }
+      var target = e.target.closest && e.target.closest('[data-fl-device]');
+      if (!target || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      self.state.selectedDeviceKey = target.getAttribute('data-fl-device') || '';
+      self.render();
     });
     this.root.addEventListener('input', function (e) {
       if (e.target.matches('[data-fl-route-config]')) {
@@ -68,10 +201,28 @@
       if (e.target.matches('[data-fl-p]')) {
         self.builderValues[e.target.getAttribute('data-fl-p')] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
       }
+      if (e.target.matches('[data-fl-device-search]')) {
+        self.deviceSearch = e.target.value;
+        self.filterDeviceList();
+      }
       if (e.target.matches('[data-fl-record-search]')) { self.recordSearch = e.target.value; self.renderRecordsBody(); }
     });
     this.root.addEventListener('change', function (e) {
       if (e.target.matches('[data-fl-record-mode]')) { self.recordMode = e.target.value; self.renderRecordsBody(); }
+    });
+  };
+  App.prototype.closeDevice = function () {
+    var key = this.state.selectedDeviceKey;
+    if (!key) return;
+    this.state.selectedDeviceKey = '';
+    var dialog = this.root.querySelector('[data-fl-device-dialog]');
+    if (dialog) {
+      if (dialog.open && dialog.close) dialog.close();
+      dialog.remove();
+    }
+    // The original trigger may have been replaced by a periodic refresh.
+    this.root.querySelectorAll('[data-fl-device]').forEach(function (row) {
+      if (row.getAttribute('data-fl-device') === key) row.focus({ preventScroll: true });
     });
   };
   App.prototype.destroy = function () {
@@ -95,7 +246,8 @@
     }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
     var started = Date.now(), status;
-    var needsCatalog = !this.page || tab === 'overview' || tab === 'rules';
+    var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
+    var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
     var needsPolicy = this.canWrite && (!this.page || tab === 'routes' || tab === 'capture');
     return this.call('status').then(function (snapshot) {
@@ -104,19 +256,37 @@
       var oldRules = self.state.status.rules, rules = status.rules;
       var cached = self.page && rules && oldRules && oldRules.version === rules.version &&
         oldRules.count === rules.count && (self.state.catalog.services || []).length;
+      var currentEpoch = status && status.device_epoch ? String(status.device_epoch) : '';
+      var cachedDevices = needsDevices && currentEpoch && self.state.deviceInfo &&
+        String(self.state.deviceInfo.device_epoch || '') === currentEpoch &&
+        started >= self.deviceInfoAt && started - self.deviceInfoAt < 20000;
       return Promise.all([
         needsCatalog && !cached ? self.call('catalog') : self.state.catalog,
         needsSettings ? self.call('settings') : null,
         needsPolicy ? self.call('policy').catch(function () {
           return { error: '无法读取策略状态，请检查策略服务和权限' };
-        }) : null
+        }) : null,
+        needsDevices && currentEpoch && !cachedDevices ? self.call('devices').then(function (info) {
+          if (!info || String(info.device_epoch || '') !== currentEpoch || !Array.isArray(info.devices)) return null;
+          return { snapshot: info, fetchedAt: Date.now() };
+        }).catch(function () { return null; }) : null
       ]);
     }).then(function (a) {
       if (!self.active || id !== self.refreshId) return;
       if (self.detailPending || detail !== self.detailId || self.stopRequested)
         status = Object.assign({}, status, { detail_left: self.state.status.detail_left || 0 });
+      if (String(status.device_epoch || '') !== String(self.state.status.device_epoch || '')) {
+        self.state.selectedDeviceKey = '';
+        self.state.deviceInfo = {};
+      }
       self.state.status = status; self.state.catalog = normalize(a[0]);
       if (needsSettings) self.state.settings = normalize(a[1]);
+      // Keep the last valid, same-run inventory on a transient error. A retry
+      // on the next poll must not be suppressed by a cache hit or a rejection.
+      if (needsDevices && a[3]) {
+        self.state.deviceInfo = a[3].snapshot;
+        self.deviceInfoAt = a[3].fetchedAt;
+      }
       if (needsPolicy) {
         self.state.policy = normalize(a[2]);
         if (typeof self.state.policy.installed === 'boolean') {
@@ -340,14 +510,44 @@
       reason = this.state.policy.error || '未检测到可选分流模块。请安装 flowloom-policy 后刷新。';
     }
     var body;
-    if (this.state.loading) body = '<div class="fl-loading">正在读取快照…</div>';
-    else if (reason || (this.page && this.failed)) body = empty(reason || '暂时无法读取本机数据。') + this.refreshButton();
+    if (this.opts.iconOptions) this.opts.iconOptions.firmware = this.state.catalog.firmware_icons === true;
+    if (this.state.loading && (!this.page || this.page === 'overview')) body = this.overview(true);
+    else if (reason || this.failed) body = (!this.page || this.page === 'overview') ? this.overview(false, true) : empty(reason || '暂时无法读取本机数据。') + this.refreshButton();
     else body = this.renderTab();
     var theme = this.dark == null ? '' : this.dark ? ' fl-dark' : ' fl-force-light';
+    var focused = typeof document !== 'undefined' && document.activeElement;
+    var restoreSearch = focused && focused.matches && focused.matches('[data-fl-device-search]');
+    var cursor = restoreSearch && [focused.selectionStart, focused.selectionEnd];
+    var priorDialog = this.state.selectedDeviceKey && this.root.querySelector('[data-fl-device-dialog]');
+    var scrollTop = priorDialog ? priorDialog.scrollTop : 0;
     this.root.innerHTML = '<div class="fl-shell' + (this.page ? ' fl-native' : '') + theme + '">' + header + nav +
       '<main class="fl-main"><div class="fl-notice" data-fl-notice role="status"' + (this.state.notice ? '' : ' hidden') + '>' +
       esc(this.state.notice) + '</div>' + body + '</main><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
       (readonly ? '只读会话' : '明细默认关闭') + ' · 快照年龄 ' + esc(duration(s.age)) + '</div></div>';
+    if (this.state.tab === 'services' && this.root.querySelector) {
+      this.filterDeviceList();
+      var search = restoreSearch && this.root.querySelector('[data-fl-device-search]');
+      if (search) {
+        search.focus({ preventScroll: true });
+        search.setSelectionRange(cursor[0], cursor[1]);
+      }
+    }
+    if (this.state.selectedDeviceKey) {
+      var dialog = this.root.querySelector('[data-fl-device-dialog]');
+      if (dialog) {
+        dialog.addEventListener('cancel', function (event) {
+          event.preventDefault();
+          self.closeDevice();
+        });
+        // The browser's top layer is independent of transformed LuCI themes.
+        if (dialog.showModal) dialog.showModal();
+        else {
+          dialog.setAttribute('open', '');
+          dialog.querySelector('[data-fl-device-close]').focus({ preventScroll: true });
+        }
+        dialog.scrollTop = scrollTop;
+      } else this.state.selectedDeviceKey = '';
+    }
     if (this.state.tab === 'routes') {
       this.root.querySelectorAll('[data-fl-p]').forEach(function (el) {
         var key = el.getAttribute('data-fl-p');
@@ -360,7 +560,8 @@
   App.prototype.renderTab = function () { switch (this.state.tab) { case 'services': return this.services(); case 'unknown': return this.unknown(); case 'routes': return this.routes(); case 'rules': return this.rules(); case 'capture': return this.capture(); default: return this.overview(); } };
   App.prototype.trafficChart = function (s) {
     var points = M.rates ? M.rates(s) : [];
-    if (!points.length) return card('实时流量', empty(s.online === true ? '等待连续速率数据' : '引擎离线，暂无实时速率'));
+    if (!points.length) return card('实时流量', '<div class="fl-chart-placeholder"><span class="' + (this.state.loading ? 'fl-skeleton' : 'fl-chart-idle') + '"></span><small>' +
+      esc(s.online === true ? '等待连续速率数据' : '引擎离线，暂无实时速率') + '</small></div>', 'fl-chart-card');
     var width = 760, height = 212, pad = 24, max = 1;
     points.forEach(function (p) { max = Math.max(max, asNumber(p[1]), asNumber(p[2])); });
     var path = function (column) {
@@ -383,31 +584,105 @@
       '<path d="' + path(2) + '" class="fl-chart-line download"></path><path d="' + path(1) + '" class="fl-chart-line upload"></path>' +
       '</svg>';
     return card('实时流量 <small>最近 ' + num(Math.round((points[0][0] || 0) / 1000)) + ' 秒 · 当前下载 ' + esc(rate(latest[2])) + ' · 上传 ' + esc(rate(latest[1])) + '</small>',
-      '<div class="fl-chart-legend"><span class="fl-chart-key download">下载</span><span class="fl-chart-key upload">上传</span><span class="fl-chart-scale">单位 B/s</span></div>' + svg);
+      '<div class="fl-chart-legend"><span class="fl-chart-key download">下载</span><span class="fl-chart-key upload">上传</span><span class="fl-chart-scale">单位 B/s</span></div>' + svg, 'fl-chart-card');
   };
   App.prototype.categoryBars = function (traffic) {
-    if (!traffic || !traffic.matched) return card('流量分类', empty('核心还没有提供可核对的应用账目'));
-    if (traffic.countOnly) return card('流量分类', empty('当前为仅计数模式，不采集应用分类'));
-    if (!traffic.categories.length) return card('流量分类', empty('暂无已分类流量'));
+    if (!traffic || !traffic.matched) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">—</div></div>' + empty('核心还没有提供可核对的应用账目') + '</div>', 'fl-category-card');
+    if (traffic.countOnly) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">—</div></div>' + empty('当前为仅计数模式，不采集应用分类') + '</div>', 'fl-category-card');
+    if (!traffic.categories.length) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">0</div></div>' + empty('暂无已分类流量') + '</div>', 'fl-category-card');
     var colors = ['#3767ee', '#16b9a3', '#f59e0b', '#a855f7', '#ef6474', '#0ea5e9', '#84cc16', '#f97316'];
+    var knownItems = traffic.categories.filter(function (x) { return !x.unknown; });
+    var unknownItem = traffic.categories.find(function (x) { return x.unknown; });
+    var items = knownItems.slice(0, 6);
+    if (knownItems.length > 6) {
+      var rest = knownItems.slice(6).reduce(function (sum, x) { return sum + x.value; }, typeof BigInt === 'function' ? BigInt(0) : 0);
+      items.push({ name: '其他', value: rest, other: true });
+    }
+    if (unknownItem) items.push(unknownItem);
     var total = traffic.total;
-    var rows = traffic.categories.slice(0, 10).map(function (x, i) {
-      var pct = percentage(x.value, total);
-      return '<div class="fl-category-row"><div class="fl-category-head"><span>' + esc(x.name) +
-        '</span><b>' + esc(trafficValue(x.value)) + ' <small>' + pct.toFixed(1) + '%</small></b></div>' +
-        '<div class="fl-category-track"><i style="--fl-bar:' + colors[i % colors.length] + ';width:' + pct.toFixed(2) + '%"></i></div></div>';
+    var radius = 48, circumference = 2 * Math.PI * radius, offset = 0;
+    var segments = items.map(function (x, i) {
+      var pct = percentage(x.value, total), length = circumference * pct / 100;
+      var dash = length.toFixed(2) + ' ' + Math.max(0, circumference - length).toFixed(2);
+      var circle = '<circle class="fl-donut-segment" cx="70" cy="70" r="' + radius + '" fill="none" stroke="' + colors[i % colors.length] +
+        '" stroke-width="14" stroke-linecap="butt" stroke-dasharray="' + dash + '" stroke-dashoffset="-' + offset.toFixed(2) +
+        '" style="--fl-bar:' + colors[i % colors.length] + '"></circle>';
+      offset += length;
+      return { html: circle, item: x, pct: pct, color: colors[i % colors.length] };
+    });
+    var svg = '<svg class="fl-donut-svg" viewBox="0 0 140 140" role="img" aria-label="应用类型流量占比"><circle cx="70" cy="70" r="48" fill="none" stroke="var(--fl-line)" stroke-width="14"></circle>' +
+      segments.map(function (x) { return x.html; }).join('') + '</svg>';
+    var legend = segments.map(function (x) {
+      var item = x.item;
+      return '<div class="fl-donut-item" title="' + esc(item.name + ' · ' + trafficValue(item.value)) + '"><i style="background:' + x.color + '"></i><span>' + esc(item.name) +
+        '</span><b>' + (x.pct > 0 && x.pct < 0.05 ? '&lt;0.1' : x.pct.toFixed(1)) + '%</b><small>' + esc(trafficValue(item.value)) + '</small></div>';
     }).join('');
-    return card('流量分类 <small>按应用目录归类，未识别单独列出</small>', rows +
-      (traffic.categories.length > 10 ? '<p class="fl-help">还有 ' + num(traffic.categories.length - 10) + ' 个分类未展开</p>' : ''));
+    return card('流量分类 <small>应用类别占比</small>', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-center"><strong>' +
+      esc(trafficValue(total)) + '</strong><span>总流量</span></div>' + svg + '</div><div class="fl-donut-legend">' + legend + '</div></div>', 'fl-category-card');
   };
   App.prototype.ranking = function (title, rows, device) {
-    if (!rows || !rows.length) return card(title, empty('暂无流量排行'));
-    var body = rows.slice(0, 8).map(function (x, i) {
-      var subtitle = device ? (num(x.flows) + ' 条连接') : (x.category + ' · ' + num(x.flows) + ' 条连接');
-      return '<div class="fl-rank-row"><span class="fl-rank-index">' + (i + 1) + '</span><div class="fl-rank-name"><b>' +
-        esc(x.name) + '</b><small>' + esc(subtitle) + '</small></div><strong>' + esc(trafficValue(x.value)) + '</strong></div>';
+    var list = Array.isArray(rows) ? rows.slice(0, 5) : [];
+    var max = list.length ? asNumber(list[0].value) : 0;
+    var body = [];
+    for (var i = 0; i < 5; i++) {
+      var x = list[i];
+      if (!x) {
+        body.push('<div class="fl-rank-row fl-rank-placeholder"><span class="fl-rank-index">' + (i + 1) + '</span><span class="fl-rank-placeholder-icon"></span><div class="fl-rank-name"><b></b><small></small><span class="fl-rank-track"></span></div><strong>—<small>—</small></strong></div>');
+        continue;
+      }
+      var pct = max > 0 ? percentage(x.value, max) : 0;
+      var name = device ? deviceTitle(x) : (x.name || '未知应用');
+      var subtitle = device ? deviceRankSubtitle(x) : ((x.category || '未分类应用') + ' · ' + num(x.flows) + ' 条连接');
+      var icon = device ? deviceIcon(x) : appIcon({ id: x.id, name: x.name, category: x.category }, this.opts.iconOptions);
+      var selectable = device ? ' data-fl-device="' + esc(deviceKey(x)) + '" role="button" tabindex="0" aria-label="查看设备 ' + esc(name) + ' 详情"' : '';
+      body.push('<div class="fl-rank-row ' + (device ? 'fl-device-rank fl-device-selectable' : 'fl-app-rank') + '"' + selectable + '><span class="fl-rank-index">' + (i + 1) + '</span>' + icon +
+        '<div class="fl-rank-name"><b title="' + esc(name) + '">' + esc(name) + '</b><small title="' + esc(subtitle) + '">' + esc(subtitle) +
+        '</small><span class="fl-rank-track"><i style="width:' + pct.toFixed(2) + '%"></i></span></div><strong>' + esc(trafficValue(x.value)) +
+        '<small>↓ ' + esc(trafficValue(x.down)) + '</small></strong></div>');
+    }
+    var symbol = device ? '<circle cx="10" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2M17 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 3 6"/>' :
+      '<path d="M4 5v15h17M9 15v-4m5 4V4m5 11V8"/>';
+    return card('<span class="fl-rank-title"><svg viewBox="0 0 24 24" aria-hidden="true">' + symbol + '</svg>' +
+      title + ' Top 5</span><small>' + (device ? '点击查看详情' : '按总流量') + '</small>', '<div class="fl-rank-list">' + body.join('') + '</div>', 'fl-rank-card');
+  };
+  App.prototype.deviceDetail = function (device) {
+    if (!device) return '';
+    var x = deviceMeta(device), ips = Array.isArray(x.ips) ? x.ips.filter(Boolean) : [];
+    if (!ips.length && x.ip) ips = [x.ip];
+    var total = x.value != null ? x.value : (x.up != null && x.down != null ? asNumber(x.up) + asNumber(x.down) : null);
+    var link = x.link_kind === 'wireless' ? '无线' : x.link_kind === 'wired' ? '有线' : '—';
+    var privateAddress = x.private_mac === true || x.private_mac === 1 || x.private_mac === '1' ? '是' : x.private_mac === false || x.private_mac === 0 || x.private_mac === '0' ? '否' : '—';
+    var sharedSource = x.identity_source || x.source;
+    var name = deviceTitle(x);
+    var subtitle = ['设备详情', x.brand, x.type, x.ip !== name && x.ip].filter(Boolean).join(' · ');
+    var withUnit = function (value, unit) {
+      return value == null || value === '' ? null : String(value) + ' ' + unit;
+    };
+    var fields = [
+      ['主机名', x.hostname], ['品牌', x.brand], ['类型', x.type],
+      ['客户端标识', x.clients && x.clients.length ? x.clients.join(' / ') : x.client], ['品牌来源', identitySource(x.brand_source || sharedSource || (x.brand && '设备信息'))],
+      ['类型来源', identitySource(x.type_source || sharedSource || (x.type && '设备信息'))],
+      ['MAC 地址', x.mac], ['私有地址', privateAddress], ['接入方式', link],
+      ['接口', x.iface], ['频段', withUnit(x.band, 'GHz')], ['RSSI', withUnit(x.rssi_dbm, 'dBm')],
+      [x.link_kind === 'wireless' ? '下行协商速率' : '协商速率', withUnit(x.link_rate_mbps, 'Mbps')],
+      ['上行协商速率', withUnit(x.rx_mbps, 'Mbps')],
+      ['MAC 登记厂商', x.private_mac ? '私有地址，未查询' : x.registrant],
+      ['IP 地址', ips.join(' / ')]
+    ];
+    var stats = [
+      ['累计上行', x.up], ['累计下行', x.down], ['总流量', total], ['连接数', x.flows]
+    ];
+    var fieldHtml = fields.map(function (field) {
+      return '<div class="fl-device-field"><span>' + esc(field[0]) + '</span><b title="' + detailValue(field[1]) + '">' + detailValue(field[1]) + '</b></div>';
     }).join('');
-    return card(title + ' <small>按总字节</small>', body);
+    var statHtml = stats.map(function (field) {
+      return '<div class="fl-device-stat"><span>' + esc(field[0]) + '</span><b>' + esc(field[0] === '连接数' ? num(field[1]) : trafficValue(field[1])) + '</b></div>';
+    }).join('');
+    return '<dialog class="fl-device-dialog" data-fl-device-dialog aria-label="设备详情">' +
+      '<section class="fl-device-detail"><div class="fl-device-detail-head">' + deviceIcon(x) +
+      '<div><strong title="' + esc(name) + '">' + esc(name) + '</strong><span title="' + esc(subtitle) + '">' + esc(subtitle) + '</span></div>' +
+      '<button type="button" class="fl-icon-button" data-fl-device-close aria-label="关闭设备详情" title="关闭（Esc）" autofocus>×</button></div>' +
+      '<div class="fl-device-stats">' + statHtml + '</div><div class="fl-device-fields">' + fieldHtml + '</div></section></dialog>';
   };
   App.prototype.dashboardStatus = function (s, traffic) {
     var st = s.stats || {}, accounted = traffic && traffic.accounted;
@@ -421,11 +696,11 @@
     ];
     return card('运行状态', '<div class="fl-dashboard-status">' + rows.map(function (x) {
       return '<div><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>';
-    }).join('') + '</div>');
+    }).join('') + '</div>', 'fl-status-card');
   };
-  App.prototype.overview = function () {
+  App.prototype.overview = function (skeleton, failed) {
     var s = this.state.status || {}, st = s.stats || {}, r = s.rules || {};
-    var traffic = M.traffic ? M.traffic(s, this.state.catalog) : null;
+    var traffic = skeleton ? null : (M.traffic ? M.traffic(s, this.state.catalog, undefined, this.state.deviceInfo) : null);
     var accounted = traffic && traffic.matched ? traffic.accounted : null;
     var visible = traffic && traffic.visible;
     var total = accounted ? accounted.total : visible && visible.total;
@@ -433,20 +708,29 @@
     var down = accounted ? accounted.down : visible && visible.down;
     var coverage = traffic && traffic.coverage != null ? (traffic.coverage * 100).toFixed(1) + '%' : '—';
     var unknownBytes = traffic && traffic.unknown != null ? trafficValue(traffic.unknown) : '—';
-    var live = s.online === true;
+    var live = !skeleton && !failed && s.online === true;
     var mode = live ? (s.mode === 'count' ? '仅计数' : '运行中') : '离线';
+    var placeholder = '<span class="fl-skeleton"></span>';
+    var metricTotal = skeleton ? placeholder : trafficValue(total);
+    var metricDown = skeleton ? placeholder : trafficValue(down);
+    var metricUp = skeleton ? placeholder : trafficValue(up);
+    var metricCoverage = skeleton ? placeholder : coverage;
+    var selectedDevice = !skeleton && traffic && this.state.selectedDeviceKey ?
+      (traffic.devices || []).find(function (item) { return deviceKey(item) === this.state.selectedDeviceKey; }, this) : null;
     return this.heading('仪表盘', '仅统计观察接口可见的流量，硬件加速可能绕过观察点。',
-      (!live ? this.link('capture', '采集设置') : '') + pill(mode, live ? 'ok' : 'warn')) +
+      this.link('capture', '采集设置') + pill(mode, live ? 'ok' : 'warn')) +
       '<div class="fl-grid metrics dashboard-metrics">' +
-      metric('已计量总流量', trafficValue(total), accounted ? '已完成连接账目' : '等待核心账目', 'primary') +
-      metric('下载', trafficValue(down), '累计接收字节', 'download') +
-      metric('上传', trafficValue(up), '累计发送字节', 'upload') +
-      metric('识别覆盖率', coverage, '未识别字节 ' + unknownBytes, traffic && traffic.matched ? 'good' : 'attention') + '</div>' +
-      '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + this.categoryBars(traffic) + '</div><div>' +
-      this.dashboardStatus(s, traffic) + card('连接概况', '<div class="fl-dashboard-counts"><div><b>' + num(st.flows) + '</b><span>已判定连接</span></div><div><b>' + num(st.known) + '</b><span>已识别</span></div><div><b>' + num(st.unknown) + '</b><span>未识别</span></div><div><b>' + num(st.packets) + '</b><span>可见报文</span></div></div>') +
-      card('识别提示', this.reasons(s.reasons || [])) + '</div></div>' +
-      '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('应用流量排行', traffic && traffic.apps) + '</div><div>' +
-      this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div></div>';
+      metric('已计量总流量', metricTotal, accounted ? '已完成连接账目' : '等待核心账目', 'primary') +
+      metric('下载', metricDown, '累计接收字节', 'download') +
+      metric('上传', metricUp, '累计发送字节', 'upload') +
+      metric('识别覆盖率', metricCoverage, '未识别字节 ' + unknownBytes, traffic && traffic.matched ? 'good' : 'attention') + '</div>' +
+      '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + '</div><div>' + this.categoryBars(traffic) + '</div></div>' +
+      '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div><div>' +
+      this.ranking('应用流量排行', traffic && traffic.apps) + '</div></div>' +
+      (selectedDevice ? this.deviceDetail(selectedDevice) : '') +
+      '<div class="fl-grid dashboard-grid support"><div>' + this.dashboardStatus(s, traffic) + '</div><div>' +
+      card('连接概况', '<div class="fl-dashboard-counts"><div><b>' + num(st.flows) + '</b><span>已判定连接</span></div><div><b>' + num(st.known) + '</b><span>已识别</span></div><div><b>' + num(st.unknown) + '</b><span>未识别</span></div><div><b>' + num(st.packets) + '</b><span>可见报文</span></div></div>') + '</div><div>' +
+      card('识别提示', this.reasons(s.reasons || []), 'fl-reasons-card') + '</div></div>';
   };
   App.prototype.reasons = function (rs) {
     if (!Array.isArray(rs) || !rs.length) return empty('当前没有异常原因');
@@ -471,11 +755,67 @@
       return '<div><span>' + item[0] + '</span><strong>' + num(item[1]) + '</strong></div>';
     }).join('') + '</div><p class="fl-help fl-summary-note">前四项构成概览中的观察损失事件。流表淘汰和采样池已满单独统计。这些计数无法判断转发是否丢包。</p>');
   };
+  App.prototype.filterDeviceList = function () {
+    var list = this.root.querySelector('[data-fl-devices]');
+    if (!list) return;
+    var filter = this.deviceFilter, terms = this.deviceSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    var count = 0;
+    list.querySelectorAll('[data-fl-link-filter]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-fl-link-filter') === filter));
+    });
+    list.querySelectorAll('[data-fl-device]').forEach(function (row) {
+      var searchable = row.getAttribute('data-fl-keywords');
+      row.hidden = (filter !== 'all' && row.getAttribute('data-fl-kind') !== filter) ||
+        !terms.every(function (term) { return searchable.includes(term); });
+      if (!row.hidden) ++count;
+    });
+    list.querySelector('[data-fl-no-device]').hidden = count !== 0;
+  };
+  App.prototype.deviceList = function (devices) {
+    var counts = { all: devices.length, wired: 0, wireless: 0, unknown: 0 };
+    var body = devices.map(function (device) {
+      var x = deviceMeta(device), name = deviceTitle(x);
+      var kind = ['wired', 'wireless'].includes(x.link_kind) ? x.link_kind : 'unknown';
+      counts[kind]++;
+      var connection = linkLabel(x) || '接入未知';
+      var info = [x.ip && x.ip !== name && x.ip, x.brand, x.type].filter(Boolean).join(' · ');
+      var signal = [x.rssi_dbm != null && x.rssi_dbm + ' dBm', x.link_rate_mbps != null &&
+        x.link_rate_mbps + ' Mbps'].filter(Boolean).join(' · ');
+      var words = [name, x.hostname, x.alias, x.brand, x.type, x.mac, x.registrant, x.iface, connection, x.client,
+        x.private_mac && '私有地址'].concat(x.ips, x.clients).filter(Boolean).join(' ').toLowerCase();
+      var linkIcon = kind === 'wireless' ? '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.1"/>' :
+        kind === 'wired' ? '<path d="M5 3h14v9l-4 4H9l-4-4ZM9 4v4m3-4v4m3-4v4m-3 8v5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3l-1 2m0 3h.1"/>';
+      return '<button type="button" class="fl-device-table-row" data-fl-device="' + esc(deviceKey(x)) +
+        '" data-fl-kind="' + kind + '" data-fl-keywords="' + esc(words) + '" aria-haspopup="dialog">' +
+        '<span class="fl-device-heading">' + deviceIcon(x) + '<span><b title="' + esc(name) + '">' + esc(name) + '</b>' +
+        '<small>' + esc(info || x.mac || '暂无设备信息') + (x.private_mac ? ' <em>私有地址</em>' : '') + '</small></span></span>' +
+        '<span class="fl-device-access"><svg viewBox="0 0 24 24" aria-hidden="true">' + linkIcon + '</svg><span>' +
+        esc(connection) + '<small>' + esc(signal || x.iface || '—') + '</small></span></span>' +
+        '<span class="fl-device-volume"><b>' + esc(trafficValue(x.total)) + '</b><small>' + num(x.flows) + ' 条连接</small></span>' +
+        '<span class="fl-device-pair"><span>↓ ' + esc(trafficValue(x.down)) + '</span><span>↑ ' + esc(trafficValue(x.up)) +
+        '</span></span><span class="fl-device-arrow" aria-hidden="true">›</span></button>';
+    }).join('');
+    var filters = [['all', '全部'], ['wired', '有线'], ['wireless', '无线'], ['unknown', '接入未知']].map(function (p) {
+      return '<button type="button" data-fl-link-filter="' + p[0] + '">' + p[1] + ' ' + counts[p[0]] + '</button>';
+    }).join('');
+    return '<section data-fl-devices><div class="fl-device-tools"><div role="group" aria-label="接入方式">' + filters +
+      '</div><input type="search" aria-label="搜索设备" data-fl-device-search placeholder="搜索名称 / IP / MAC / 品牌" value="' +
+      esc(this.deviceSearch) + '"></div>' + body + '<div class="fl-card fl-empty" data-fl-no-device hidden>' +
+      (devices.length ? '没有符合条件的设备' : '暂无已计量的设备') + '</div></section>';
+  };
   App.prototype.services = function () {
-    var s = this.state.status || {}, services = s.services || [], devices = s.devices || [];
-    var rows = services.length ? services.map(function (x) { return '<tr><td><strong>' + esc(x.name) + '</strong><small>#' + esc(x.id) + '</small></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无服务结果') + '</td></tr>';
-    var drows = devices.length ? devices.map(function (x) { return '<tr><td><strong>' + esc(x.client || '未知设备') + '</strong></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无设备摘要') + '</td></tr>';
-    return this.heading('服务与设备', '服务按目标端点归类，设备按客户端地址统计。') + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + card('设备摘要', '<div class="fl-table-wrap"><table><thead><tr><th>客户端</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + drows + '</tbody></table></div>');
+    var s = this.state.status || {}, traffic = M.traffic(s, this.state.catalog, undefined, this.state.deviceInfo);
+    var self = this;
+    var rows = traffic.apps.map(function (x) {
+      return '<tr><td><div class="fl-table-primary">' + appIcon(x, self.opts.iconOptions) +
+        '<span><strong>' + esc(x.name) + '</strong><small>' + esc(x.category) + ' · #' + esc(x.id) +
+        '</small></span></div></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up) + '</td><td>' + bytes(x.down) + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">' + empty('暂无服务结果') + '</td></tr>';
+    var selected = this.state.selectedDeviceKey && traffic.devices.find(function (item) { return deviceKey(item) === self.state.selectedDeviceKey; });
+    return this.heading('服务与设备', '按本次运行累计流量排序。接入信息来自最近一次本地查询，连接数为累计值。') +
+      this.deviceList(traffic.devices) + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th>' +
+      '<th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>') +
+      (selected ? this.deviceDetail(selected) : '');
   };
   App.prototype.unknown = function () {
     var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;

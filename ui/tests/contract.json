@@ -1,7 +1,7 @@
 {
   "rpc_object": "flowloom",
   "read": ["status", "catalog"],
-  "write": ["records", "settings", "policy", "configure", "detail", "route"],
+  "write": ["devices", "records", "settings", "policy", "configure", "detail", "route"],
   "configure_params": ["enabled", "interface", "profile", "mode", "learning", "http"],
   "detail_seconds": {"min": 0, "max": 604800},
   "records_max_rows": 256,

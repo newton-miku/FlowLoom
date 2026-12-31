@@ -12,7 +12,7 @@ function method(name, params) {
 }
 
 var api = {
-  status: method('status'), catalog: method('catalog'), records: method('records'),
+  status: method('status'), devices: method('devices'), catalog: method('catalog'), records: method('records'),
   settings: method('settings'), policy: method('policy'),
   configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http' ]),
   detail: method('detail', [ 'seconds' ]), route: method('route', [ 'action', 'config' ])

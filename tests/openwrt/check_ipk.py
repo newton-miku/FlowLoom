@@ -21,7 +21,7 @@ PACKAGES = {
 EXECUTABLES = {
     "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "etc/init.d/flowloom",
     "usr/sbin/flowloom-policy", "etc/init.d/flowloom-policy",
-    "usr/libexec/flowloom/monitor", "usr/libexec/rpcd/flowloom",
+    "usr/libexec/flowloom/monitor", "usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices",
 }
 BPF = "usr/lib/flowloom/observe.bpf.o"
 FLR = "usr/share/flowloom/services.flr"
@@ -32,7 +32,7 @@ FILES = {
                       "usr/sbin/flowloom-observer", "etc/init.d/flowloom"},
     "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy", "usr/share/luci/menu.d/flowloom-policy.json",
                         "etc/init.d/flowloom-policy", "usr/libexec/flowloom/monitor"},
-    "luci-app-flowloom": {"usr/libexec/rpcd/flowloom"},
+    "luci-app-flowloom": {"usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices"},
 }
 SOURCES = {FLR: ROOT / "engine/build/services.flr"}
 for src, dst in (("ui/htdocs", "www/"), ("ui/root", "")):

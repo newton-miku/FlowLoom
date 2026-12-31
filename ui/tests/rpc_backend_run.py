@@ -119,7 +119,12 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert call("records")["rows"] == []  # no enabled configuration
     assert not call("detail", {"seconds": 604800}, expect_ok=False)["ok"]
     assert not (runtime / "detail.request").exists()
-    assert call("catalog")["services"][0]["id"] == 1001
+    run["FLOWLOOM_ICON_ROOT"] = shell_path(t / "offline-icons")
+    assert call("catalog") == {"services": [{"id": 1001}]}
+    (t / "offline-icons/app").mkdir(parents=True)
+    assert call("catalog") == {"firmware_icons": True, "services": [{"id": 1001}]}
+    run["FLOWLOOM_DEVICES_BIN"] = shell_path(t / "missing-collector")
+    assert call("devices") == {"devices": []}
 
     # Missing settings are disabled.  Explicit values remain compatible with
     # existing users and configure now applies the core service immediately.

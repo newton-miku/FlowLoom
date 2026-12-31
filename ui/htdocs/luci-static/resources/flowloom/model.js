@@ -128,7 +128,7 @@
 
   // Interface counters also cover packets without a final decision. An
   // observer restart can reset them independently of the daemon totals.
-  function traffic(status, catalog, direction) {
+  function traffic(status, catalog, direction, deviceInfo) {
     const s = status || {}, st = s.stats || {};
     const int = typeof BigInt === 'function' ? BigInt : Number;
     const zero = int(0);
@@ -139,7 +139,7 @@
       return int === Number && !Number.isSafeInteger(n) ? null : n;
     };
     const pair = (row, prefix = '') => {
-      const up = read(row[prefix + 'up_bytes']), down = read(row[prefix + 'down_bytes']);
+      const up = read(row && row[prefix + 'up_bytes']), down = read(row && row[prefix + 'down_bytes']);
       if (up === null || down === null) return null;
       return { up, down, total: up + down };
     };
@@ -150,7 +150,7 @@
     }
     const field = ['down', 'up'].includes(direction) ? direction : 'total';
     const descending = (a, b) => a.value === b.value ? 0 : (a.value > b.value ? -1 : 1);
-    const groups = new Map(), apps = [], devices = [];
+    const groups = new Map(), apps = [];
     let knownUp = zero, knownDown = zero, complete = Array.isArray(s.services);
     for (const row of (complete ? s.services : [])) {
       const size = row && pair(row);
@@ -164,29 +164,80 @@
       knownUp += size.up;
       knownDown += size.down;
     }
+    // The private mapping is valid only for the same daemon run. Without the
+    // epoch check a delayed RPC response could attach an old address to a new
+    // anonymous client ID.
+    const sameEpoch = !!(deviceInfo && s.device_epoch &&
+      String(deviceInfo.device_epoch || '') === String(s.device_epoch) &&
+      (!deviceInfo.interface || deviceInfo.interface === s.interface));
+    const inventory = sameEpoch && Array.isArray(deviceInfo.devices) ? deviceInfo.devices : [];
+    const byClient = new Map();
+    for (const item of inventory) if (item && item.client) byClient.set(String(item.client), item);
+    const validMac = value => {
+      if (typeof value !== 'string' ||
+          !/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(value)) return false;
+      const octets = value.split(':').map(part => parseInt(part, 16));
+      // Zero, broadcast and group addresses are not stable client identities.
+      return octets.some(Boolean) && !(octets[0] & 1);
+    };
+    const validAddress = value => {
+      if (typeof value !== 'string') return false;
+      if (validIPv4(value)) return value !== '0.0.0.0' && +value.split('.')[0] < 224;
+      if (!/^[0-9a-f:]{2,39}$/i.test(value) || !value.includes(':') || /^ff/i.test(value)) return false;
+      const halves = value.split('::');
+      const fields = halves.flatMap(half => half ? half.split(':') : []);
+      return (halves.length === 1 ? fields.length === 8 : halves.length === 2 && fields.length < 8) &&
+        fields.every(x => /^[0-9a-f]{1,4}$/i.test(x)) && fields.some(x => parseInt(x, 16));
+    };
+    const deviceGroups = new Map();
+    const labels = ['alias', 'hostname', 'kind', 'name', 'brand', 'type', 'brand_source', 'type_source'];
+    const linkFields = ['link_kind', 'band', 'iface', 'link_rate_mbps', 'rx_mbps', 'rssi_dbm'];
     for (const row of (Array.isArray(s.devices) ? s.devices : [])) {
       const size = row && pair(row);
-      if (size) devices.push({ ...size, value: size[field], name: row.client || '未知设备', flows: row.flows });
+      if (!size) continue;
+      const info = byClient.get(String(row.client || '')) || {};
+      const merged = Object.assign({}, info, row);
+      const addresses = [].concat(info.ips, info.ip, row.ips, row.ip).filter(validAddress);
+      const mac = validMac(merged.mac) ? merged.mac.toLowerCase() : '';
+      const key = mac ? 'mac:' + mac : row.client ? 'client:' + row.client :
+        addresses.length ? 'ip:' + addresses[0] : 'row:' + deviceGroups.size;
+      const flows = read(row.flows);
+      if (!deviceGroups.has(key)) {
+        deviceGroups.set(key, { ...merged, ...size, mac, key, value: size[field], flows,
+          private_mac: mac ? !!(parseInt(mac, 16) & 2) || [true, 1, '1'].includes(merged.private_mac) : null,
+          ips: addresses, clients: row.client ? [row.client] : [] });
+      } else {
+        const d = deviceGroups.get(key);
+        d.up += size.up; d.down += size.down; d.total += size.total; d.value += size[field];
+        d.flows = d.flows == null || flows == null ? null : d.flows + flows;
+        d.ips.push(...addresses);
+        if (row.client && !d.clients.includes(row.client)) d.clients.push(row.client);
+        for (const k of labels) if (!d[k] && merged[k]) d[k] = merged[k];
+        if ((!d.link_kind || d.link_kind === 'unknown') && ['wired', 'wireless'].includes(merged.link_kind))
+          for (const k of linkFields) d[k] = merged[k];
+      }
     }
+    const devices = Array.from(deviceGroups.values()).map(d => {
+      d.ips = Array.from(new Set(d.ips)).sort((a, b) => Number(validIPv4(b)) - Number(validIPv4(a)));
+      d.ip = d.ips[0] || '';
+      d.name = d.alias || d.hostname || d.name || d.ip || d.client || '未知设备';
+      return d;
+    }).sort(descending);
     const accounted = pair(st, 'accounted_'), unknown = pair(st, 'unknown_');
     const matched = complete && !!accounted && !!unknown &&
       accounted.up === knownUp + unknown.up && accounted.down === knownDown + unknown.down;
     const countOnly = s.mode === 'count';
     const categories = countOnly ? [] : Array.from(groups.values()).filter(x => x.value > zero).sort(descending);
-    if (matched && !countOnly && unknown[field] > zero) {
-      categories.push({ name: '未识别', value: unknown[field], unknown: true });
-    }
+    if (matched && !countOnly && unknown[field] > zero) categories.push({ name: '未识别', value: unknown[field], unknown: true });
     const total = categories.reduce((sum, x) => sum + x.value, zero);
     return {
       visible, matched, countOnly, total, accounted, categories,
       unknown: matched && !countOnly ? unknown.total : null,
       unknownBytes: matched && !countOnly ? unknown : null,
-      coverage: matched && !countOnly && accounted.total > zero ?
-        Number(knownUp + knownDown) / Number(accounted.total) : null,
-      apps: apps.sort(descending), devices: devices.sort(descending)
+      coverage: matched && !countOnly && accounted.total > zero ? Number(knownUp + knownDown) / Number(accounted.total) : null,
+      apps: apps.sort(descending), devices, deviceEpochMatched: sameEpoch
     };
   }
-
   function rates(status) {
     if (!status || status.online !== true || !Array.isArray(status.rates) || Number(status.age) > 5) return [];
     const rows = status.rates.slice(-60);

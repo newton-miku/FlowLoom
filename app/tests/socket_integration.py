@@ -24,6 +24,10 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_clients(path: Path) -> list[list[str]]:
+    return [line.split("\t") for line in path.read_text(encoding="ascii").splitlines()]
+
+
 def wait_for(path: Path, predicate, timeout: float = 8.0):
     end = time.monotonic() + timeout
     last = None
@@ -104,6 +108,56 @@ def check_rates(state: Path, path: Path) -> None:
         assert resumed["online"] and resumed["rates"] == [], resumed
 
 
+def check_restart(binary: Path, state: Path, previous: str) -> None:
+    """Count-only mode starts a fresh mapping and tolerates write failures."""
+    clients = state / "clients.tsv"
+    status = state / "status.json"
+    endpoint = state / "events.sock"
+    # Simulate a leftover from an unclean shutdown.
+    clients.write_text(f"run\t{previous}\tbr-lan\ndevice-001\t192.0.2.10\n", encoding="ascii")
+    with subprocess.Popen([binary, "--state-dir", state, "--rules", RULES,
+                           "--interface", "lan.2", "--mode", "count"]) as proc:
+        try:
+            new = wait_for(status, lambda s: bool(s.get("device_epoch")))
+            epoch = new["device_epoch"]
+            assert epoch != previous and not new["devices"], new
+            header = ["run", epoch, "lan.2"]
+            assert read_clients(clients) == [header]
+            assert clients.stat().st_mode & 0o777 == 0o600
+            # Make rename fail even when running as root.
+            clients.unlink()
+            clients.mkdir()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                sender.settimeout(2)
+                ipv6 = http_flow("api.github.com", cookie=101, born=101,
+                                 client="2001:db8::10", dst="2001:db8::20")
+                send_events(sender, endpoint, [health(), *ipv6])
+                seen = wait_for(status, lambda s: s["stats"]["accounted_up_bytes"] == "125")
+                assert seen["online"] and seen["stats"]["flows"] == 1
+                assert seen["devices"][0]["client"] == "device-001"
+                assert "2001:db8::10" not in json.dumps(seen)
+                assert clients.is_dir() and not list(state.glob("clients.tsv.tmp.*"))
+                # The next new address triggers publication of both clients.
+                clients.rmdir()
+                send_events(sender, endpoint, http_flow("api.github.com", cookie=102, born=102))
+                seen = wait_for(status, lambda s: s["stats"]["accounted_up_bytes"] == "250")
+                assert seen["device_epoch"] == epoch and seen["stats"]["flows"] == 2
+                assert [d["client"] for d in seen["devices"]] == ["device-001", "device-002"]
+                assert all("ip" not in d for d in seen["devices"])
+                assert read_clients(clients) == [header, ["device-001", "2001:db8::10"],
+                                                 ["device-002", "192.0.2.10"]]
+                assert clients.stat().st_mode & 0o777 == 0o600
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                raise
+        assert proc.returncode == 0
+    assert not clients.exists()
+
+
 def main() -> None:
     if os.name == "nt":
         print("socket integration skipped on Windows")
@@ -142,6 +196,11 @@ def main() -> None:
             wait_for(state / "catalog.json", lambda value: len(value["services"]) >= 100)
             # The daemon binds and chmods this socket before publishing its catalog.
             assert sock_path.is_socket() and sock_path.stat().st_mode & 0o777 == 0o600
+            clients_path = state / "clients.tsv"
+            assert clients_path.stat().st_mode & 0o777 == 0o600
+            initial = wait_for(state / "status.json", lambda s: bool(s.get("device_epoch")))
+            initial_epoch = initial["device_epoch"]
+            assert read_clients(clients_path) == [["run", initial_epoch, "br-lan"]]
             with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
                 sender.settimeout(2)
                 # Details are private by default. A completed flow is counted
@@ -154,6 +213,14 @@ def main() -> None:
                     and value["stats"]["accounted_up_bytes"] == "125",
                 )
                 assert private["online"] is True, private
+                assert private["device_epoch"] == initial_epoch
+                assert private["devices"] == [{"client": "device-001", "flows": 1,
+                                                "up_bytes": "125", "down_bytes": "240"}]
+                assert "192.0.2.10" not in json.dumps(private)
+                assert read_clients(clients_path) == [["run", initial_epoch, "br-lan"],
+                                                      ["device-001", "192.0.2.10"]]
+                first_map = clients_path.stat()
+                assert first_map.st_mode & 0o777 == 0o600
                 assert private["rates"] == [], private
                 check_accounting(private, [], extra_known=(125, 240))
                 private_records = wait_for(state / "records.json", lambda value: True)
@@ -178,6 +245,10 @@ def main() -> None:
                 lambda value: value["stats"]["flows"] >= SAMPLE_FLOWS + 1
                 and value["health"]["observer_pid"] == 4343,
             )
+            # A new observer PID and repeated flows for the same address
+            # do not change the daemon's epoch or rewrite the mapping.
+            assert status["device_epoch"] == initial_epoch
+            assert clients_path.stat().st_mtime_ns == first_map.st_mtime_ns
             records = read_json(state / "records.json")
             assert len(records["rows"]) == SAMPLE_FLOWS, records
             check_reassembly(records["rows"])
@@ -230,6 +301,9 @@ def main() -> None:
             if proc.returncode not in (0, -15):
                 stderr = proc.stderr.read() if proc.stderr else ""
                 raise AssertionError(f"flowloomd exited {proc.returncode}: {stderr}")
+        assert not clients_path.exists()
+        assert read_json(state / "status.json")["device_epoch"] == ""
+        check_restart(binary, state, initial_epoch)
     print("app Linux socket integration passed")
 
 

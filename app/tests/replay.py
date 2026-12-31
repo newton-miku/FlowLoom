@@ -79,6 +79,9 @@ def main():
         assert status["stats"]["known"] == SAMPLE_KNOWN, status
         assert status["stats"]["rejected"] == 0, status
         assert status["online"] is False and status["rates"] == [], status
+        assert status["device_epoch"] == ""
+        assert len(status["devices"]) == 1 and status["devices"][0]["client"] == "device-001", status
+        assert not (state / "clients.tsv").exists()
         check_accounting(status, records["rows"])
         names = {row["name"] for row in records["rows"]}
         assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= names, records
