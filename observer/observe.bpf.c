@@ -172,7 +172,7 @@ INLINE int observe(struct __sk_buff *s, int down)
             offset = pkt.seq - m->client_seq;
             if (!opt->observe || (pkt.k.port==80 && !opt->http)) m->flags |= FL_NO_COPY;
             else if (!(m->flags & FL_ACKED) || (pkt.flags & (SYN|ACK|RST))!=ACK ||
-                     pkt.ack!=m->server_seq) m->flags |= FL_NO_COPY;
+                     !fl_sample_ack_matches(m, pkt.ack)) m->flags |= FL_NO_COPY;
             else if (offset<FL_PREFIX && m->copied<=FL_PREFIX && !(m->flags & FL_NO_COPY)) {
                 fl_u32 size = pkt.size;
                 if (size > FL_PREFIX-offset) size = FL_PREFIX-offset;

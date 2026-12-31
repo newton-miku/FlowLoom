@@ -35,6 +35,14 @@ struct fl_meter {
     fl_u16 copied, issued;
     fl_u32 reserved;
 };
+
+/* Once one client fragment has been issued, later client ACKs may advance as
+ * the server sends data.  The first sample still has to match the SYN-ACK
+ * sequence captured in server_seq. */
+static inline int fl_sample_ack_matches(const struct fl_meter *m, fl_u32 ack)
+{
+    return m && (m->issued != 0 || ack == m->server_seq);
+}
 struct fl_fragment {
     struct fl_key key;
     fl_u16 abi, ordinal;
