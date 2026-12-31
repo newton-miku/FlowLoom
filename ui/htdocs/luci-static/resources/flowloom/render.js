@@ -345,8 +345,8 @@
     else body = this.renderTab();
     var theme = this.dark == null ? '' : this.dark ? ' fl-dark' : ' fl-force-light';
     this.root.innerHTML = '<div class="fl-shell' + (this.page ? ' fl-native' : '') + theme + '">' + header + nav +
-      '<div class="fl-main"><div class="fl-notice" data-fl-notice role="status"' + (this.state.notice ? '' : ' hidden') + '>' +
-      esc(this.state.notice) + '</div>' + body + '</div><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
+      '<main class="fl-main"><div class="fl-notice" data-fl-notice role="status"' + (this.state.notice ? '' : ' hidden') + '>' +
+      esc(this.state.notice) + '</div>' + body + '</main><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
       (readonly ? '只读会话' : '明细默认关闭') + ' · 快照年龄 ' + esc(duration(s.age)) + '</div></div>';
     if (this.state.tab === 'routes') {
       this.root.querySelectorAll('[data-fl-p]').forEach(function (el) {
