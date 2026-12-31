@@ -28,9 +28,35 @@ check({ hostname: 'midea_ac_01', mac: '80:76:c2:12:34:56' },
 check({ hostname: 'uplus-haier-bedroom', mac: '04:e2:29:12:34:56' },
   { brand: '海尔', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
 check({ hostname: 'yeelink-light-1', mac: 'f8:24:41:12:34:56' },
-  { brand: 'Yeelight', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+  { brand: 'Yeelight', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
 check({ hostname: 'lumi-acpartner-1', mac: '18:c2:3c:12:34:56' },
+  { brand: 'Aqara', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
+// Xiaomi OUI is the complete-device clue. Ecosystem hostnames retain their
+// device class but cannot replace that brand without an explicit alias.
+check({ hostname: 'lumi-acpartner-1', mac: 'cc:eb:5e:12:34:56' },
+  { brand: '小米', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
+check({ hostname: 'yeelink-light-1', mac: 'cc:eb:5e:12:34:56' },
+  { brand: '小米', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
+check({ hostname: 'mijia-airpurifier-1', mac: 'cc:eb:5e:12:34:56' },
+  { brand: '小米', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
+check({ hostname: 'AQARA_camera_1.local', mac: 'cc:eb:5e:12:34:56' },
+  { brand: '小米', type: '摄像头', brand_source: 'oui', type_source: 'hostname' });
+check({ hostname: 'Yeelight-Light', mac: 'cc:eb:5e:12:34:56' },
+  { brand: '小米', type: '智能设备', brand_source: 'oui', type_source: 'hostname' });
+check({ hostname: 'lumi-acpartner-1', mac: 'cc:eb:5e:12:34:56', alias: 'Aqara' },
+  { brand: 'Aqara', type: '智能设备', brand_source: 'manual', type_source: 'hostname' });
+check({ hostname: 'lumi-acpartner-1', mac: 'cc:eb:5e:12:34:56', private_mac: true },
   { brand: 'Aqara', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+check({ hostname: 'yeelink-light-1', mac: '24:0a:c4:12:34:56' },
+  { brand: 'Yeelight', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+check({ hostname: 'lumi-acpartner-1', mac: '00:11:22:33:44:55' },
+  { brand: 'Aqara', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+check({ hostname: 'yeelink-light-1', mac: '00:11:22:33:44:55' },
+  { brand: 'Yeelight', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+check({ hostname: 'xiaomi-airpurifier-1', mac: 'f0:ee:7a:12:34:56' },
+  { brand: '小米', type: '智能设备', brand_source: 'hostname', type_source: 'hostname' });
+check({ hostname: 'xiaomi', mac: 'f0:ee:7a:12:34:56' },
+  { brand: '苹果', type: '', brand_source: 'oui', type_source: '' });
 check({ hostname: 'phone', mac: 'f0:ee:7a:12:34:56', kind: '笔记本' },
   { brand: '苹果', type: '笔记本', brand_source: 'oui', type_source: 'manual' });
 check({ hostname: 'unknown-device', mac: 'f0:ee:7a:12:34:56', alias: '客厅小米手机' },

@@ -106,11 +106,11 @@
 /* Dashboard ranks follow the information hierarchy used by C8 behavior
  * management. The grid keeps icons, labels and values on stable columns. */
 .fl-rank-list { display: flex; flex-direction: column; gap: 4px; min-height: 300px; }
-.fl-rank-row { min-width: 0; display: grid; grid-template-columns: 22px 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 56px; padding: 6px 4px; margin: 0; border: 0; border-radius: 11px; }
+.fl-rank-row { min-width: 0; display: grid; grid-template-columns: 24px 40px minmax(0, 1fr) auto; gap: 11px; align-items: center; min-height: 64px; padding: 7px 4px; margin: 0; border: 0; border-radius: 11px; }
 .fl-rank-row:hover { background: var(--fl-bg); }
 .fl-rank-index { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: transparent; color: var(--fl-muted); font-size: 12px; font-weight: 700; }
 .fl-rank-row:nth-child(1) .fl-rank-index { color: #d99418; }.fl-rank-row:nth-child(2) .fl-rank-index { color: #8693a8; }.fl-rank-row:nth-child(3) .fl-rank-index { color: #b7794d; }
-.fl-app-icon, .fl-device-icon { width: 36px; height: 36px; flex: 0 0 36px; display: inline-grid; place-items: center; overflow: hidden; border-radius: 10px; }
+.fl-app-icon, .fl-device-icon { width: 40px; height: 40px; flex: 0 0 40px; display: inline-grid; place-items: center; overflow: hidden; border-radius: 11px; }
 .fl-app-icon svg { display: block; width: 100%; height: 100%; }
 .fl-device-icon { color: #fff; background: linear-gradient(135deg, var(--fl-primary), #6d82ee); }
 .fl-device-icon.fallback { background: var(--fl-bg); color: var(--fl-primary); border: 1px solid var(--fl-line); }
@@ -122,9 +122,13 @@
 .fl-rank-name small { margin-top: 1px; color: var(--fl-muted); font-size: 11px; line-height: 15px; }
 .fl-rank-track { display: block; height: 5px; margin-top: 4px; overflow: hidden; border-radius: 3px; background: var(--fl-bg); }
 .fl-rank-track i { display: block; height: 100%; border-radius: inherit; background: var(--fl-primary); }
-.fl-rank-row > strong { min-width: 76px; font-size: 13px; font-weight: 650; line-height: 17px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fl-rank-row > strong small { display: block; color: var(--fl-muted); font-size: 11px; font-weight: 450; }
-.fl-rank-placeholder { opacity: .52; }.fl-rank-placeholder-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--fl-bg); }
+.fl-rank-track.fl-device-track i { background: linear-gradient(90deg, #3767ee 0 var(--fl-rank-down-share), #16b9a3 var(--fl-rank-down-share) 100%); }
+.fl-rank-row > strong { min-width: 84px; font-size: 14px; font-weight: 700; line-height: 17px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fl-rank-total { display: block; }
+.fl-rank-direction { display: flex; justify-content: flex-end; gap: 7px; margin-top: 2px; color: var(--fl-muted); font-size: 10px; font-weight: 500; line-height: 14px; }
+.fl-rank-direction span { white-space: nowrap; }
+.fl-rank-down { color: #3767ee; }.fl-rank-up { color: #129e8d; }
+.fl-rank-placeholder { opacity: .52; }.fl-rank-placeholder-icon { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px; background: var(--fl-bg); }
 .fl-rank-placeholder .fl-rank-name b, .fl-rank-placeholder .fl-rank-name small { height: 11px; width: 70%; border-radius: 5px; background: var(--fl-bg); }
 .fl-rank-placeholder .fl-rank-name small { width: 50%; margin-top: 5px; }.fl-rank-placeholder .fl-rank-track { background: var(--fl-bg); }
 .fl-donut-layout { display: grid; grid-template-columns: minmax(104px, 40%) minmax(0, 1fr); align-items: center; min-height: 236px; }
@@ -191,9 +195,10 @@
   .fl-metric { padding: 12px; min-height: 108px; }
   .fl-metric strong { font-size: clamp(16px, 5.2cqi, 22px); }
   .fl-metric small { font-size: 11px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-  .fl-rank-row { grid-template-columns: 16px 32px minmax(0, 1fr) auto; gap: 8px; padding-inline: 0; }
-  .fl-rank-row > strong { min-width: 64px; font-size: 12px; }
-  .fl-app-icon, .fl-device-icon, .fl-rank-placeholder-icon { width: 32px; height: 32px; flex-basis: 32px; border-radius: 9px; }
+  .fl-rank-row { grid-template-columns: 18px 36px minmax(0, 1fr) auto; gap: 8px; padding-inline: 0; }
+  .fl-rank-row > strong { min-width: 76px; font-size: 12px; }
+  .fl-rank-direction { gap: 4px; font-size: 9px; }
+  .fl-app-icon, .fl-device-icon, .fl-rank-placeholder-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; }
   .fl-rank-card .fl-card-title { gap: 4px; font-size: 14px; }
   .fl-rank-card .fl-card-title small { font-size: 11px; }
   .fl-chart-card .fl-card-title { flex-wrap: wrap; gap: 4px; height: 46px; }

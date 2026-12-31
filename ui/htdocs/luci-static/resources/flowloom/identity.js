@@ -333,6 +333,17 @@
     [/(?:^|-)(?:smartplug|airpurifier|doorbell|smartlock|thermostat|bulb|sensor)(?:-|$)/, '智能设备']
   ];
 
+  // These names identify an ecosystem or a component line. They are useful
+  // for the device type, but they do not prove the maker of the complete
+  // device. A Xiaomi OUI paired with lumi-acpartner or yeelink-light must
+  // remain 小米. The OUI may still be absent, in which case the hostname is
+  // the best available local clue and is retained as a fallback.
+  const ecosystemPrefixes = /^(?:lumi|aqara|yeelink|yeelight|mijia)(?:-|$)/;
+
+  function ecosystemHost(name) {
+    return ecosystemPrefixes.test(name);
+  }
+
   function hints(value, manual) {
     if (typeof value !== 'string' || value.length > 255) return {};
     let name = value.trim().toLowerCase().replace(/[_\s-]+/g, '-');
@@ -340,7 +351,7 @@
     if (!manual) name = name.split('.')[0];
     if (!name) return {};
     for (const [pattern, brand, type] of models) {
-      if (pattern.test(name)) return { brand, type };
+      if (pattern.test(name)) return { brand, type, model: true, ecosystem: ecosystemHost(name) };
     }
     const token = name.replace(/^tp-link(?=-|$)/, 'tplink').split('-')[0];
     let brand = Object.prototype.hasOwnProperty.call(makers, token) ? makers[token] : '';
@@ -355,7 +366,7 @@
         brand = brands.slice(0, componentStart).find(b => /[\u4e00-\u9fff]/.test(b) && stem.endsWith(b)) || '';
       }
     }
-    return { brand, type };
+    return { brand, type, model: false, ecosystem: ecosystemHost(name) };
   }
 
   function describe(input) {
@@ -363,10 +374,17 @@
     const manual = hints(x.alias, true);
     const host = hints(x.hostname, false);
     const kind = kinds.includes(x.kind) ? x.kind : manual.type;
-    const brand = manual.brand || host.brand || vendor(x.mac, x.private_mac);
+    const oui = vendor(x.mac, x.private_mac);
+    // Explicit aliases are an administrator decision. A hostname containing
+    // a known complete-device model is stronger than an OUI conflict. Plain
+    // maker names and ecosystem labels stay below a nonempty OUI because the
+    // former are weak hints and the latter describe a product family, not
+    // necessarily the OEM of the whole appliance.
+    const hostModel = host.brand && host.model && !host.ecosystem;
+    const brand = manual.brand || (hostModel ? host.brand : oui || host.brand) || '';
     return {
       brand, type: kind || host.type || '',
-      brand_source: manual.brand ? 'manual' : host.brand ? 'hostname' : brand ? 'oui' : '',
+      brand_source: manual.brand ? 'manual' : hostModel ? 'hostname' : oui ? 'oui' : host.brand ? 'hostname' : '',
       type_source: kind ? 'manual' : host.type ? 'hostname' : ''
     };
   }

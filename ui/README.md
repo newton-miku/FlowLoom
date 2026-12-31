@@ -17,6 +17,14 @@
 
 CSV 和 NDJSON 都按当前筛选逐条导出，保留源端口和原始原因代码。细分原因 `gap` 追加在 CSV 的最后一列，前 14 列顺序不变。旧版记录缺少 `gap` 时与空字符串同组，两种格式都将该值导出为空字符串。主原因 `reason` 保持原值。
 
+## 设备名称、品牌和类型
+
+仪表盘和“服务与设备”按已计量流量列出客户端。只读会话看到匿名编号。管理员页面会额外调用 `devices()`，用本机邻居表、DHCP 租约和可选的固件备注补充设备信息。同一 MAC 的 IPv4 与 IPv6 记录合并显示。切换观察接口或重启核心后，页面会丢弃旧设备映射。缺少网桥转发表或无线信息时，接入方式和速率可能留空。
+
+设备详情分开显示品牌、类型、各自的判断依据和 MAC 登记厂商。品牌优先采用能识别出品牌的手动备注，其次是主机名中的明确产品型号、指向整机厂商的 MAC 前缀（OUI），最后才参考普通品牌名和生态名称。例如 `lumi-acpartner` 和 `yeelink-light` 配合小米 OUI 时显示“小米”，类型仍可由主机名判断为“智能设备”。若只查到英特尔、乐鑫等组件厂商，页面会单独列出登记厂商。私有 MAC 跳过 OUI 查询。
+
+这些判断只用于展示。浏览器使用内置的 IEEE MA-L 前缀子集，本地查询无需上传客户端地址。主机名可以自定义，设备也可能更换网卡或随机化 MAC，品牌和类型仅供参考。
+
 ## 后端契约
 
 页面调用 `flowloom.status()` 和 `catalog()` 作为只读概览。获得写权限的管理员才会请求 `records()`, `policy()`, `settings()` 以及写方法 `configure(enabled, interface, profile, mode, learning, http)`, `detail(seconds)`, `route(action, config)`。所有敏感读取和写操作都由 rpcd ACL 保护，写方法返回 `{ ok, message }`。布尔参数必须使用 JSON 布尔值，rpcd 将其保存成 1 或 0，新安装默认关闭核心，管理员在“采集与隐私”中勾选开启并保存后立即启动，取消勾选并保存后立即停止。`http` 控制明文 HTTP Host 识别，默认关闭。`detail` 的范围是 `0..604800` 秒，`0` 表示关闭并清空。`last=0` 代表时间未知。
@@ -24,6 +32,7 @@ CSV 和 NDJSON 都按当前筛选逐条导出，保留源端口和原始原因�
 ## 目录
 
 - `htdocs/luci-static/resources/flowloom/app.js` LuCI 资源加载器。
+- `htdocs/luci-static/resources/flowloom/identity.js` 设备品牌和类型推断。可用 `tools/build_identity.py` 从 IEEE MA-L 数据更新前缀索引。
 - `htdocs/luci-static/resources/flowloom/model.js` 策略生成、筛选、端点归并与导出。
 - `htdocs/luci-static/resources/flowloom/render.js` 页面渲染与交互。
 - `htdocs/luci-static/resources/flowloom/style.css` 样式，手机/桌面/深色适配。
@@ -69,6 +78,9 @@ make -C policy all
 python3 ui/tests/check.py
 python3 ui/tests/rpc_backend_check.py
 python3 ui/tests/rpc_backend_run.py
+python3 ui/tests/devices_test.py
+node ui/tests/identity_test.js
+node ui/tests/dashboard_test.js
 node ui/tests/policy_builder.js
 node ui/tests/loader_test.js
 node ui/tests/detail_test.js

@@ -165,6 +165,10 @@ assert.match(html, /<svg class="fl-chart"/);
 assert.match(html, /--fl-bar:/);
 assert.match(html, /fl-donut-segment/);
 assert.match(html, /fl-rank-track/);
+assert.ok(html.includes('Top 5 · 点击设备查看详情'));
+assert.ok(html.includes('--fl-rank-down-share:88.89%'));
+assert.ok(html.includes('fl-rank-down">↓ 7.8 KiB'));
+assert.ok(html.includes('fl-rank-up">↑ 1000 B'));
 
 const deviceDetail = app.deviceDetail({
   client: 'device-001', name: '客厅电脑', brand: '联想', type: '电脑',
@@ -185,6 +189,10 @@ const mixedSource = app.deviceDetail({ hostname: '123456Station', mac: 'f0:ee:7a
 assert.match(mixedSource, /主机名<\/span><b[^>]*>123456Station</);
 assert.match(mixedSource, /品牌来源<\/span><b[^>]*>MAC 厂商前缀（OUI）</);
 assert.match(mixedSource, /类型来源<\/span><b[^>]*>主机名</);
+const xiaomiEcosystem = app.deviceDetail({ hostname: 'lumi-acpartner-1', mac: 'cc:eb:5e:12:34:56' });
+assert.match(xiaomiEcosystem, /品牌<\/span><b[^>]*>小米</);
+assert.match(xiaomiEcosystem, /类型<\/span><b[^>]*>智能设备</);
+assert.match(xiaomiEcosystem, /品牌来源<\/span><b[^>]*>MAC 厂商前缀（OUI）</);
 const component = app.deviceDetail({ hostname: 'ThinkPad-T14', mac: '00:1c:bf:12:34:56' });
 assert.match(component, /品牌<\/span><b[^>]*>联想</);
 assert.match(component, /MAC 登记厂商<\/span><b[^>]*>英特尔</);
@@ -205,9 +213,9 @@ async function testInventoryCache() {
   let now = 100000, epoch = '1-1', calls = 0;
   context.Date = { now() { return now; } };
   const valid = { device_epoch: epoch, devices: [{ client: 'device-001', ip: '192.0.2.50' }] };
-  let answer = valid;
+  let answer = valid, iface = status.interface;
   const dashboard = context.FlowLoomUI.mount(root, {
-    status() { return { ...status, mode: 'observe', device_epoch: epoch }; },
+    status() { return { ...status, mode: 'observe', device_epoch: epoch, interface: iface }; },
     catalog() { return catalog; },
     devices() { ++calls; return answer; }
   }, { page: 'overview', canWrite: true, url: target => '#' + target })._flowloom;
@@ -242,6 +250,22 @@ async function testInventoryCache() {
   answer = { device_epoch: epoch, devices: valid.devices };
   await dashboard.refresh();
   assert.equal(calls, 5);
+  assert.equal(dashboard.state.deviceInfo, answer);
+  assert.equal(dashboard.deviceInfoAt, now);
+  // An earlier helper omitted the interface. Its cached inventory must still
+  // be invalidated on a bridge change even if the epoch does not change.
+  dashboard.state.selectedDeviceKey = 'device-001';
+  now += 5000;
+  iface = 'br-guest';
+  answer = { device_epoch: epoch, interface: 'br-lan', devices: valid.devices };
+  await dashboard.refresh();
+  assert.equal(calls, 6, 'interface change must bypass the cache');
+  assert.equal(dashboard.state.selectedDeviceKey, '');
+  assert.ok(!dashboard.state.deviceInfo.device_epoch, 'previous bridge inventory persisted');
+  assert.equal(dashboard.deviceInfoAt, now - 5000, 'a mismatched bridge refreshed the cache');
+  answer = { ...answer, interface: iface };
+  await dashboard.refresh();
+  assert.equal(calls, 7, 'retry immediately after a mismatched bridge');
   assert.equal(dashboard.state.deviceInfo, answer);
   assert.equal(dashboard.deviceInfoAt, now);
   dashboard.destroy();

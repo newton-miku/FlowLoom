@@ -123,7 +123,8 @@
   };
   var deviceRankSubtitle = function (item) {
     var x = deviceMeta(item);
-    return [x.brand, x.type, x.ip !== deviceTitle(x) && x.ip, linkLabel(x), x.private_mac && '私有地址']
+    return [x.ip !== deviceTitle(x) && x.ip, x.brand, x.type && x.type !== '未知设备' && x.type,
+      linkLabel(x), x.private_mac && '私有地址']
       .filter(Boolean).join(' · ') || num(x.flows) + ' 条连接';
   };
   var lease = function (status) {
@@ -245,7 +246,7 @@
       return Promise.resolve();
     }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
-    var started = Date.now(), status;
+    var started = Date.now(), status, inventoryChanged;
     var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
     var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
@@ -257,7 +258,9 @@
       var cached = self.page && rules && oldRules && oldRules.version === rules.version &&
         oldRules.count === rules.count && (self.state.catalog.services || []).length;
       var currentEpoch = status && status.device_epoch ? String(status.device_epoch) : '';
-      var cachedDevices = needsDevices && currentEpoch && self.state.deviceInfo &&
+      inventoryChanged = currentEpoch !== String(self.state.status.device_epoch || '') ||
+        status.interface !== self.state.status.interface;
+      var cachedDevices = needsDevices && !inventoryChanged && currentEpoch && self.state.deviceInfo &&
         String(self.state.deviceInfo.device_epoch || '') === currentEpoch &&
         started >= self.deviceInfoAt && started - self.deviceInfoAt < 20000;
       return Promise.all([
@@ -267,7 +270,8 @@
           return { error: '无法读取策略状态，请检查策略服务和权限' };
         }) : null,
         needsDevices && currentEpoch && !cachedDevices ? self.call('devices').then(function (info) {
-          if (!info || String(info.device_epoch || '') !== currentEpoch || !Array.isArray(info.devices)) return null;
+          if (!info || String(info.device_epoch || '') !== currentEpoch ||
+              (info.interface && info.interface !== status.interface) || !Array.isArray(info.devices)) return null;
           return { snapshot: info, fetchedAt: Date.now() };
         }).catch(function () { return null; }) : null
       ]);
@@ -275,7 +279,7 @@
       if (!self.active || id !== self.refreshId) return;
       if (self.detailPending || detail !== self.detailId || self.stopRequested)
         status = Object.assign({}, status, { detail_left: self.state.status.detail_left || 0 });
-      if (String(status.device_epoch || '') !== String(self.state.status.device_epoch || '')) {
+      if (inventoryChanged) {
         self.state.selectedDeviceKey = '';
         self.state.deviceInfo = {};
       }
@@ -635,15 +639,16 @@
       var subtitle = device ? deviceRankSubtitle(x) : ((x.category || '未分类应用') + ' · ' + num(x.flows) + ' 条连接');
       var icon = device ? deviceIcon(x) : appIcon({ id: x.id, name: x.name, category: x.category }, this.opts.iconOptions);
       var selectable = device ? ' data-fl-device="' + esc(deviceKey(x)) + '" role="button" tabindex="0" aria-label="查看设备 ' + esc(name) + ' 详情"' : '';
+      var direction = device ? '<span class="fl-rank-direction"><span class="fl-rank-down">↓ ' + esc(trafficValue(x.down)) + '</span><span class="fl-rank-up">↑ ' + esc(trafficValue(x.up)) + '</span></span>' : '<small>↓ ' + esc(trafficValue(x.down)) + '</small>';
+      var track = device ? '<span class="fl-rank-track fl-device-track"><i style="width:' + pct.toFixed(2) + '%;--fl-rank-down-share:' + percentage(x.down, x.value).toFixed(2) + '%"></i></span>' : '<span class="fl-rank-track"><i style="width:' + pct.toFixed(2) + '%"></i></span>';
       body.push('<div class="fl-rank-row ' + (device ? 'fl-device-rank fl-device-selectable' : 'fl-app-rank') + '"' + selectable + '><span class="fl-rank-index">' + (i + 1) + '</span>' + icon +
         '<div class="fl-rank-name"><b title="' + esc(name) + '">' + esc(name) + '</b><small title="' + esc(subtitle) + '">' + esc(subtitle) +
-        '</small><span class="fl-rank-track"><i style="width:' + pct.toFixed(2) + '%"></i></span></div><strong>' + esc(trafficValue(x.value)) +
-        '<small>↓ ' + esc(trafficValue(x.down)) + '</small></strong></div>');
+        '</small>' + track + '</div><strong><span class="fl-rank-total">' + esc(trafficValue(x.value)) + '</span>' + direction + '</strong></div>');
     }
     var symbol = device ? '<circle cx="10" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2M17 4a4 4 0 0 1 0 8m2 2a6 6 0 0 1 3 6"/>' :
       '<path d="M4 5v15h17M9 15v-4m5 4V4m5 11V8"/>';
     return card('<span class="fl-rank-title"><svg viewBox="0 0 24 24" aria-hidden="true">' + symbol + '</svg>' +
-      title + ' Top 5</span><small>' + (device ? '点击查看详情' : '按总流量') + '</small>', '<div class="fl-rank-list">' + body.join('') + '</div>', 'fl-rank-card');
+      title + '</span><small>Top 5 · ' + (device ? '点击设备查看详情' : '按总流量') + '</small>', '<div class="fl-rank-list">' + body.join('') + '</div>', 'fl-rank-card');
   };
   App.prototype.deviceDetail = function (device) {
     if (!device) return '';
