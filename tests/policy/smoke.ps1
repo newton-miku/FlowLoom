@@ -7,8 +7,8 @@ if(!(Test-Path $bin)){ throw 'build policy binary first' }
 $cfg=Join-Path $root 'policy\example.conf'
 if ((& $bin check $cfg) -ne 'ok') { throw 'check failed' }
 $nft=& $bin nft $cfg
-if(-not ($nft -match 'ct mark set 0x1000000')){throw 'missing WAN1 mark'}
-if(-not ($nft -match 'ct mark set 0x2000000')){throw 'missing WAN2 mark'}
+if(-not ($nft -match 'ct mark set ct mark & 0xF0FFFFFF \| 0x1000000')){throw 'missing WAN1 mark'}
+if(-not ($nft -match 'ct mark set ct mark & 0xF0FFFFFF \| 0x2000000')){throw 'missing WAN2 mark'}
 if(-not ($nft -match 'meta nfproto ipv4 tcp dport 443')){throw 'missing tcp match'}
 $plan=& $bin plan $cfg
 if(-not ($plan -match 'groups 2')){throw 'plan parse failed'}

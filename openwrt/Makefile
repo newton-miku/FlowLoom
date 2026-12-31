@@ -33,13 +33,14 @@ define Build/Compile
 	$(TARGET_AR) rcs $(PKG_BUILD_DIR)/libflowloom-engine.a $(PKG_BUILD_DIR)/didx.o $(PKG_BUILD_DIR)/didx_file.o $(PKG_BUILD_DIR)/flowloom_engine.o $(PKG_BUILD_DIR)/flowloom_fl.o
 endef
 define Package/flowloom-core/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/include/flowloom $(1)/etc/init.d $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/include/flowloom $(1)/usr/share/flowloom $(1)/etc/init.d $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(1)/usr/sbin/
 	$(INSTALL_BIN) ./root/etc/init.d/flowloom $(1)/etc/init.d/
 	$(INSTALL_BIN) ./root/usr/libexec/rpcd/flowloom $(1)/usr/libexec/rpcd/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-flowloom.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libflowloom-engine.a $(1)/usr/lib/flowloom/
 	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/observe.bpf.c $(1)/usr/lib/flowloom/
+	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/
 	$(CP) $(FLOWLOOM_ROOT)/engine/include/*.h $(1)/usr/include/flowloom/
 endef
 define Package/flowloom-policy/install

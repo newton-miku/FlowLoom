@@ -13,8 +13,12 @@ static void test_rules(const struct fl_rules *rules)
     assert(rules->domain_count >= 60u && rules->endpoint_count == 30u);
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 443u, FL_TLS, &out) == FL_HIT);
     assert(out.service_id == 1001u && strcmp(out.service, "GitHub") == 0);
-    assert(fl_host(rules, "subdomain.github.com", strlen("subdomain.github.com"), 443u, FL_TLS, &out) == FL_UNKNOWN);
-    assert(strcmp(out.reason, "no_rule") == 0);
+    assert(fl_host(rules, "api.openai.com", strlen("api.openai.com"), 443u, FL_TLS, &out) == FL_HIT);
+    assert(out.service_id == 1034u);
+    assert(fl_host(rules, "play.dnf.qq.com", strlen("play.dnf.qq.com"), 443u, FL_TLS, &out) == FL_HIT);
+    assert(out.service_id == 1121u);
+    assert(fl_host(rules, "subdomain.github.com", strlen("subdomain.github.com"), 443u, FL_TLS, &out) == FL_HIT);
+    assert(out.service_id == 1001u);
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 80u, FL_TLS, &out) == FL_UNKNOWN);
     assert(fl_endpoint(rules, 4, v4, 17, 53u, &out) == FL_HIT && out.service_id == 2001u);
     assert(fl_endpoint(rules, 6, v6, 17, 53u, &out) == FL_HIT && out.service_id == 2001u);

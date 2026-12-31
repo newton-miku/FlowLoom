@@ -65,7 +65,12 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 ## Privacy and licensing
 
-The repository contains only original source, synthetic examples and reproducible tests. Private firmware, router credentials, personal logs, paid feature libraries and third-party icons are excluded. Source files are GPL-2.0-only. Rule data shipped here is synthetic and is covered by the same license unless a file states otherwise.
+The repository contains original source, reviewed public domain conditions,
+synthetic examples and reproducible tests. Private firmware, router
+credentials, personal logs, paid feature libraries and third-party icons are
+excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
+from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
+applicable source license takes precedence over the software license.
 
 Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
 

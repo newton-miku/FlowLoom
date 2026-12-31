@@ -53,3 +53,9 @@ depends on the core package plus nftables and ip-full, and installs the separate
 policy controller and its opt-in init service. Installing or stopping the policy
 package does not stop recognition. The core service also does not disable
 hardware forwarding or insert a software bridge into the packet path.
+
+The core package installs the immutable compiled catalogue at
+`/usr/share/flowloom/services.flr`. The observer/loader integration should open
+that path and publish only service IDs and bounded evidence to the record
+consumer. The catalogue is versioned separately from the daemon so a rule image
+can be validated and replaced atomically.

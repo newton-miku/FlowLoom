@@ -1,4 +1,7 @@
 build/
+!engine/build/
+engine/build/*
+!engine/build/services.flr
 .local/
 __pycache__/
 *.pyc
