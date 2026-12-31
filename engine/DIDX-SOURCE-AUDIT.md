@@ -6,7 +6,7 @@ The reader is a bounds-checked, little-endian, read-only index. It validates the
 
 `tools/domain_codec.py`, `tools/compile_rules.py`, and `tools/domain_v1.proto` are the offline compiler. They use the Python `protobuf` package to create a portable exchange message and a DIDX image. The router runtime does not need Python or protobuf. Rule input is user-authored JSON and must contain explicit evidence, port, match mode, application id, and stable rule id. Unsupported predicates are rejected instead of widened into a guess.
 
-This repository intentionally contains only synthetic public examples in `rules/example.json`. The project does not import or redistribute an iKuai/OAF commercial rule database or application icon assets. Users may compile their own licensed rules under the same schema.
+`rules/example.json` contains the synthetic exchange example. The runtime catalogue in `rules/services.json` uses the FLR schema and the [reviewed public sources](../docs/RULE_SOURCES.md). The project does not redistribute an iKuai/OAF commercial rule database or application icon assets.
 
 The runtime C files are released under GPL-2.0-only with the rest of FlowLoom. If a downstream distributor keeps the compiler as a separate component, it must preserve the notices of its Python dependencies and any local rule-data licenses.
 

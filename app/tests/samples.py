@@ -198,6 +198,9 @@ def http_flow_retransmit(
         "overlap": [(1024, request[1024:]), (0, request[:2048])],
         "conflict": [(0, request), (0, b"X")],
         "gap": [(0, request[:128]), (129, request[129:])],
+        "over_budget": [(0, request), (0, request), (0, request[:1])],
+        "late_conflict": [(0, request[:2048]), (1024, request[1024:]), (4095, b"Y")],
+        "fill_gap": [(0, request[:128]), (129, request[129:]), (120, request[120:135])],
     }[variant]
     rows = [event(**base, event="fragment", offset=start, ordinal=i, fragment=part.hex())
             for i, (start, part) in enumerate(parts, 1)]
@@ -227,8 +230,8 @@ def dns_flow(*, cookie: int = 30, born: int = 30,
     ]
 
 
-SAMPLE_FLOWS = 14
-SAMPLE_KNOWN = 9
+SAMPLE_FLOWS = 17
+SAMPLE_KNOWN = 10
 
 
 def all_samples() -> list[str]:
@@ -245,7 +248,8 @@ def all_samples() -> list[str]:
     rows += http_flow_reordered("api.github.com", cookie=60, born=60)
     rows += tls_record_split_flow("api.github.com")
     rows += http_flow_retransmit("api.github.com")
-    for i, variant in enumerate(("overlap", "conflict", "gap"), 1):
+    for i, variant in enumerate(("overlap", "conflict", "gap", "over_budget",
+                                 "late_conflict", "fill_gap"), 1):
         rows += http_flow_retransmit("api.github.com", variant=variant,
                                     cookie=71+i, born=71+i, sport=50102+i)
     return rows
@@ -253,7 +257,10 @@ def all_samples() -> list[str]:
 
 def check_reassembly(rows):
     checks = {50100: "none", 50101: "none", 50102: "none", 50103: "none",
-              50104: "overlap_conflict", 50105: "truncated"}
+              50104: "overlap_conflict", 50105: "truncated", 50106: "budget",
+              50107: "overlap_conflict", 50108: "none"}
     for sport, reason in checks.items():
         row = next(r for r in rows if r["sport"] == sport)
         assert row["reason"] == reason and row["id"] == (1001 if reason == "none" else 0), row
+        if reason != "none":
+            assert row["host"] == "" and row["evidence"] == "none", row

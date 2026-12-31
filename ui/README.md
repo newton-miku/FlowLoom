@@ -1,6 +1,6 @@
 # FlowLoom UI
 
-这是 FlowLoom 的轻量中文管理界面。`index.html` 是不依赖 OpenWrt 的离线演示，使用全是合成的服务、设备、域名和端点。生产页面通过 LuCI 的认证会话调用本机 `flowloom` ubus 对象，不打开额外的管理端口。
+这是 FlowLoom 的轻量中文管理界面。`index.html` 是不依赖 OpenWrt 的离线演示，使用合成的服务、设备、域名和端点，打开时模拟已有 1 小时的剩余明细采集时间。生产页面通过 LuCI 的认证会话调用本机 `flowloom` ubus 对象，不打开额外的管理端口。
 
 ## 页面
 
@@ -10,6 +10,8 @@
 - **线路与分流** 展示出口健康、接口收发字节和策略配置，支持预览、应用和停止接管。
 - **规则与诊断** 展示只读规则目录和加载版本。
 - **采集与隐私** 控制观察、资源档位、学习和限时明细。明细默认关闭，关闭或到期清空。
+
+开启和停止明细需要等待核心确认。页面只在“其他 / 未识别”中读取明细，导出前会复核剩余采集时间并重新读取最新记录。停止、到期或读取失败会清空页面的明细缓存。已下载的 CSV 由用户自行管理。
 
 ## 后端契约
 
@@ -63,6 +65,8 @@ python3 ui/tests/check.py
 python3 ui/tests/rpc_backend_check.py
 python3 ui/tests/rpc_backend_run.py
 node ui/tests/policy_builder.js
+node ui/tests/loader_test.js
+node ui/tests/detail_test.js
 ```
 
 安装 OpenWrt jsonfilter 的主机可额外运行 `FLOWLOOM_TEST_REAL_JSONFILTER=1 python3 ui/tests/rpc_backend_run.py` 复核真实解析器。

@@ -128,7 +128,8 @@ def main() -> None:
             names = {row["name"] for row in records["rows"]}
             assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= names, records
             reasons = {row["reason"] for row in records["rows"] if not row["name"]}
-            assert reasons == {"no_rule", "duplicate_ordinal", "overlap_conflict", "truncated"}, records
+            assert reasons == {"no_rule", "duplicate_ordinal", "overlap_conflict",
+                               "truncated", "budget"}, records
             assert any(row["host"] == "subdomain.github.com" and row["reason"] == "no_rule"
                        for row in records["rows"]), records
             assert any(row["dst"] == "223.5.5.5" and row["name"] == "阿里云公共 DNS"
@@ -144,6 +145,20 @@ def main() -> None:
             request_detail(state, 0)
             wait_for(state / "status.json", lambda value: value["detail_left"] == 0)
             wait_for(state / "records.json", lambda value: value["rows"] == [])
+            # A second, short lease cannot resurrect rows from the first
+            # window. Late counters remain associated with their generation.
+            request_detail(state, 3)
+            wait_for(state / "status.json", lambda value: 0 < value["detail_left"] <= 3)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                sender.settimeout(2)
+                send_events(sender, sock_path, [private_flow[-1], *http_flow(
+                    "api.github.com", cookie=701, born=701, sport=50701)])
+            fresh = wait_for(state / "records.json", lambda value: bool(value["rows"]))
+            assert [r["sport"] for r in fresh["rows"]] == [50701], fresh
+            expired = wait_for(state / "status.json", lambda value: value["detail_left"] == 0)
+            assert expired["stats"]["known"] == SAMPLE_KNOWN + 2
+            assert not read_json(state / "records.json")["rows"]
+            assert not (state / "detail.processing").exists()
         finally:
             if proc.poll() is None:
                 proc.terminate()

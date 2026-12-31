@@ -102,9 +102,23 @@ async function main() {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(root.innerHTML, /data-fl-tab="overview"/);
     const writable = permission === true;
-    const expected = writable ? [...contract.read, 'records', 'settings', 'policy'] : contract.read;
+    const expected = writable ? [...contract.read, 'settings', 'policy'] : contract.read;
     assert.deepEqual(called, expected);
     assert.equal(root.innerHTML.includes('data-fl-tab="capture"'), writable);
+    const app = root._flowloom;
+    app.state.status.gaps = [
+      { reason: 'no_host', flows: 1 }, { reason: 'udp_443', flows: 5 },
+      { reason: 'no_client_data', flows: 3 }, { reason: 'midstream', flows: 4 },
+      { reason: 'http_disabled', flows: 2 }, { reason: 'tcp_other', flows: 6 },
+      { reason: 'udp_53', flows: 7 }
+    ];
+    const diagnostics = app.rules();
+    assert.ok(diagnostics.includes('UDP 53') && diagnostics.includes('缺少主机名'));
+    assert.ok(diagnostics.indexOf('UDP 53') < diagnostics.indexOf('UDP 443'));
+    assert.equal(app.state.status.gaps[0].reason, 'no_host');
+    assert.equal(app.gaps([]), '');
+    assert.equal(app.gaps(undefined), '');
+    assert.deepEqual(called, expected);
     assert.equal(timers.size, 1);
     view.remove();
     assert.equal(timers.size, 0);

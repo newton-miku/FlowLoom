@@ -25,7 +25,11 @@ make policy       # optional
 make all          # core plus policy
 ```
 
-On OpenWrt, install `flowloom-core` for recognition and bounded records. Add
+On OpenWrt, install `flowloom-core` for recognition and bounded records.
+Fresh installations leave observation disabled. The optional
+`luci-app-flowloom` package provides the local settings and diagnostics
+pages. Select the LAN interface and a [resource profile](docs/RESOURCE_BUDGET.md)
+before enabling the observer. Details require a separate opt-in. Add
 `flowloom-policy` only when application results should drive multi-WAN routing.
 The policy package is independent and can be removed while the recognition
 service continues to run.
@@ -78,7 +82,7 @@ excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
 from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
 
-The current checked-in catalogue contains 130 services, 603 domain rules and
+The current checked-in catalogue contains 130 services, 604 domain rules and
 30 public DNS endpoint rules. Rebuild it with `engine/tools/rulec.py` after a
 reviewed data change.
 

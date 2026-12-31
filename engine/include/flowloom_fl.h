@@ -34,6 +34,12 @@ struct fl_service {
  * its predecessor once readers have drained. Never truncate a mapped file. */
 int fl_rules_open(struct fl_rules *rules, const char *path, size_t max_bytes);
 void fl_rules_close(struct fl_rules *rules);
+/* Buffer a bounded fragment without evaluating the prefix. FL_MORE means
+ * accepted, FL_CONFLICT or FL_UNKNOWN means discard this generation, and
+ * -1 means invalid input. Call fl_finish once after all ordinals arrive. */
+int fl_buffer(const struct fl_rules *rules, struct fl_handshake *handshake,
+              uint32_t stream_offset, const void *data, size_t len,
+              uint16_t destination_port, int evidence);
 /* Use one zeroed handshake per connection generation. Only submit the first
  * client request and stop on any result other than FL_MORE. */
 int fl_feed(const struct fl_rules *rules, struct fl_handshake *handshake,

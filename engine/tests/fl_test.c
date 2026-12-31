@@ -10,7 +10,7 @@ static void test_rules(const struct fl_rules *rules)
     uint8_t v4[4] = {119u, 29u, 29u, 29u};
     uint8_t v6[16] = {0x24u, 0x02u, 0x4eu, 0x00u};
     uint8_t miss4[4] = {9u, 9u, 9u, 9u};
-    assert(rules->version == 1u && rules->count >= 50u);
+    assert(rules->version == 2u && rules->count >= 50u);
     assert(rules->domain_count >= 60u && rules->endpoint_count == 30u);
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 443u, FL_TLS, &out) == FL_HIT);
     assert(out.service_id == 1001u && strcmp(out.service, "GitHub") == 0);
@@ -60,12 +60,69 @@ static void test_bad_inputs(const struct fl_rules *rules)
     uint8_t bad[8] = {22u, 3u, 3u, 0xffu, 0xffu, 1u, 0u, 0u};
     struct fl_handshake h = {0};
     struct fl_result out = {0};
-    assert(fl_feed(rules, &h, 0u, bad, sizeof(bad), 443u, FL_TLS, &out) == FL_MORE);
-    assert(fl_finish(rules, &h, &out) == FL_MORE || out.status == FL_UNKNOWN);
+    assert(fl_feed(rules, &h, 0u, bad, sizeof(bad), 443u, FL_TLS, &out) == FL_UNKNOWN);
+    assert(fl_finish(rules, &h, &out) == FL_UNKNOWN);
+    assert(!strcmp(out.reason, "malformed") && !out.host[0] && !out.evidence[0]);
     fl_clear(&h);
     assert(fl_feed(rules, &h, 0u, "abc", 3u, 443u, FL_TLS, &out) == FL_MORE);
     assert(fl_feed(rules, &h, 1u, "x", 1u, 443u, FL_TLS, &out) == FL_CONFLICT);
     assert(fl_finish(rules, &h, &out) == FL_CONFLICT);
+}
+
+static void test_terminal_results(const struct fl_rules *rules)
+{
+    const char request[] = "GET / HTTP/1.1\r\nHost: api.github.com\r\n\r\n";
+    const char unknown[] = "GET / HTTP/1.1\r\nHost: unlisted.example\r\n\r\n";
+    struct fl_handshake h = {0};
+    struct fl_result out;
+    assert(fl_feed(rules, &h, 0u, request, sizeof(request) - 1u, 80u, FL_HTTP, &out) == FL_HIT);
+    assert(out.service_id == 1001u && !strcmp(out.evidence, "http_host"));
+    assert(fl_feed(rules, &h, FLOWLOOM_MAX_HANDSHAKE - 1u, "xx", 2u, 80u, FL_HTTP, &out)
+           == FL_UNKNOWN);
+    assert(!strcmp(out.reason, "budget") && !out.service_id && !out.learnable);
+    for (unsigned i = 0; i < 2u; ++i) {
+        assert(fl_finish(rules, &h, &out) == FL_UNKNOWN);
+        assert(!strcmp(out.reason, "budget") && !out.host[0] && !out.evidence[0]);
+        assert(!out.service_id && !out.rule_id && !out.learnable && !out.service[0]);
+    }
+    fl_clear(&h);
+    assert(fl_feed(rules, &h, 0u, request, sizeof(request) - 1u, 80u, FL_HTTP, &out) == FL_HIT);
+    assert(fl_feed(rules, &h, 0u, "X", 1u, 80u, FL_HTTP, &out) == FL_CONFLICT);
+    assert(fl_finish(rules, &h, &out) == FL_CONFLICT);
+    assert(!strcmp(out.reason, "overlap_conflict") && !out.host[0] && !out.evidence[0]);
+    assert(!out.service_id && !out.learnable);
+    fl_clear(&h);
+    assert(fl_feed(rules, &h, 1u, request + 1u, sizeof(request) - 2u, 80u, FL_HTTP, &out)
+           == FL_MORE);
+    assert(fl_finish(rules, &h, &out) == FL_UNKNOWN);
+    assert(!strcmp(out.reason, "truncated") && !out.host[0] && !out.evidence[0]);
+    fl_clear(&h);
+    assert(fl_feed(rules, &h, 0u, unknown, sizeof(unknown) - 1u, 80u, FL_HTTP, &out)
+           == FL_UNKNOWN);
+    assert(!strcmp(out.host, "unlisted.example") && !strcmp(out.evidence, "http_host"));
+    assert(!strcmp(out.reason, "no_rule") && !out.service_id && !out.learnable);
+}
+
+static void test_deferred(const struct fl_rules *rules)
+{
+    const char request[] = "GET / HTTP/1.1\r\nHost: api.github.com\r\n\r\n";
+    struct fl_handshake h = {0};
+    struct fl_result out;
+    size_t len = sizeof(request) - 1u;
+    assert(fl_buffer(rules, &h, 1, request + 1, len - 1, 80, FL_HTTP) == FL_MORE);
+    assert(fl_buffer(rules, &h, 0, request, 1, 443, FL_TLS) < 0);
+    assert(fl_buffer(rules, &h, 0, request, 1, 80, FL_HTTP) == FL_MORE);
+    assert(fl_buffer(rules, &h, 0, request, len, 80, FL_HTTP) == FL_MORE);
+    assert(fl_finish(rules, &h, &out) == FL_HIT && out.service_id == 1001u);
+    assert(fl_buffer(rules, &h, 0, request, len, 80, FL_HTTP) < 0);
+    fl_clear(&h);
+    assert(fl_buffer(rules, &h, 0, request, len, 80, FL_HTTP) == FL_MORE);
+    assert(fl_buffer(rules, &h, 0, "X", 1, 80, FL_HTTP) == FL_CONFLICT);
+    assert(fl_finish(rules, &h, &out) == FL_CONFLICT);
+    assert(!out.host[0] && !out.service_id && !out.learnable);
+    fl_clear(&h);
+    assert(fl_buffer(rules, &h, FLOWLOOM_MAX_HANDSHAKE, "x", 1, 80, FL_HTTP) == FL_UNKNOWN);
+    assert(fl_finish(rules, &h, &out) == FL_UNKNOWN && !strcmp(out.reason, "budget"));
 }
 
 int main(int argc, char **argv)
@@ -76,6 +133,8 @@ int main(int argc, char **argv)
     test_rules(&rules);
     test_fragmented(&rules);
     test_bad_inputs(&rules);
+    test_terminal_results(&rules);
+    test_deferred(&rules);
     fl_rules_close(&rules);
     puts("fl tests passed with services.flr");
     return 0;

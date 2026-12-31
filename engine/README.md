@@ -4,26 +4,43 @@ This directory contains the bounded connection-local parser and immutable DIDX r
 
 ## C API
 
-`include/flowloom_fl.h` is the integration API. A caller opens one validated rule image with `fl_rules_open`, keeps one `struct fl_handshake` per connection generation, feeds only client-to-server TCP payloads with stream-relative offsets, and calls `fl_finish` at the observation deadline or close. `fl_feed` returns `FL_MORE`, `FL_HIT`, `FL_UNKNOWN`, or `FL_CONFLICT`. Results include a stable service and rule ID, evidence kind, normalized host, reason, and whether the result is safe for time-limited learning.
+`include/flowloom_fl.h` is the integration API. Open one validated rule image with `fl_rules_open` and keep a zeroed `struct fl_handshake` for each connection generation. Feed only client-to-server TCP payloads with stream-relative offsets.
+
+The daemon calls `fl_buffer` for each fragment. It checks the sequence of
+events and calls `fl_finish` once when all issued fragments have arrived.
+This keeps a single prefix and coverage bitmap per active sample. A late
+conflicting retransmission invalidates the whole generation. A gap, malformed
+name or exhausted budget cannot publish an earlier candidate.
+
+Callers with an ordered stream can use `fl_feed` for immediate evaluation.
+It returns `FL_MORE`, `FL_HIT`, `FL_UNKNOWN`, or `FL_CONFLICT`. Invalid
+arguments return a negative value. Results include service and rule IDs,
+evidence, a normalized host when available, the reason and learning eligibility.
+Use `fl_clear` before reusing a handshake for another generation.
 
 `include/flowloom_engine.h` is the lower-level parser API. It accepts a caller-owned immutable DIDX view and is useful to tests or a different loader. `flowloom_engine` stores at most 4096 bytes and detects inconsistent overlapping fragments. It does not allocate, open sockets, make DNS requests, or inspect payload after the first protocol evidence.
 
-TLS accepts one complete ClientHello and a single DNS host_name extension. ECH is reported as `ech_outer_only` and never guessed. HTTP accepts the first request and exactly one Host header. Duplicate Host, malformed authority, invalid names, and incomplete headers remain unknown. UDP endpoint matching is separate and only labels the observed public DNS endpoint. `119.29.29.29:53/UDP` is Tencent DNSPod and `223.5.5.5:53/UDP` is Alibaba public DNS. The endpoint itself does not prove an application or a queried name.
+TLS accepts one complete ClientHello across one or more handshake records and requires a single DNS host_name. ECH is reported as `ech_outer_only` and never guessed. HTTP accepts the first origin-form HTTP/1.1 request and exactly one Host header. Duplicate Host, malformed authority, invalid names, and incomplete headers remain unknown. Endpoint matching labels the observed public DNS endpoint. `119.29.29.29:53/UDP` is Tencent DNSPod and `223.5.5.5:53/UDP` is Alibaba public DNS. The endpoint itself does not prove an application or a queried name.
 
 ## Rules
 
-The offline compiler in `tools/` converts explicit JSON into a deterministic exchange message and a read-only `.didx` image. Install Python `protobuf` and `idna` only on the build machine.
+The shipped `build/services.flr` contains service metadata, a sorted endpoint table and a DIDX host index. Rebuild it from the reviewed public catalogue with the Python standard library.
 
 ```sh
-python3 tools/compile_rules.py rules/example.json build/rules
+python3 -B -S tools/rulec.py rules/services.json build/services.flr
+python3 -B -S tests/catalog_test.py
 ```
 
-The runtime only maps and validates the `.didx` file. A failed candidate never replaces a live view. This repository ships synthetic rules only. It does not include an iKuai/OAF database, private logs, firmware, or icon assets. See `DIDX-SOURCE-AUDIT.md` for the source and data boundary.
+The catalogue revision in the JSON is independent of the FLR1 file format.
+The router maps the validated archive read-only. It needs no Python runtime.
+See [rule sources](../docs/RULE_SOURCES.md) and the [offline tools](tools/README.md)
+for the separate synthetic JSON, protobuf and DIDX exchange example.
 
 ## Tests
 
 ```sh
 make test
+./tests/prefix_test --bench
 ```
 
-The C test suite is synthetic and covers out-of-order fragments, consistent duplicate fragments, conflicting overlap, TLS SNI, ECH, duplicate HTTP Host, malformed input and the two public DNS endpoint labels. Build flags include `-Wall -Wextra -Werror -Wpedantic`.
+The C tests cover out-of-order fragments, holes, overlap, split TLS records, ECH, malformed lengths, HTTP Host, terminal states and public DNS endpoints. The optional benchmark measures in-memory assembly and parsing of synthetic HTTP prefixes. It excludes I/O, the rule lookup, kernel observation and forwarding.

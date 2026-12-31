@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "namespace": 4,
   "services": [
     {
@@ -173,6 +173,13 @@
         {
           "id": 100207,
           "domain": "settings-bd.feishu.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 100208,
+          "domain": "api100-eeft-gateway-quic-v6-lf.feishu.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443

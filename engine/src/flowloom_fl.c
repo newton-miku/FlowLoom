@@ -243,8 +243,10 @@ static int result_from_engine(const struct fl_rules *r, const struct flowloom_re
     reset_result(out, status);
     memcpy(out->host, in->host, sizeof(out->host));
     strcpy(out->reason, flowloom_reason_string(in->reason));
-    if (in->protocol == FLOWLOOM_PROTO_TLS) strcpy(out->evidence, "tls_sni");
-    else if (in->protocol == FLOWLOOM_PROTO_HTTP) strcpy(out->evidence, "http_host");
+    if (in->host[0]) {
+        if (in->protocol == FLOWLOOM_PROTO_TLS) strcpy(out->evidence, "tls_sni");
+        else if (in->protocol == FLOWLOOM_PROTO_HTTP) strcpy(out->evidence, "http_host");
+    }
     if (status == FL_HIT) {
         out->service_id = in->app_id;
         out->rule_id = in->rule_id;
@@ -253,12 +255,12 @@ static int result_from_engine(const struct fl_rules *r, const struct flowloom_re
     return status;
 }
 
-int fl_feed(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
-            const void *data, size_t len, uint16_t port, int evidence, struct fl_result *out)
+int fl_buffer(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
+              const void *data, size_t len, uint16_t port, int evidence)
 {
-    if (!out || !h || !r || (!r->archive && !r->file.view.entry) || !port ||
+    if (!h || !r || (!r->archive && !r->file.view.entry) || !port ||
         (!data && len) || (evidence != FL_TLS && evidence != FL_HTTP))
-        return reset_result(out, -1);
+        return -1;
     uint8_t protocol = evidence == FL_TLS ? FLOWLOOM_PROTO_TLS : FLOWLOOM_PROTO_HTTP;
     if (!h->initialized) {
         /* Endpoint-only FLR files have an empty domain view. Keep parsing the
@@ -267,15 +269,20 @@ int fl_feed(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
         h->initialized = 1;
     } else if (h->core.rules != &r->file.view || h->core.protocol_hint != protocol ||
                h->core.port != port) {
-        return reset_result(out, -1);
+        return -1;
     }
     int rc = flowloom_engine_feed(&h->core, offset, data, len, 0);
-    if (rc == FLOWLOOM_INVALID) return reset_result(out, -1);
-    if (rc == FLOWLOOM_UNKNOWN) {
-        reset_result(out, FL_UNKNOWN);
-        strcpy(out->reason, "budget");
-        return out->status;
-    }
+    if (rc == FLOWLOOM_PENDING) return FL_MORE;
+    if (rc == FLOWLOOM_CONFLICT) return FL_CONFLICT;
+    if (rc == FLOWLOOM_UNKNOWN) return FL_UNKNOWN;
+    return -1;
+}
+
+int fl_feed(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
+            const void *data, size_t len, uint16_t port, int evidence, struct fl_result *out)
+{
+    if (!out || fl_buffer(r, h, offset, data, len, port, evidence) < 0)
+        return reset_result(out, -1);
     struct flowloom_result result;
     flowloom_engine_result(&h->core, &result);
     return result_from_engine(r, &result, out);
@@ -283,7 +290,8 @@ int fl_feed(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
 
 int fl_finish(const struct fl_rules *r, struct fl_handshake *h, struct fl_result *out)
 {
-    if (!out || !h || !h->initialized || !r || h->core.rules != &r->file.view)
+    if (!out || !h || !h->initialized || !r || (!r->archive && !r->file.view.entry) ||
+        h->core.rules != &r->file.view)
         return reset_result(out, -1);
     struct flowloom_result result;
     flowloom_engine_finish(&h->core, &result);

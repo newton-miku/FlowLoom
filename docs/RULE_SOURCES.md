@@ -28,7 +28,7 @@ opaque, versioned binary library with the documented FLR format.
 
 ## Current additions
 
-The catalogue now includes 130 services, 603 domain rules and 30 public DNS
+The version 2 catalogue includes 130 services, 604 domain rules and 30 public DNS
 endpoint rules. The endpoint IDs for the original UDP/TCP DNS records are
 preserved. The manually reviewed additions include Feishu, Doubao, Steam API,
 Perplexity, Gemini, WhatsApp, Signal, TikTok, Grok and public DNS hostnames.
@@ -36,7 +36,11 @@ Dungeon Fighter Online, Genshin Impact and DingTalk use their existing
 canonical service IDs.
 
 The catalogue uses explicit hosts for the Feishu and Doubao web front
-ends, two Feishu service endpoints and a Tailscale relay. These additions
+ends, three Feishu service endpoints and a Tailscale relay. The exact host
+`api100-eeft-gateway-quic-v6-lf.feishu.cn` was verified over TLS on TCP
+443. The word `quic` in its DNS name says nothing about the transport of
+a particular connection. UDP 443 and shared telemetry such as
+`log.zijieapi.com` remain unassigned. These additions
 do not widen matches to arbitrary tenant subdomains or shared parent domains.
 A relay hostname identifies the relay service only. It gives no information
 about the applications carried inside that tunnel.

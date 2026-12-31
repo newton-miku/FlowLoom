@@ -251,22 +251,48 @@ route_call() {
     ok "策略已应用"
 }
 
+detail_ready() {
+    case "$(read_setting enabled)" in 1|true) ;; *) return 1 ;; esac
+    "$CORE_INIT" running daemon >/dev/null 2>&1
+}
+
 detail_call() {
     param seconds int
     seconds=$value
     case "$seconds" in ''|*[!0-9]*) fail "seconds 必须是非负整数" ;; esac
     [ "$seconds" -le 604800 ] || fail "seconds 超出范围"
+    if [ "$seconds" != 0 ]; then
+        detail_ready || fail "请先启用并启动核心服务"
+    fi
     mkdir -p "$RUNDIR"
     tmp=$(mktemp "$RUNDIR/detail.request.XXXXXX") || fail "无法创建明细请求"
     printf '%s\n' "$seconds" >"$tmp" || fail "无法写入明细请求"
     mv "$tmp" "$RUNDIR/detail.request" || fail "无法提交明细请求"
-    if [ "$seconds" = 0 ]; then ok "已请求停止并清空明细"; else ok "已请求开启明细"; fi
+    if [ "$seconds" = 0 ]; then
+        # Also discard the file if the daemon exited without final cleanup.
+        rm -f "$RECORDS" || fail "已请求停止，但无法删除明细快照"
+        ok "已请求停止并清空明细"
+    else
+        ok "已请求开启明细"
+    fi
+}
+
+records_available() {
+    [ -r "$STATE" ] && [ -r "$RECORDS" ] || return 1
+    # A crash can leave an old snapshot with a positive lease. Require the
+    # configured daemon to be running and deny reads during a pending stop.
+    local left
+    left=$(jsonfilter -t '@.detail_left' -e '@.detail_left' <"$STATE" 2>/dev/null) || return 1
+    case "$left" in "int$NL"*) left=${left#*"$NL"} ;; *) return 1 ;; esac
+    case "$left" in ''|0|*[!0-9]*) return 1 ;; esac
+    [ "$left" -le 604800 ] && detail_ready || return 1
+    [ ! -f "$RUNDIR/detail.request" ] && [ ! -f "$RUNDIR/detail.processing" ]
 }
 
 call() {
     case "$1" in
         status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;;
-        records) [ -r "$RECORDS" ] && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
+        records) records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
         catalog) [ -r "$CATALOG" ] && cat "$CATALOG" || printf '{"services":[]}\n' ;;
         settings) read_settings ;;
         policy) policy_status ;;

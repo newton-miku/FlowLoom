@@ -22,35 +22,37 @@ static void mark_present(struct flowloom_engine *e, unsigned n)
     e->present[n >> 3u] |= (uint8_t)(1u << (n & 7u));
 }
 
-static int valid_host_byte(unsigned c)
+/* Called only for a nonempty range at or beyond max_end. Preserve the
+ * preceding bits in the first byte, including any gaps before this range. */
+static void append_range(struct flowloom_engine *e, unsigned start,
+                         const uint8_t *data, unsigned length)
 {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-           (c >= '0' && c <= '9') || c == '-' || c == '.' || c == ':';
+    unsigned end = start + length;
+    unsigned first = start / 8u, last = (end - 1u) / 8u;
+    uint8_t left = (uint8_t)(0xffu << (start % 8u));
+    uint8_t right = (uint8_t)(0xffu >> (7u - (end - 1u) % 8u));
+    memmove(e->bytes + start, data, length);
+    if (first == last) {
+        e->present[first] |= left & right;
+    } else {
+        e->present[first] |= left;
+        memset(e->present + first + 1u, 0xff, last - first - 1u);
+        e->present[last] = right;
+    }
+    e->max_end = (uint16_t)end;
 }
 
-static int normalize_host(const uint8_t *in, size_t n,
-                          char out[FLOWLOOM_MAX_HOST + 1u])
+static int prefix_complete(const struct flowloom_engine *e)
 {
-    size_t i;
-    while (n != 0u && in[n - 1u] == '.') {
-        --n;
-    }
-    if (n == 0u || n > FLOWLOOM_MAX_HOST) {
-        return 0;
-    }
-    for (i = 0u; i < n; ++i) {
-        unsigned c = in[i];
-        if (c >= 128u || !valid_host_byte(c)) {
-            return 0;
-        }
-        out[i] = (char)tolower((int)(unsigned char)c);
-    }
-    out[n] = '\0';
-    if (out[0] == '.' || out[n - 1u] == '.' || strstr(out, "..") != NULL) {
-        return 0;
-    }
-    return 1;
+    unsigned n = e->max_end / 8u, tail = e->max_end % 8u;
+    for (unsigned i = 0; i < n; ++i)
+        if (e->present[i] != 0xffu) return 0;
+    return !tail || e->present[n] == (1u << tail) - 1u;
 }
+
+/* Nonzero states seal the prefix. A rejected suffix must never let a
+ * subsequent finish() reclassify an earlier, apparently valid hostname. */
+enum { FINISHED = 1, OVER_BUDGET = 2 };
 
 static void reset_result(struct flowloom_result *out)
 {
@@ -59,151 +61,98 @@ static void reset_result(struct flowloom_result *out)
     out->reason = FLOWLOOM_REASON_NONE;
 }
 
-/* The input contains exactly one complete Handshake message. */
+/* Parsers return 1 for a valid hostname, 0 for an incomplete prefix and
+ * -1 for a terminal miss. Malformed input is the default terminal reason. */
 static int parse_tls_client_hello(const uint8_t *b, size_t n,
                                   char host[FLOWLOOM_MAX_HOST + 1u],
                                   uint16_t *reason)
 {
+    if (n < 4u || b[0] != 1u || read_be24(b + 1u) != n - 4u) return -1;
     const uint8_t *p = b + 4u, *end = b + n;
-    uint16_t cipher_len, extension_len;
-    int found = 0;
-    if (b[0] != 1u || read_be24(b + 1u) != n - 4u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    if ((size_t)(end - p) < 2u + 32u + 1u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    p += 2u + 32u;
-    if ((size_t)(end - p) < (size_t)1u + 2u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    if ((size_t)(end - p) < (size_t)p[0] + 3u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
+    if ((size_t)(end - p) < 35u || p[0] != 3u || p[1] < 1u || p[1] > 3u) return -1;
+    p += 34u; /* legacy_version and random */
+    if (p[0] > 32u || (size_t)(end - p) < (size_t)p[0] + 3u) return -1;
     p += 1u + p[0];
-    cipher_len = read_be16(p);
+    uint16_t cipher_len = read_be16(p);
     p += 2u;
-    if ((size_t)(end - p) < (size_t)cipher_len + 1u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
+    if (!cipher_len || (cipher_len & 1u) ||
+        (size_t)(end - p) < (size_t)cipher_len + 1u) return -1;
     p += cipher_len;
-    if ((size_t)(end - p) < (size_t)1u + 2u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
-    if ((size_t)(end - p) < (size_t)p[0] + 3u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
-    }
+    if (!p[0] || (size_t)(end - p) < (size_t)p[0] + 1u) return -1;
     p += 1u + p[0];
-    extension_len = read_be16(p);
-    p += 2u;
-    if ((size_t)(end - p) != extension_len) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
+    /* Older ClientHellos can end immediately after compression methods. */
+    if (p == end) {
+        *reason = FLOWLOOM_REASON_NO_EVIDENCE;
         return -1;
     }
-    end = p + extension_len;
+    if ((size_t)(end - p) < 2u || (size_t)(end - p) != 2u + read_be16(p)) return -1;
+    p += 2u;
+    const uint8_t *name = NULL;
+    size_t name_len = 0;
     while (p < end) {
-        uint16_t type;
-        uint16_t length;
-        if ((size_t)(end - p) < 4u) {
-            *reason = FLOWLOOM_REASON_MALFORMED;
-            return -1;
-        }
-        type = read_be16(p);
-        length = read_be16(p + 2u);
+        if ((size_t)(end - p) < 4u) return -1;
+        uint16_t type = read_be16(p), length = read_be16(p + 2u);
         p += 4u;
-        if ((size_t)(end - p) < length) {
-            *reason = FLOWLOOM_REASON_MALFORMED;
-            return -1;
-        }
+        if ((size_t)(end - p) < length) return -1;
         if (type == 0xfe0du) {
             *reason = FLOWLOOM_REASON_ECH;
-            return -2;
-        }
-        if (type == 0u && found) {
-            *reason = FLOWLOOM_REASON_MALFORMED;
             return -1;
         }
-        if (type == 0u && !found) {
-            const uint8_t *q;
-            const uint8_t *qe;
-            uint16_t list_len;
-            if (length < 2u) {
-                *reason = FLOWLOOM_REASON_MALFORMED;
-                return -1;
-            }
-            list_len = read_be16(p);
-            if ((size_t)list_len > (size_t)length - 2u) {
-                *reason = FLOWLOOM_REASON_MALFORMED;
-                return -1;
-            }
-            q = p + 2u;
-            qe = q + list_len;
-            while (q < qe) {
-                uint8_t name_type;
-                uint16_t name_len;
-                if ((size_t)(qe - q) < 3u) {
-                    *reason = FLOWLOOM_REASON_MALFORMED;
-                    return -1;
-                }
-                name_type = q[0];
-                name_len = read_be16(q + 1u);
-                q += 3u;
-                if ((size_t)(qe - q) < name_len) {
-                    *reason = FLOWLOOM_REASON_MALFORMED;
-                    return -1;
-                }
-                if (name_type != 0u) {
-                    q += name_len;
-                    continue;
-                }
-                if (found || !normalize_host(q, name_len, host)) {
-                    *reason = FLOWLOOM_REASON_MALFORMED;
-                    return -1;
-                }
-                found = 1;
-                q += name_len;
-            }
+        if (type == 0u) {
+            /* Exactly one host_name. Reject trailing bytes, duplicates and
+             * trailing dots. Delay publishing until all extensions are read. */
+            if (name || length < 6u || read_be16(p) != length - 2u ||
+                p[2] != 0u || read_be16(p + 3u) != length - 5u ||
+                p[length - 1u] == '.') return -1;
+            name = p + 5u;
+            name_len = length - 5u;
         }
         p += length;
     }
-    return found ? 1 : 0;
+    if (!name) {
+        *reason = FLOWLOOM_REASON_NO_EVIDENCE;
+        return -1;
+    }
+    return didx_normalize(host, (const char *)name, name_len) ? 1 : -1;
 }
 
-/* Return the payload length of a complete, nonempty handshake record. */
-static int tls_record(const uint8_t *b, size_t n, uint16_t *reason)
+/* Distinguish an impossible TLSPlaintext length from a valid record that
+ * cannot fit in the per-flow inspection budget, even before its body arrives. */
+static int tls_record(const uint8_t *b, size_t n, size_t remaining, uint16_t *reason)
 {
     if (n < 5u) return 0;
     uint16_t size = read_be16(b + 3u);
-    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 3u || !size) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
+    if (b[0] != 22u || b[1] != 3u || b[2] < 1u || b[2] > 3u ||
+        !size || size > 16384u) return -1;
+    if (5u + size > remaining) {
+        *reason = FLOWLOOM_REASON_BUDGET;
         return -1;
     }
     return size > n - 5u ? 0 : size;
 }
 
-/* Only a split ClientHello needs scratch storage. A handshake header
- * can itself straddle records. The input prefix already bounds the total
- * number of bytes and records. Never parse an incomplete extension list. */
+/* Only a split ClientHello needs scratch storage. Each record consumes
+ * five bytes of the same budget, even when it splits the handshake header. */
 static int parse_split_hello(const uint8_t *b, size_t n,
                              char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
 {
     uint8_t hello[FLOWLOOM_MAX_HANDSHAKE];
-    size_t copied = 0;
+    size_t copied = 0, remaining = sizeof(hello);
     while (n) {
-        int size = tls_record(b, n, reason);
+        int size = tls_record(b, n, remaining, reason);
         if (size <= 0) return size;
-        if ((size_t)size > sizeof(hello) - copied) return 0;
         memcpy(hello + copied, b + 5u, (size_t)size);
         copied += (size_t)size;
-        if (copied >= 4u && copied >= 4u + read_be24(hello + 1u))
-            return parse_tls_client_hello(hello, copied, host, reason);
+        remaining -= 5u + size;
+        if (copied >= 4u) {
+            size_t total = 4u + read_be24(hello + 1u);
+            if (total <= copied)
+                return parse_tls_client_hello(hello, copied, host, reason);
+            if (total - copied + 5u > remaining) {
+                *reason = FLOWLOOM_REASON_BUDGET;
+                return -1;
+            }
+        }
         b += 5u + size;
         n -= 5u + size;
     }
@@ -213,129 +162,99 @@ static int parse_split_hello(const uint8_t *b, size_t n,
 static int parse_tls_sni(const uint8_t *b, size_t n,
                          char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
 {
-    int size = tls_record(b, n, reason);
+    int size = tls_record(b, n, FLOWLOOM_MAX_HANDSHAKE, reason);
     if (size <= 0) return size;
-    if (b[5] != 1u) {
-        *reason = FLOWLOOM_REASON_MALFORMED;
-        return -1;
+    if (b[5] != 1u) return -1;
+    if (size >= 4) {
+        size_t total = 4u + read_be24(b + 6u);
+        if (total <= (size_t)size)
+            return parse_tls_client_hello(b + 5u, (size_t)size, host, reason);
+        if (total + 10u > FLOWLOOM_MAX_HANDSHAKE) {
+            *reason = FLOWLOOM_REASON_BUDGET;
+            return -1;
+        }
     }
-    if (size >= 4 && (uint32_t)size >= 4u + read_be24(b + 6u))
-        return parse_tls_client_hello(b + 5u, (size_t)size, host, reason);
     if (n == 5u + (size_t)size) return 0;
     return parse_split_hello(b, n, host, reason);
 }
 
-/* Return 1 for a complete Host, 0 for more bytes, -1 malformed. */
+static int http_token(uint8_t c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || (c && strchr("!#$%&'*+-.^_`|~", c));
+}
+
+static int http_authority(const uint8_t *value, const uint8_t *end,
+                          char host[FLOWLOOM_MAX_HOST + 1u])
+{
+    while (value < end && (*value == ' ' || *value == '\t')) ++value;
+    while (end > value && (end[-1] == ' ' || end[-1] == '\t')) --end;
+    const uint8_t *colon = memchr(value, ':', (size_t)(end - value));
+    if (colon) {
+        unsigned port = 0;
+        for (const uint8_t *p = colon + 1u; p < end; ++p) {
+            if (*p < '0' || *p > '9') return 0;
+            port = port * 10u + (*p - '0');
+            if (port > 65535u) return 0;
+        }
+        if (!port) return 0;
+        end = colon;
+    }
+    return didx_normalize(host, (const char *)value, (size_t)(end - value)) != 0;
+}
+
+/* Only HTTP/1.1 origin-form requests. Scan one line at a time so neither
+ * request targets nor message bodies can supply a Host field. */
 static int parse_http_host(const uint8_t *b, size_t n,
                            char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
 {
-    size_t header_end = 0u;
-    size_t line = 0u;
+    size_t first_end = 0;
+    while (first_end + 1u < n &&
+           !(b[first_end] == '\r' && b[first_end + 1u] == '\n')) ++first_end;
+    if (first_end + 1u >= n) return 0;
+    size_t sp1 = 0;
+    while (sp1 < first_end && b[sp1] != ' ') {
+        if (!http_token(b[sp1])) return -1;
+        ++sp1;
+    }
+    if (!sp1 || sp1 == first_end ||
+        (sp1 == 7u && !memcmp(b, "CONNECT", 7u))) return -1;
+    size_t sp2 = sp1 + 1u;
+    while (sp2 < first_end && b[sp2] != ' ') {
+        if (b[sp2] < 0x21u || b[sp2] == 0x7fu) return -1;
+        ++sp2;
+    }
+    if (sp2 == sp1 + 1u || b[sp1 + 1u] != '/' ||
+        sp2 + 9u != first_end || memcmp(b + sp2 + 1u, "HTTP/1.1", 8u)) return -1;
     int seen_host = 0;
-    size_t i;
-
-    /* Validate the request line before scanning headers. Only origin-form
-     * HTTP/1.1 requests are accepted. CONNECT and absolute URIs are excluded. */
-    size_t first_end = 0u;
-    for (i = 0u; i + 1u < n; ++i) {
-        if (b[i] == '\r' && b[i + 1u] == '\n') { first_end = i; break; }
-    }
-    if (!first_end || first_end > 4096u) { return 0; }
-    size_t sp1 = 0u, sp2 = 0u;
-    while (sp1 < first_end && b[sp1] != ' ') ++sp1;
-    if (!sp1 || sp1 == first_end || (sp1 == 7u && memcmp(b, "CONNECT", 7u) == 0)) {
-        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
-    }
-    sp2 = sp1 + 1u;
-    while (sp2 < first_end && b[sp2] != ' ') ++sp2;
-    if (sp2 <= sp1 + 1u || sp2 == first_end || b[sp1 + 1u] != '/' ||
-        sp2 + 9u != first_end || memcmp(b + first_end - 8u, "HTTP/1.1", 8u) != 0) {
-        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
-    }
-    for (i = 0u; i < first_end; ++i) if (b[i] < 0x20u && b[i] != '\t') {
-        *reason = FLOWLOOM_REASON_MALFORMED; return -1;
-    }
-    for (i = 3u; i < n; ++i) {
-        if (b[i - 3u] == '\r' && b[i - 2u] == '\n' &&
-            b[i - 1u] == '\r' && b[i] == '\n') {
-            header_end = i + 1u;
-            break;
-        }
-    }
-    if (header_end == 0u) {
-        return 0;
-    }
-    while (line < header_end) {
+    size_t line = first_end + 2u;
+    while (line < n) {
         size_t end = line;
-        size_t colon;
-        while (end + 1u < header_end && !(b[end] == '\r' && b[end + 1u] == '\n')) {
+        while (end + 1u < n && !(b[end] == '\r' && b[end + 1u] == '\n')) {
+            if ((b[end] < 0x20u && b[end] != '\t') || b[end] == 0x7fu) return -1;
             ++end;
         }
-        if (end == line) {
-            line += 2u;
-            continue;
-        }
-        colon = line;
-        while (colon < end && b[colon] != ':') {
-            ++colon;
-        }
-        if (colon == end) {
-            if (line == 0u) {
-                line = end + 2u;
-                continue;
-            }
-            *reason = FLOWLOOM_REASON_MALFORMED;
+        if (end + 1u >= n) return 0;
+        if (line == end) {
+            if (seen_host) return 1;
+            *reason = FLOWLOOM_REASON_NO_EVIDENCE;
             return -1;
         }
-        if (colon - line == 4u &&
-            tolower((int)(unsigned char)b[line]) == 'h' &&
-            tolower((int)(unsigned char)b[line + 1u]) == 'o' &&
-            tolower((int)(unsigned char)b[line + 2u]) == 's' &&
-            tolower((int)(unsigned char)b[line + 3u]) == 't') {
-            size_t value = colon + 1u;
-            size_t value_end = end;
-            size_t port_colon;
-            int numeric_port = 1;
-            if (seen_host) {
-                *reason = FLOWLOOM_REASON_MALFORMED;
-                return -1;
-            }
+        size_t colon = line;
+        while (colon < end && b[colon] != ':') {
+            if (!http_token(b[colon])) return -1;
+            ++colon;
+        }
+        if (colon == line || colon == end) return -1;
+        if (colon - line == 4u && tolower(b[line]) == 'h' &&
+            tolower(b[line + 1u]) == 'o' && tolower(b[line + 2u]) == 's' &&
+            tolower(b[line + 3u]) == 't') {
+            if (seen_host || !http_authority(b + colon + 1u, b + end, host)) return -1;
             seen_host = 1;
-            while (value < value_end && (b[value] == ' ' || b[value] == '\t')) {
-                ++value;
-            }
-            while (value_end > value &&
-                   (b[value_end - 1u] == ' ' || b[value_end - 1u] == '\t')) {
-                --value_end;
-            }
-            if (value == value_end) {
-                *reason = FLOWLOOM_REASON_MALFORMED;
-                return -1;
-            }
-            port_colon = value_end;
-            while (port_colon > value && b[port_colon - 1u] != ':') {
-                --port_colon;
-            }
-            if (port_colon > value && port_colon < value_end - 1u) {
-                size_t j;
-                for (j = port_colon; j < value_end; ++j) {
-                    if (!isdigit((int)(unsigned char)b[j])) {
-                        numeric_port = 0;
-                        break;
-                    }
-                }
-                if (numeric_port) {
-                    value_end = port_colon - 1u;
-                }
-            }
-            if (!normalize_host(b + value, value_end - value, host)) {
-                *reason = FLOWLOOM_REASON_MALFORMED;
-                return -1;
-            }
         }
         line = end + 2u;
     }
-    return seen_host ? 1 : 0;
+    return 0;
 }
 
 void flowloom_engine_init(struct flowloom_engine *e, const struct didx *rules,
@@ -358,10 +277,14 @@ int flowloom_engine_feed(struct flowloom_engine *e, uint32_t offset,
     if (e == NULL || (data == NULL && len != 0u) || direction != 0u || e->finished) {
         return FLOWLOOM_INVALID;
     }
+    if (e->conflict) return FLOWLOOM_CONFLICT;
     if (offset >= FLOWLOOM_MAX_HANDSHAKE || len > FLOWLOOM_MAX_HANDSHAKE - offset) {
-        e->finished = 1u;
-        e->conflict = 0u;
+        e->finished = OVER_BUDGET;
         return FLOWLOOM_UNKNOWN;
+    }
+    if (offset >= e->max_end) {
+        if (len) append_range(e, offset, p, (unsigned)len);
+        return FLOWLOOM_PENDING;
     }
     for (i = 0u; i < len; ++i) {
         unsigned n = offset + (unsigned)i;
@@ -384,7 +307,6 @@ int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_resu
     uint16_t reason = FLOWLOOM_REASON_NONE;
     uint8_t protocol;
     int parsed;
-    unsigned i;
 
     if (e == NULL || out == NULL) {
         return FLOWLOOM_INVALID;
@@ -396,43 +318,49 @@ int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_resu
         out->reason = FLOWLOOM_REASON_OVERLAP;
         return out->status;
     }
-    for (i = 0u; i < e->max_end; ++i) {
-        if (!byte_present(e, i)) {
-            out->reason = FLOWLOOM_REASON_TRUNCATED;
-            return out->status;
-        }
+    if (e->finished == OVER_BUDGET) {
+        out->status = FLOWLOOM_UNKNOWN;
+        out->reason = FLOWLOOM_REASON_BUDGET;
+        return out->status;
+    }
+    if (!prefix_complete(e)) {
+        out->status = e->finished ? FLOWLOOM_UNKNOWN : FLOWLOOM_PENDING;
+        out->reason = FLOWLOOM_REASON_TRUNCATED;
+        return out->status;
     }
     protocol = e->protocol_hint;
-    parsed = 0;
-    if (protocol == FLOWLOOM_PROTO_NONE || protocol == FLOWLOOM_PROTO_TLS) {
-        parsed = parse_tls_sni(e->bytes, e->max_end, host, &reason);
-        protocol = FLOWLOOM_PROTO_TLS;
-    }
-    if (parsed == 0 &&
-        (e->protocol_hint == FLOWLOOM_PROTO_NONE || e->protocol_hint == FLOWLOOM_PROTO_HTTP)) {
-        memset(host, 0, sizeof(host));
-        parsed = parse_http_host(e->bytes, e->max_end, host, &reason);
-        protocol = FLOWLOOM_PROTO_HTTP;
-    }
+    if (protocol == FLOWLOOM_PROTO_NONE && e->max_end)
+        protocol = e->bytes[0] == 22u ? FLOWLOOM_PROTO_TLS : FLOWLOOM_PROTO_HTTP;
     out->protocol = protocol;
-    out->evidence = (protocol == FLOWLOOM_PROTO_TLS) ? DIDX_TLS_TCP : DIDX_HTTP_TCP;
-    if (parsed == -2) {
-        out->status = FLOWLOOM_UNKNOWN;
-        out->reason = reason;
-        return out->status;
+    if (protocol == FLOWLOOM_PROTO_TLS)
+        parsed = parse_tls_sni(e->bytes, e->max_end, host, &reason);
+    else if (protocol == FLOWLOOM_PROTO_HTTP)
+        parsed = parse_http_host(e->bytes, e->max_end, host, &reason);
+    else if (protocol == FLOWLOOM_PROTO_NONE)
+        parsed = 0;
+    else {
+        reason = FLOWLOOM_REASON_UNSUPPORTED;
+        parsed = -1;
     }
     if (parsed < 0) {
         out->status = FLOWLOOM_UNKNOWN;
         out->reason = reason == FLOWLOOM_REASON_NONE ? FLOWLOOM_REASON_MALFORMED : reason;
         return out->status;
     }
-    if (parsed == 0) {
-        out->reason = FLOWLOOM_REASON_TRUNCATED;
+    if (!parsed) {
+        if (e->max_end == FLOWLOOM_MAX_HANDSHAKE) {
+            out->status = FLOWLOOM_UNKNOWN;
+            out->reason = FLOWLOOM_REASON_BUDGET;
+        } else {
+            out->status = e->finished ? FLOWLOOM_UNKNOWN : FLOWLOOM_PENDING;
+            out->reason = FLOWLOOM_REASON_TRUNCATED;
+        }
         return out->status;
     }
+    out->evidence = protocol == FLOWLOOM_PROTO_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP;
     (void)memcpy(out->host, host, sizeof(out->host));
-    out->learnable = 1u;
     if (e->rules == NULL) {
+        out->learnable = 1u;
         out->status = FLOWLOOM_IDENTIFIED;
         return out->status;
     }
@@ -441,6 +369,7 @@ int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_resu
         int query = didx_lookup(e->rules, host, strlen(host), out->evidence, e->port, &match);
         if (query == DIDX_HIT) {
             out->status = FLOWLOOM_IDENTIFIED;
+            out->learnable = 1u;
             out->app_id = match.app_id;
             out->rule_id = match.rule_id;
         } else if (query == DIDX_CONFLICT) {
@@ -460,7 +389,7 @@ int flowloom_engine_finish(struct flowloom_engine *e, struct flowloom_result *ou
     if (e == NULL || out == NULL) {
         return FLOWLOOM_INVALID;
     }
-    e->finished = 1u;
+    if (!e->finished) e->finished = FINISHED;
     return flowloom_engine_result(e, out);
 }
 

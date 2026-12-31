@@ -3,6 +3,7 @@
 import collections
 import json
 from pathlib import Path
+import struct
 
 
 def main() -> None:
@@ -16,6 +17,11 @@ def main() -> None:
     assert len(rule_ids) == len(set(rule_ids))
     assert len(endpoint_ids) == len(set(endpoint_ids))
     assert not set(rule_ids) & set(endpoint_ids)
+    # The catalogue revision is independent of the FLR container format.
+    header = struct.unpack_from("<4s15I", (path.parents[1] / "build" / "services.flr").read_bytes())
+    assert header[:2] == (b"FLR1", 1)
+    assert header[4:7] == (len(services), len(endpoint_ids), len(rule_ids))
+    assert header[13] == data["version"]
 
     owners = collections.defaultdict(set)
     for service in services:
@@ -30,6 +36,8 @@ def main() -> None:
                 }
             )
     assert all(len(service_ids) == 1 for service_ids in owners.values())
+    assert owners[("api100-eeft-gateway-quic-v6-lf.feishu.cn", "exact", "tls", 443)] == {1002}
+    assert not any(key[0] in {"log.zijieapi.com", "tpstelemetry.tencent.com"} for key in owners)
 
     assert any(
         rule["domain"] == "api.perplexity.ai"

@@ -9,7 +9,13 @@
     none: '已识别', no_rule: '无匹配规则', no_evidence: '缺少证据', budget: '观察预算已用完',
     truncated: '报文不完整', malformed: '报文格式异常', ech_outer_only: 'ECH 仅外层域名',
     rule_conflict: '规则冲突', overlap_conflict: '重叠数据冲突', unsupported: '暂不支持',
-    pending: '待判定', unknown: '未知原因'
+    pending: '待判定', no_endpoint_rule: '无端点规则', missing_fragment: '缺少分片',
+    duplicate_ordinal: '分片序号重复', count_only: '仅计数模式', unknown: '未知原因',
+    udp_443: 'UDP 443 · 未匹配端点', udp_53: 'UDP 53 · 未匹配端点',
+    udp_other: '其他 UDP 端口 · 未匹配端点', tcp_other: 'TCP · 未匹配端点',
+    midstream: '从连接中途开始观察或 SYN 携带数据', seq_unverified: '未能确认握手序列',
+    http_disabled: '未开启 HTTP 观察', no_syn_ack: '采样期间未见有效 SYN-ACK',
+    no_client_data: '未收到客户端握手数据', no_host: '握手或请求缺少主机名'
   };
   const sources = {
     endpoint: '服务端点', tls_sni: 'TLS SNI', tls: 'TLS SNI', http_host: 'HTTP Host',

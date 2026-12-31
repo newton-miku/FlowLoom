@@ -41,9 +41,20 @@ static const struct profile profiles[] = {
 struct tally { u64 flows, up, down; };
 struct device { struct tally t; unsigned char addr[16], family; };
 struct reason { u64 flows; char text[32]; };
+/* Aggregate subcounts for two broad unknown reasons. Keep the vocabulary
+ * bounded and avoid any address, hostname or per-flow storage. */
+enum gap {
+    UDP_443, UDP_53, UDP_OTHER, TCP_OTHER, MIDSTREAM, SEQ_UNVERIFIED,
+    HTTP_DISABLED, NO_SYN_ACK, NO_CLIENT_DATA, NO_HOST, GAP_COUNT
+};
+static const char *const gap_names[] = {
+    "udp_443", "udp_53", "udp_other", "tcp_other", "midstream", "seq_unverified",
+    "http_disabled", "no_syn_ack", "no_client_data", "no_host"
+};
+_Static_assert(sizeof(gap_names) / sizeof(gap_names[0]) == GAP_COUNT, "gap labels");
 struct sample {
-    unsigned char data[FL_PREFIX], present[FL_PREFIX / 8];
-    unsigned owner, end, size;
+    struct fl_handshake handshake;
+    unsigned owner, copied;
 };
 struct flow {
     struct fl_key key;
@@ -70,9 +81,10 @@ struct state {
     struct tally *services, total;
     struct device devices[MAX_DEVICES];
     struct reason reasons[MAX_REASON];
+    u64 gaps[GAP_COUNT];
     struct detail rows[MAX_ROWS];
     struct lease leases[MAX_LEASES];
-    char path[5][PATH_MAX];
+    char path[6][PATH_MAX];
 };
 static volatile sig_atomic_t stopping;
 static void interrupted(int sig) { (void)sig; stopping = 1; }
@@ -147,7 +159,11 @@ static void fragment(struct state *s, struct flow *f, const struct ev_event *e)
     if (f->finalized) { ++s->rejected; return; }
     if (f->error) return;
     unsigned bit = 1u << (e->value[E_ORDINAL] - 1);
-    if (f->ordinal & bit) { f->error = "duplicate_ordinal"; return; }
+    if (f->ordinal & bit) {
+        f->error = "duplicate_ordinal";
+        release_sample(s, f);
+        return;
+    }
     f->ordinal |= bit;
     if (!f->slot) {
         unsigned n = s->profile->samples;
@@ -163,35 +179,18 @@ static void fragment(struct state *s, struct flow *f, const struct ev_event *e)
         if (!f->slot) { ++s->busy; f->error = "budget"; return; }
     }
     struct sample *a = &s->samples[f->slot - 1];
-    /* ev_parse_event checked offset + length against FL_PREFIX. Count only
-     * unique positions. An overlap must still agree byte for byte. */
-    unsigned offset = (unsigned)e->value[E_OFFSET];
-    unsigned unique = 0;
-    for (unsigned i = 0; i < e->len; ++i) {
-        unsigned j = offset + i;
-        unsigned char b = (unsigned char)(1u << (j % 8));
-        if (a->present[j / 8] & b) {
-            if (a->data[j] != e->data[i]) {
-                f->error = "overlap_conflict";
-                return;
-            }
-        } else {
-            ++unique;
-        }
-    }
-    if (unique > FL_PREFIX - a->size) {
+    /* Check the physical copy budget even for offline events. The parser's
+     * one bitmap handles retransmits, conflicting overlaps and missing bytes. */
+    if (e->len > FL_COPY_LIMIT - a->copied) {
         f->error = "budget";
-        return;
+    } else {
+        a->copied += e->len;
+        int rc = fl_buffer(&s->rules, &a->handshake, (unsigned)e->value[E_OFFSET],
+                           e->data, e->len, f->key.port, f->key.port == 80 ? FL_HTTP : FL_TLS);
+        if (rc == FL_MORE) return;
+        f->error = rc == FL_CONFLICT ? "overlap_conflict" : rc == FL_UNKNOWN ? "budget" : "malformed";
     }
-    for (unsigned i = 0; i < e->len; ++i) {
-        unsigned j = offset + i;
-        unsigned char b = (unsigned char)(1u << (j % 8));
-        if (a->present[j / 8] & b) continue;
-        a->present[j / 8] |= b;
-        a->data[j] = e->data[i];
-        ++a->size;
-    }
-    if (a->end < offset + e->len) a->end = offset + e->len;
+    release_sample(s, f);
 }
 
 static const char *classify(struct state *s, struct flow *f, const struct ev_event *e,
@@ -203,7 +202,10 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     unsigned flags = (unsigned)e->value[E_FLAGS];
     if (flags & (FL_LIMIT | FL_EXHAUSTED)) return "budget";
     if (flags & FL_LOST) return "truncated";
-    if (flags & (FL_MIDSTREAM | FL_NO_COPY)) return "no_evidence";
+    if (flags & (FL_MIDSTREAM | FL_NO_COPY)) {
+        ++s->gaps[flags & FL_MIDSTREAM ? MIDSTREAM : SEQ_UNVERIFIED];
+        return "no_evidence";
+    }
     if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) return "missing_fragment";
     const struct fl_key *k = &f->key;
     if (k->proto != 6 || (!e->value[E_ISSUED] && k->port == 853) || (k->port != 443 && k->port != 853 && k->port != 80)) {
@@ -212,21 +214,28 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
             r->learnable = 0;
             return NULL;
         }
+        enum gap g = TCP_OTHER;
+        if (k->proto == 17)
+            g = k->port == 443 ? UDP_443 : k->port == 53 ? UDP_53 : UDP_OTHER;
+        ++s->gaps[g];
         return "no_endpoint_rule";
     }
     if ((k->port == 80 && !s->http) || !f->slot ||
-        (flags & (FL_SAMPLE | FL_ACKED)) != (FL_SAMPLE | FL_ACKED)) return "no_evidence";
-    const struct sample *a = &s->samples[f->slot - 1];
-    if (a->size != a->end) return "truncated";
-    /* Feed once after checking all overlaps. No early hit can escape a later
-     * conflicting retransmission or a missing ordinal in this generation. */
-    struct fl_handshake h = {0};
-    int rc = fl_feed(&s->rules, &h, 0, a->data, a->end, k->port,
-                     k->port == 80 ? FL_HTTP : FL_TLS, r);
-    if (rc == FL_MORE) rc = fl_finish(&s->rules, &h, r);
-    fl_clear(&h);
+        (flags & (FL_SAMPLE | FL_ACKED)) != (FL_SAMPLE | FL_ACKED)) {
+        ++s->gaps[k->port == 80 && !s->http ? HTTP_DISABLED :
+                  !(flags & FL_ACKED) ? NO_SYN_ACK : NO_CLIENT_DATA];
+        return "no_evidence";
+    }
+    /* A valid prefix is provisional until the final ordinal check above.
+     * Parse in place once. finalize() clears the slot immediately afterwards. */
+    int rc = fl_finish(&s->rules, &s->samples[f->slot - 1].handshake, r);
     if (rc == FL_HIT && r->service_id) return NULL;
-    return rc < 0 ? "malformed" : r->reason[0] ? r->reason : "no_evidence";
+    if (rc < 0) return "malformed";
+    if (!r->reason[0] || !strcmp(r->reason, "no_evidence")) {
+        ++s->gaps[NO_HOST];
+        return "no_evidence";
+    }
+    return r->reason;
 }
 
 static void learn(struct state *s, const struct flow *f, const struct fl_result *r)
@@ -481,6 +490,12 @@ static void status(FILE *out, const struct state *s)
         json(out, s->reasons[i].text);
         fprintf(out, ",\"flows\":%llu}", s->reasons[i].flows);
     }
+    fprintf(out, "],\"gaps\":[");
+    seen = 0;
+    for (unsigned i = 0; i < GAP_COUNT; ++i) {
+        if (s->gaps[i]) fprintf(out, "%s{\"reason\":\"%s\",\"flows\":%llu}",
+                               seen++ ? "," : "", gap_names[i], s->gaps[i]);
+    }
     fprintf(out, "]}\n");
 }
 
@@ -543,7 +558,10 @@ static int replay(struct state *s)
 #ifndef _WIN32
 static void request(struct state *s)
 {
-    const char *path = s->path[3];
+    /* Claim one complete file before reading. A concurrent stop must remain
+     * queued even if it arrives while we are reading an older start. */
+    const char *path = s->path[5];
+    if (rename(s->path[3], path)) return;
     char buf[24];
     u64 seconds;
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
@@ -554,7 +572,7 @@ static void request(struct state *s)
         st.st_size > 0 && st.st_size < (off_t)sizeof(buf))
         n = read(fd, buf, sizeof(buf));
     close(fd);
-    if (unlink(path) || n <= 0 || n != st.st_size || !duration(buf, (size_t)n, &seconds)) return;
+    if (n <= 0 || n != st.st_size || !duration(buf, (size_t)n, &seconds)) return;
     if (!seconds || !remaining(s)) clear_detail(s);
     if (seconds) s->detail_end = s->now + seconds;
 }
@@ -576,7 +594,10 @@ static int tick(struct state *s)
         if (l->expiry && (l->expiry <= s->now || (s->healthy && !online(s))))
             memset(l, 0, sizeof(*l));
     }
-    return snapshot(s);
+    int ok = snapshot(s);
+    /* Keep the RPC read barrier until the rows and status agree. */
+    if (ok) unlink(s->path[5]);
+    return ok;
 }
 static int bind_socket(const char *path)
 {
@@ -606,6 +627,7 @@ static int serve(struct state *s)
     if (fd < 0) { perror(s->sock); return 0; }
     unlink(s->path[3]);
     int ok = publish(s, s->path[1], catalog) && snapshot(s);
+    if (ok) unlink(s->path[5]);
     struct pollfd wait = {fd, POLLIN, 0};
     char line[MAX_LINE + 1];
     while (ok && !stopping) {
@@ -676,9 +698,11 @@ static int configure(struct state *s, int argc, char **argv)
     }
     if ((s->input && s->sock) || (!s->input && (seconds || s->output || s->status))) return 0;
     if (seconds) s->detail_end = s->now + seconds;
-    static const char *const names[] = {"records.json","catalog.json","learn.txt","detail.request","status.json"};
+    static const char *const names[] = {"records.json","catalog.json","learn.txt","detail.request","status.json",
+                                        "detail.processing"};
     if (strlen(s->dir) > PATH_MAX - 32) return 0;
-    for (unsigned i = 0; i < 5; ++i)
+    _Static_assert(sizeof(names) / sizeof(names[0]) == sizeof(s->path) / sizeof(s->path[0]), "snapshot paths");
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
         snprintf(s->path[i], PATH_MAX, "%s/%s", s->dir, names[i]);
     if (!s->output) s->output = s->path[0];
     if (!s->status) s->status = s->path[4];

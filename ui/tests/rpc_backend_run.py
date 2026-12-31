@@ -109,11 +109,16 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
     assert schema["route"] == {"action": "", "config": ""}
     assert call("status")["online"] is False
-    (runtime / "status.json").write_text('{"online":true,"mode":"observe"}\n')
-    (runtime / "records.json").write_text('{"rows":[{"dst":"192.0.2.5"}],"evicted":0}\n')
+    state = runtime / "status.json"
+    records = runtime / "records.json"
+    snapshot_rows = b'{"rows":[{"dst":"192.0.2.5"}],"evicted":0}\n'
+    state.write_bytes(b'{"online":true,"mode":"observe","detail_left":60}\n')
+    records.write_bytes(snapshot_rows)
     (runtime / "catalog.json").write_text('{"services":[{"id":1001}]}\n')
     assert call("status")["online"] is True
-    assert call("records")["rows"][0]["dst"] == "192.0.2.5"
+    assert call("records")["rows"] == []  # no enabled configuration
+    assert not call("detail", {"seconds": 604800}, expect_ok=False)["ok"]
+    assert not (runtime / "detail.request").exists()
     assert call("catalog")["services"][0]["id"] == 1001
 
     # Missing settings are disabled.  Explicit values remain compatible with
@@ -121,6 +126,12 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert call("settings")["enabled"] is False
     settings.write_text("enabled=true\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=0\n")
     assert call("settings")["enabled"] is True
+    assert call("records")["rows"][0]["dst"] == "192.0.2.5"
+    assert core_log.read_text().splitlines()[-1] == "running daemon"
+    for left in (None, 0, -1, 604801, True, "60"):
+        state.write_bytes(json.dumps({"detail_left": left}).encode())
+        assert call("records")["rows"] == []
+    state.write_bytes(b'{"online":true,"mode":"observe","detail_left":60}\n')
     config = {"enabled": True, "interface": "br-lan", "profile": "small",
               "mode": "observe", "learning": False, "http": True}
     assert call("configure", config)["ok"] is True
@@ -136,7 +147,17 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     failed_core = call("configure", config, expect_ok=False)
     assert not failed_core["ok"] and "启动失败" in failed_core["message"]
     assert call("settings")["enabled"] is True
+    assert call("records")["rows"] == []
+    assert not call("detail", {"seconds": 120}, expect_ok=False)["ok"]
+    assert call("detail", {"seconds": 0})["ok"]
+    assert not records.exists()  # stale snapshots can be cleared offline
     run["MOCK_CORE_INIT_FAIL"] = "0"
+    records.write_bytes(snapshot_rows)
+    assert call("records")["rows"] == []  # pending stop hides a racing snapshot
+    (runtime / "detail.request").rename(runtime / "detail.processing")
+    assert call("records")["rows"] == []  # claimed but not yet published
+    (runtime / "detail.processing").unlink()
+    assert call("records")["rows"][0]["dst"] == "192.0.2.5"
     for key, value in (("enabled", "true"), ("enabled", 2), ("interface", "br-lan\nhttp=0"),
                        ("interface", "br-lan\n"), ("interface", "br-lan\0junk"),
                        ("interface", "br lan"), ("interface", "--rules"),
@@ -150,6 +171,7 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     for seconds in (604800, 120, 0):
         assert call("detail", {"seconds": seconds})["ok"]
         assert (runtime / "detail.request").read_bytes() == f"{seconds}\n".encode()
+    assert not records.exists()
     for seconds in (-1, 604801, True, 1.5, "0"):
         assert not call("detail", {"seconds": seconds}, expect_ok=False)["ok"]
         assert (runtime / "detail.request").read_bytes() == b"0\n"

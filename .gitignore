@@ -17,6 +17,7 @@ ui/ui-generated.conf
 /app/flowloomd
 /engine/tests/engine_test
 /engine/tests/fl_test
+/engine/tests/prefix_test
 /observer/flowloom-observer
 /policy/flowloom-policy
 

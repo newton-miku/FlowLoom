@@ -41,17 +41,79 @@ def endpoint_cases(endpoints):
                    "endpoint" if sid else "none")
 
 
+def attribution_cases():
+    # Independent expectations, deliberately sharing the same tuple. If the
+    # catalogue assigns a host to the wrong owner, its own fixtures cannot tell.
+    dst = "198.51.100.20"
+    gateway = "api100-eeft-gateway-quic-v6-lf.feishu.cn"
+    for host, sid in (
+        ("api.github.com", 1001), ("www.doubao.com", 1003),
+        (gateway, 1002), ("log.zijieapi.com", 0), ("settings-bd.feishu.cn", 1002),
+        ("tpstelemetry.tencent.com", 0), ("derp10c.tailscale.com", 1005),
+        ("raw.githubusercontent.com", 1001), ("unlisted.feishu.cn", 0),
+        ("unlisted.doubao.com", 0), ("unlisted.tailscale.com", 0),
+    ):
+        yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
+    # No inference from the DNS spelling, an adjacent port or a prior flow.
+    yield (dst, "udp", 443, b"", "", 0, "none")
+    yield (dst, "tcp", 853, client_hello(gateway), gateway, 0, "tls_sni")
+    request = f"GET / HTTP/1.1\r\nHost: {gateway}\r\n\r\n".encode("ascii")
+    yield (dst, "tcp", 80, request, gateway, 0, "http_host")
+
+
+def replay_gaps(run, rules, work):
+    # No capture requested. Counts should explain the misses without retaining
+    # addresses, and an actual DNS endpoint should not add to the misses.
+    events = []
+    expected = Counter()
+    for i, (proto, port, flags, gap) in enumerate([
+        ("udp", 443, 0, "udp_443"), ("udp", 53, 0, "udp_53"), ("udp", 123, 0, "udp_other"),
+        ("tcp", 22, 0, "tcp_other"), ("tcp", 443, 32, "midstream"),
+        ("tcp", 443, 65, "seq_unverified"), ("tcp", 80, 0, "http_disabled"),
+        ("tcp", 443, 1, "no_syn_ack"), ("tcp", 443, 3, "no_client_data"),
+        ("tcp", 443, 3, "no_host"), ("udp", 443, 0, "udp_443"), ("udp", 53, 0, None)
+    ], 1):
+        key = dict(abi=1, client="192.0.2.10", dst="198.51.100.20" if gap else "119.29.29.29",
+                   proto=proto, sport=53000, port=port, cookie=i, born=1000 + i)
+        issued = int(gap == "no_host")
+        if issued:
+            # A complete HTTP request without a Host field is unavailable when
+            # HTTP is disabled, so use a ClientHello with an empty extension list.
+            hello = bytearray(client_hello("example.com")[:52])
+            hello[3:5] = (len(hello) - 5).to_bytes(2, "big")
+            hello[6:9] = (len(hello) - 9).to_bytes(3, "big")
+            hello[50:52] = b"\0\0"
+            events.append(event(**key, event="fragment", ordinal=1, offset=0, fragment=hello.hex()))
+        events.append(event(**key, event="final", issued=issued, flags=flags, up_bytes=1, down_bytes=2))
+        if gap:
+            expected[gap] += 1
+    with tempfile.TemporaryDirectory(dir=work, prefix="fl-gaps-") as tmp:
+        state = Path(tmp) / "state"
+        run("--input", "-", "--state-dir", state, "--rules", rules, "--profile", "tiny",
+            input="\n".join(events) + "\n")
+        status = json.loads((state / "status.json").read_bytes())
+        assert {g["reason"]: g["flows"] for g in status["gaps"]} == expected, status
+        assert {r["reason"]: r["flows"] for r in status["reasons"]} == {
+            "no_endpoint_rule": 5, "no_evidence": 6}, status
+        assert status["stats"]["known"] == 1 and status["stats"]["unknown"] == 11, status
+        assert json.loads((state / "records.json").read_bytes())["rows"] == []
+        assert "192.0.2.10" not in json.dumps(status)
+    print("Aggregate gap diagnostics passed with details disabled")
+
+
 def replay_catalog(run, rules):
     if not __debug__:
         raise SystemExit("catalogue checks require Python assertions")
     data = json.loads((ROOT / "engine/rules/services.json").read_bytes())
     names = {s["id"]: s["name"] for s in data["services"]}
     names[0] = ""
-    cases = list(domain_cases(data["services"])) + list(endpoint_cases(data["endpoints"]))
+    cases = (list(attribution_cases()) + list(domain_cases(data["services"])) +
+             list(endpoint_cases(data["endpoints"])))
     totals = Counter()
     work = ROOT / ".local" if sys.platform == "win32" else None
     if work is not None:
         work.mkdir(exist_ok=True)
+    replay_gaps(run, rules, work)
     # Use one source port for every domain and deliberately reuse tuples
     # across unrelated applications. Only the connection generation changes.
     # Stay below the 256-row detail ring so every result can be inspected.
@@ -75,7 +137,14 @@ def replay_catalog(run, rules):
             state = Path(tmp) / "state"
             run("--input", "-", "--state-dir", state, "--rules", rules, "--http",
                 "--detail-seconds", "60", "--profile", "tiny", input="\n".join(events) + "\n")
-            stats = json.loads((state / "status.json").read_bytes())["stats"]
+            status = json.loads((state / "status.json").read_bytes())
+            assert status["rules"] == {"version": data["version"],
+                                       "count": sum(len(s["rules"]) for s in data["services"]) +
+                                                len(data["endpoints"])}
+            stats = status["stats"]
+            gaps = sum(g["flows"] for g in status["gaps"])
+            assert gaps == sum(r["flows"] for r in status["reasons"]
+                               if r["reason"] in {"no_endpoint_rule", "no_evidence"})
             records = json.loads((state / "records.json").read_bytes())
             assert stats["flows"] == len(batch) and len(records["rows"]) == len(batch), stats
             assert not (stats["rejected"] or stats["orphaned"] or records["evicted"]), stats

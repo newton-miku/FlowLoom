@@ -12,7 +12,7 @@ save step. Its size and SHA-256 are checked again before extraction.
 | --- | --- |
 | Recognition | Reproducible FLR, exchange format round trips, daemon replay and AF_UNIX tests, per-profile RSS limits and a separate ASan/UBSan rebuild |
 | Policy | musl build, namespace routing, rollback, WAN loss and recovery, sticky existing connections and TCX-driven learning |
-| Management | LuCI loader, permissions and policy generation, rpcd with mocked and packaged jsonfilter, service lifecycle |
+| Management | LuCI loader, permissions, pending stops, expiry, stale replies, export freshness, policy generation, rpcd with mocked and packaged jsonfilter, service lifecycle |
 | Observer | Little- and big-endian BPF builds, isolated TCX traffic, cache pressure, recovery and a memory report with TCX attached |
 | OpenWrt SDK | Selected dependencies, three IPKs, BPF sections, removal hook behavior, ARM64 daemon replay, observer help and policy validation under QEMU |
 
@@ -20,9 +20,17 @@ The [catalogue replay](../app/tests/catalog_replay.py) checks the service
 ID, name, evidence, reason and flow metadata returned by the daemon. It
 reuses connection tuples across generations and includes lookalike names,
 unlisted subdomains and DNS endpoints on another port. Both the native and
-packaged ARM64 programs run it. The expected identities come from the
-reviewed public catalogue. A passing run establishes agreement with those
-rules. It cannot determine whether a real application owns a domain.
+packaged ARM64 programs run it. Most expected identities come from the
+reviewed public catalogue. Independent cases also check exact attribution,
+shared telemetry, transport and destination port restrictions. A separate
+replay checks the anonymous gap counters with details disabled. It checks
+the same totals against their parent reasons to prevent double counting.
+These checks cannot determine whether a real application owns a domain.
+
+The Linux socket test starts with detail storage disabled, enables a
+short lease, clears it and allows a second lease to expire. It checks that
+earlier flows cannot reappear through later counter updates. The UI suite
+also tests a delayed download response crossing a stop and restart.
 
 The observer job reports daemon RSS, observer RSS and distinct BPF map
 estimates separately. The load enters the daemon directly while TCX is idle.
