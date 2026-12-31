@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Run the actual LuCI entry points with local files and a minimal DOM/rpc harness.
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const contract = require('./contract.json');
+const resources = path.join(__dirname, '../htdocs/luci-static/resources');
+
+function harness() {
+  const requested = [], removed = [], declared = new Map(), called = [];
+  const prefix = '/luci-static/resources/';
+  const timers = new Set();
+  let failNextModel = true;
+  const L = {
+    env: { resource_version: 'test&version' },
+    resource(name) { return prefix + name; },
+    hasViewPermission() { return false; }
+  };
+  const document = {
+    createElement(tag) {
+      return { tag, classList: { add() {} }, addEventListener() {}, remove() { removed.push(this); } };
+    },
+    head: {
+      appendChild(el) {
+        const url = el.href || el.src;
+        assert.ok(url.startsWith(prefix));
+        assert.ok(url.endsWith('?v=test%26version'));
+        const file = url.slice(prefix.length).split('?')[0];
+        requested.push(file);
+        queueMicrotask(() => {
+          if (failNextModel && file === 'flowloom/model.js') {
+            failNextModel = false;
+            el.onerror();
+            return;
+          }
+          const source = read(file);
+          if (el.tag === 'script') {
+            if (file === 'flowloom/render.js') assert.ok(context.FlowLoomModel);
+            vm.runInContext(source, context, { filename: file });
+          } else {
+            assert.equal(el.tag, 'link');
+            assert.equal(el.rel, 'stylesheet');
+          }
+          el.onload();
+        });
+      }
+    }
+  };
+  const rpc = {
+    declare(definition) {
+      const { object, method, params, reject } = definition;
+      assert.equal(object, contract.rpc_object);
+      assert.equal(reject, true);
+      assert.ok(!declared.has(method));
+      declared.set(method, Array.from(params));
+      return () => { called.push(method); return {}; };
+    }
+  };
+  const simpleClass = { extend(obj) { return obj; } };
+  const context = vm.createContext({
+    L, document, rpc, baseclass: simpleClass, view: simpleClass,
+    setInterval(fn) { timers.add(fn); return fn; },
+    clearInterval(fn) { timers.delete(fn); }
+  });
+  context.window = context;
+  function read(file) { return fs.readFileSync(path.join(resources, file), 'utf8'); }
+  function loadModule(file) {
+    return vm.runInContext('(function () {\n' + read(file) + '\n})()', context, { filename: file });
+  }
+  context.app = loadModule('flowloom/app.js');
+  const view = loadModule('view/flowloom/index.js');
+  return { L, view, requested, removed, declared, called, timers };
+}
+
+async function main() {
+  const { L, view, requested, removed, declared, called, timers } = harness();
+  const methods = [...contract.read, ...contract.write];
+  assert.deepEqual([...declared.keys()].sort(), methods.sort());
+  for (const method of methods) {
+    const params = { configure: contract.configure_params, route: ['action', 'config'], detail: ['seconds'] };
+    assert.deepEqual(declared.get(method), params[method] || [], method);
+  }
+  const first = view.load();
+  assert.equal(first, view.load());
+  await assert.rejects(first, /无法加载 FlowLoom 资源 model\.js/);
+  assert.equal(removed.length, 1);
+  assert.deepEqual(requested, ['flowloom/style.css', 'flowloom/model.js']);
+  const second = view.load();
+  assert.notEqual(first, second);
+  await second;
+  assert.equal(view.load(), second);
+  assert.deepEqual(requested.slice(2), ['flowloom/style.css', 'flowloom/model.js', 'flowloom/render.js']);
+
+  // An absent or non-boolean permission must never trigger private reads.
+  for (const permission of [false, undefined, 'true', true]) {
+    L.hasViewPermission = () => permission;
+    called.length = 0;
+    const root = view.render();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.innerHTML, /data-fl-tab="overview"/);
+    const writable = permission === true;
+    const expected = writable ? [...contract.read, 'records', 'settings', 'policy'] : contract.read;
+    assert.deepEqual(called, expected);
+    assert.equal(root.innerHTML.includes('data-fl-tab="capture"'), writable);
+    assert.equal(timers.size, 1);
+    view.remove();
+    assert.equal(timers.size, 0);
+    assert.equal(root.innerHTML, '');
+  }
+  console.log('LuCI loader retry, module order, RPC signatures, permissions and teardown passed');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
