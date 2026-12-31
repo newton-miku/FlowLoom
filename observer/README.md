@@ -1,23 +1,120 @@
-# FlowLoom observer
+# FlowLoom TCX observer
 
-The observer is deliberately small and optional. It is loaded only after capability checks and attaches to the administrator-selected LAN boundary. It updates bounded flow counters and emits first-handshake evidence under a byte and connection budget. It never redirects, marks, waits on user space, or copies application payload beyond the configured prefix.
+The Linux observer attaches two unpinned TCX links to one Ethernet LAN
+interface. Ingress is the client-to-network direction and egress is the
+return direction. Every path returns `TCX_NEXT`. The programs do not change
+the packet, mark, routing tables, firewall or offload configuration. Closing
+the links detaches the observer, including when initialization fails partway.
 
-`observe.bpf.c` is freestanding and avoids CO-RE relocations so it can be compiled for kernels that expose the TCX attach API but do not ship vmlinux BTF. `flowloom_observer.c` is the minimal Linux/libbpf loader. It opens the object, verifies the expected maps and programs, attaches both TCX directions, consumes the ring buffer, and forwards bounded fragment and health events to `flowloomd` through its owner-only AF_UNIX datagram socket.
+## Build and run
 
-Build on Linux with clang, libbpf, libelf and zlib installed. The `bpf` target
-produces the freestanding object and the default target builds the userspace
-loader.
+Use a Linux kernel with TCX (upstream since 6.6), BPF syscall, hash-map
+spin locks, ring buffers and network classifier support. The loader needs
+libbpf with `bpf_program__attach_tcx` (libbpf 1.3 or later) and permission
+to load BPF programs and manage the selected interface. Build with a C11
+compiler, clang with its BPF backend, libbpf development headers, libelf and
+zlib. The freestanding object uses its own BTF for map definitions. Keep
+`-g` when compiling. It needs no vmlinux.h or CO-RE relocations.
+
+From the repository root on a trusted Linux host, build as a regular user.
 
 ```sh
-make -C observer bpf
-make -C observer
-./observer/flowloom-observer \
-  --object observer/observe.bpf.o \
-  --interface br-lan \
-  --socket /var/run/flowloom/events.sock
+make -C app all
+make -C observer all bpf
 ```
 
-The loader intentionally fails closed when the object, map names, TCX attach,
-ring buffer or event socket is unavailable. It does not modify forwarding or
-install policy routes. Windows builds run the source-level observer check and
-skip the Linux-only loader link.
+The default BPF byte order matches the build machine. For cross builds use
+`BPF_TARGET=bpfel` or `BPF_TARGET=bpfeb` as appropriate, with a distinct
+`BPF_OBJECT` output or a clean build. Windows/MinGW supports the source and
+test syntax check via `make -C observer check`.
+
+Run the daemon first. In a second terminal, use the same profile, mode,
+socket and actual LAN device for the observer. Pick a single point where both
+directions of each connection are visible. Do not start a duplicate instance
+if OpenWrt procd already owns the links.
+
+```sh
+sudo ./app/flowloomd --state-dir /var/run/flowloom --interface br-lan \
+  --rules engine/build/services.flr --profile small --mode observe
+```
+
+```sh
+sudo ./observer/flowloom-observer --object observer/observe.bpf.o \
+  --interface br-lan --socket /var/run/flowloom/events.sock \
+  --profile small --mode observe
+```
+
+The default profile is `small` and the default mode is `observe`. In that
+mode only new TCP handshakes on ports 443 and 853 are eligible for TLS
+sampling. Add `--http` to **both** commands to opt into port 80. The prefix
+can include private HTTP headers and data. Use `--mode count` on both
+processes for counters without application recognition. This disables
+payload sampling in the kernel even if `--http` is also present. Flow
+addresses, ports and byte totals still pass to the daemon.
+
+## Resource limits
+
+| Profile | Flow slots | Sample starts per CPU per second | Prefix bytes per CPU per second |
+| --- | ---: | ---: | ---: |
+| tiny | 1,024 | 8 | 8,192 |
+| small | 4,096 | 32 | 32,768 |
+| medium | 8,192 | 64 | 65,536 |
+| large | 65,536 | 256 | 262,144 |
+
+Each flow is keyed by interface, VLAN, address family, transport, client
+and remote IPs and ports. Each generation has a cookie and monotonic start
+time. The kernel collects at most 12 fragments and 4,096 client bytes in
+the first second of an eligible handshake. It checks the SYN and SYN-ACK
+sequence numbers before copying bytes. UDP contributes counters and
+endpoint metadata only. No UDP application payload is copied.
+
+The observer owns a 64 KiB kernel event ring, one scratch value per possible
+CPU, a fixed-size hash map and a bounded userspace delivery cache. The cache
+has twice as many entries as the flow map and stores no payload. Map key
+and value sizes alone exclude allocator overhead. Benchmark the chosen
+kernel, CPU count, daemon and rule image together when sizing a router.
+
+The loader drains fragments as they arrive. Once per second it aggregates
+all possible CPU counters and scans flow maps in locked batches of up to
+64, with a locked single-entry fallback. After a 1.1-second grace period
+it publishes a `final` event to close classification. Later byte changes
+produce cumulative `meter` events for the same generation. A quiet flow
+does not send repeated counters. The daemon socket must exist at startup.
+If it disappears later the observer retries on subsequent ticks and resends
+finals from the surviving map. Previously consumed fragments are unavailable
+after a daemon restart.
+
+Inactive entries expire after 2 seconds for closed TCP, 120 seconds for
+other TCP and 30 seconds for UDP. A full map shortens the last two timeouts
+to 30 and 3 seconds for a short recovery interval. An undelivered update
+gets up to 3 additional seconds before removal. The loader rechecks the
+generation and last activity before deleting an expired entry. A packet can
+still race the final lookup and deletion. Table saturation, generation
+replacement, lost samples, cache eviction and socket congestion can all
+reduce accuracy. Forwarding continues independently.
+
+## Visibility and verification
+
+The parser accepts Ethernet with up to one VLAN, IPv4 and IPv6 with a
+direct TCP or UDP header. IP fragments, nested VLANs and IPv6 extension
+chains are outside this parser. Counters reflect the skb lengths the hooks
+actually saw. Hardware forwarding can bypass these hooks. Packet
+segmentation and coalescing can also change packet and byte totals. Do not
+treat these counters as billing data, and check observed traffic against
+interface counters on each target router.
+
+For the live test, build above and use Python 3 with iproute2, veth,
+network namespaces and the privileges needed for TCX. The shipped
+`engine/build/services.flr` must be present.
+
+```sh
+sudo python3 -B tests/observer/netns.py
+```
+
+The test uses two anonymous network namespaces, a private temporary state
+directory and one veth pair. There is no default route or host-side veth.
+Both public DNS addresses terminate inside the isolated server namespace.
+The test checks real ingress and egress, HTTP Host, a synthetic TLS
+ClientHello, UDP port 53 endpoints, subsequent bytes on an open connection,
+independent daemon and observer restarts and the absence of payload events
+in count mode. Missing kernel capabilities fail the test.

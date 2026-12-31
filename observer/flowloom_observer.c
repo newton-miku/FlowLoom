@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Minimal Linux/libbpf loader for the FlowLoom TCX observer.
-// It owns the BPF object's maps, forwards ring-buffer fragments over the
-// flowloomd AF_UNIX datagram ABI, and periodically publishes health counters.
+// Linux TCX owner. The packet path never waits on this process or flowloomd.
 #define _GNU_SOURCE
 #ifdef __linux__
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <net/if.h>
+#include <poll.h>
 #include <signal.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,220 +15,408 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
-#endif
-#include "abi.h"
 #include "event_abi.h"
-#ifdef __linux__
+
+#define BATCH 64u
+#define TICK_NS FL_WINDOW_NS
+#define HORIZON_NS (FL_WINDOW_NS + FL_WINDOW_NS / 10)
+#define DRAIN_NS (TICK_NS / 40)
+#define MAX_PROBE 16u
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static volatile sig_atomic_t stop;
 static void on_signal(int sig) { (void)sig; stop = 1; }
 
+struct profile { const char *name; unsigned slots, starts, bytes; };
+static const struct profile profiles[] = {
+    {"tiny", 1024, 8, 8192}, {"small", 4096, 32, 32768},
+    {"medium", 8192, 64, 65536}, {"large", 65536, 256, 262144},
+};
+
+// Cookies are unique within one loader lifetime (per-CPU serial and CPU ID).
+// A cache eviction can resend a final. The daemon applies cumulative counters
+// and only classifies the first final for a given generation.
+struct delivery { fl_u64 cookie, born, up, down, seen; };
 struct observer {
-    int sock, ifindex;
+    const struct profile *profile;
+    const char *socket_path;
     struct bpf_object *obj;
     struct ring_buffer *ring;
     struct bpf_link *ingress, *egress;
-    struct bpf_map *settings, *health, *meters;
-    unsigned dropped;
+    int sock, cpus, meters, health, observe, batch, congested;
+    struct fl_health *per_cpu;
+    struct delivery *sent;
+    fl_u64 dropped, last_full, pressure_until, retry_until;
 };
 
-static int unix_connect(const char *path)
+static fl_u64 mono_ns(void)
 {
-    struct sockaddr_un a = {0};
-    if (strlen(path) >= sizeof(a.sun_path)) { errno = ENAMETOOLONG; return -1; }
-    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) return -1;
-    a.sun_family = AF_UNIX;
-    memcpy(a.sun_path, path, strlen(path) + 1);
-    if (connect(fd, (struct sockaddr *)&a, sizeof(a))) { close(fd); return -1; }
-    return fd;
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts)) { perror("clock_gettime"); exit(1); }
+    return (fl_u64)ts.tv_sec * FL_WINDOW_NS + (fl_u64)ts.tv_nsec;
 }
 
-static void ip_text(const struct fl_key *k, char *client, size_t cn,
-                    char *dst, size_t dn)
+static int reconnect(struct observer *o)
 {
-    const void *a = k->client, *b = k->remote;
-    if (!inet_ntop(k->family == 6 ? AF_INET6 : AF_INET, a, client, cn))
-        snprintf(client, cn, "0.0.0.0");
-    if (!inet_ntop(k->family == 6 ? AF_INET6 : AF_INET, b, dst, dn))
-        snprintf(dst, dn, "0.0.0.0");
+    struct sockaddr_un a = {0};
+    size_t n = strlen(o->socket_path);
+    if (!n || n >= sizeof(a.sun_path)) { errno = ENAMETOOLONG; return -1; }
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    a.sun_family = AF_UNIX;
+    memcpy(a.sun_path, o->socket_path, n + 1);
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a))) {
+        int error = errno;
+        close(fd);
+        errno = error;
+        return -1;
+    }
+    o->sock = fd;
+    // A new consumer cannot accept meter updates before its first final.
+    memset(o->sent, 0, sizeof(*o->sent) * o->profile->slots * 2u);
+    return 0;
+}
+
+static int deliver(struct observer *o, const char *line, size_t n, int cumulative)
+{
+    while (o->sock >= 0 && !stop) {
+        ssize_t rc = send(o->sock, line, n, MSG_DONTWAIT | MSG_NOSIGNAL);
+        if (rc == (ssize_t)n) return 1;
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == ENOBUFS)) {
+            // An unconnected AF_UNIX receiver often has only ten queue slots.
+            // Share one bounded wait budget across the entire meter scan.
+            // Never stall fragment delivery or the kernel's forwarding path.
+            if (!cumulative || mono_ns() >= o->retry_until) break;
+            struct pollfd wait = {.fd = o->sock, .events = POLLOUT};
+            int ready = poll(&wait, 1, 1);
+            if (ready < 0 && errno != EINTR) break;
+            continue;
+        }
+        if (rc < 0) {
+            close(o->sock);
+            o->sock = -1;  // The consumer may have restarted. Retry on the next tick.
+        }
+        break;
+    }
+    // An unsent cumulative update remains pending in the flow map. Charge
+    // it as lost only if the flow expires before a later retry succeeds.
+    if (cumulative) o->congested = 1;
+    else ++o->dropped;
+    return 0;
+}
+
+static int identity(char *buf, size_t cap, const char *kind, const struct fl_key *k,
+                    fl_u64 cookie, fl_u64 born)
+{
+    char client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
+    int af = k->family == 4 ? AF_INET : k->family == 6 ? AF_INET6 : 0;
+    if (!af || (k->proto != 6 && k->proto != 17) || !cookie || !born ||
+        !inet_ntop(af, k->client, client, sizeof(client)) ||
+        !inet_ntop(af, k->remote, dst, sizeof(dst))) return -1;
+    return snprintf(buf, cap,
+        "{\"abi\":%u,\"event\":\"%s\",\"client\":\"%s\",\"dst\":\"%s\","
+        "\"proto\":\"%s\",\"sport\":%u,\"port\":%u,\"cookie\":%llu,\"born\":%llu,"
+        "\"family\":%u,\"ifindex\":%u,\"vlan\":%u,",
+        FLOWLOOM_EVENT_ABI, kind, client, dst, k->proto == 17 ? "udp" : "tcp",
+        k->sport, k->port, cookie, born, k->family, k->ifindex, k->vlan);
 }
 
 static int send_fragment(void *ctx, void *data, size_t size)
 {
     struct observer *o = ctx;
     const struct fl_fragment *e = data;
-    if (size < FL_HEADER || size != FL_HEADER + e->length ||
-        e->abi != FL_OBS_ABI || !e->length || e->length > FL_PREFIX ||
-        e->ordinal == 0 || e->ordinal > FL_FRAGMENTS) { ++o->dropped; return 0; }
-    char client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
-    char hex[FL_PREFIX * 2 + 1];
-    ip_text(&e->key, client, sizeof(client), dst, sizeof(dst));
-    for (unsigned i = 0; i < e->length; ++i)
-        snprintf(hex + i * 2, 3, "%02x", e->bytes[i]);
-    int n = snprintf(NULL, 0,
-        "{\"abi\":%u,\"event\":\"fragment\",\"client\":\"%s\","
-        "\"dst\":\"%s\",\"proto\":\"%s\",\"sport\":%u,\"port\":%u,"
-        "\"cookie\":%llu,\"born\":%llu,\"family\":%u,\"ifindex\":%u,"
-        "\"vlan\":%u,\"offset\":%u,\"ordinal\":%u,\"fragment\":\"%s\"}",
-        FLOWLOOM_EVENT_ABI, client, dst, e->key.proto == 17 ? "udp" : "tcp",
-        e->key.sport, e->key.port, (unsigned long long)e->cookie,
-        (unsigned long long)e->born, e->key.family, e->key.ifindex, e->key.vlan,
-        e->offset, e->ordinal, hex);
-    if (n <= 0 || (size_t)n >= FLOWLOOM_EVENT_MAX_LINE) { ++o->dropped; return 0; }
-    char *line = malloc((size_t)n + 1);
-    if (!line) { ++o->dropped; return 0; }
-    snprintf(line, (size_t)n + 1,
-        "{\"abi\":%u,\"event\":\"fragment\",\"client\":\"%s\","
-        "\"dst\":\"%s\",\"proto\":\"%s\",\"sport\":%u,\"port\":%u,"
-        "\"cookie\":%llu,\"born\":%llu,\"family\":%u,\"ifindex\":%u,"
-        "\"vlan\":%u,\"offset\":%u,\"ordinal\":%u,\"fragment\":\"%s\"}",
-        FLOWLOOM_EVENT_ABI, client, dst, e->key.proto == 17 ? "udp" : "tcp",
-        e->key.sport, e->key.port, (unsigned long long)e->cookie,
-        (unsigned long long)e->born, e->key.family, e->key.ifindex, e->key.vlan,
-        e->offset, e->ordinal, hex);
-    if (send(o->sock, line, (size_t)n, MSG_DONTWAIT) != n) ++o->dropped;
-    free(line);
+    static const char hex[] = "0123456789abcdef";
+    char line[FL_PREFIX * 2 + 512];
+    _Static_assert(sizeof(line) <= FLOWLOOM_EVENT_MAX_LINE, "wire size");
+    if (!o->observe || size < FL_HEADER || e->abi != FL_OBS_ABI || e->key.proto != 6 ||
+        !e->length || e->length > FL_PREFIX || size != FL_HEADER + e->length ||
+        e->offset > FL_PREFIX - e->length || !e->ordinal || e->ordinal > FL_FRAGMENTS)
+        goto invalid;
+    int n = identity(line, sizeof(line), "fragment", &e->key, e->cookie, e->born);
+    if (n < 0 || (size_t)n >= sizeof(line)) goto invalid;
+    int m = snprintf(line + n, sizeof(line) - n,
+        "\"offset\":%u,\"ordinal\":%u,\"fragment\":\"", e->offset, e->ordinal);
+    if (m < 0 || (size_t)n + m + e->length * 2u + 2u > sizeof(line)) goto invalid;
+    n += m;
+    for (unsigned i = 0; i < e->length; ++i) {
+        line[n++] = hex[e->bytes[i] >> 4];
+        line[n++] = hex[e->bytes[i] & 15];
+    }
+    line[n++] = '"';
+    line[n++] = '}';
+    deliver(o, line, (size_t)n, 0);
+    return 0;
+invalid:
+    ++o->dropped;
     return 0;
 }
 
-static int send_health(struct observer *o, unsigned pid)
+static int send_health(struct observer *o, fl_u64 now)
 {
     __u32 zero = 0;
     struct fl_health h = {0};
-    if (bpf_map_lookup_elem(bpf_map__fd(o->health), &zero, &h)) return -1;
-    char line[2048];
-    unsigned long long dropped = h.lost + h.limited + h.table_full + o->dropped;
+    // A per-CPU map lookup writes one 8-byte-aligned value for EVERY possible CPU.
+    _Static_assert(sizeof(struct fl_health) % 8 == 0, "per-CPU value stride");
+    if (bpf_map_lookup_elem(o->health, &zero, o->per_cpu)) return -1;
+    for (int i = 0; i < o->cpus; ++i) {
+        const struct fl_health *p = &o->per_cpu[i];
+        h.packets += p->packets; h.up_bytes += p->up_bytes;
+        h.down_bytes += p->down_bytes; h.table_full += p->table_full;
+        h.limited += p->limited; h.unsupported += p->unsupported;
+        h.truncated += p->truncated; h.fragmented += p->fragmented;
+        h.started += p->started; h.replaced += p->replaced;
+        h.lost += p->lost;
+    }
+    if (h.table_full != o->last_full) o->pressure_until = now + 6 * TICK_NS;
+    o->last_full = h.table_full;
+    char line[768];
     int n = snprintf(line, sizeof(line),
         "{\"abi\":%u,\"event\":\"health\",\"dropped\":%llu,"
         "\"packets\":%llu,\"up_bytes\":%llu,\"down_bytes\":%llu,"
         "\"table_full\":%llu,\"limited\":%llu,\"unsupported\":%llu,"
         "\"truncated\":%llu,\"fragmented\":%llu,\"started\":%llu,"
         "\"observer_pid\":%u,\"replaced\":%llu}", FLOWLOOM_EVENT_ABI,
-        dropped, h.packets, h.up_bytes, h.down_bytes, h.table_full, h.limited,
-        h.unsupported, h.truncated, h.fragmented, h.started, pid, h.replaced);
+        h.lost + h.limited + h.table_full + o->dropped, h.packets, h.up_bytes,
+        h.down_bytes, h.table_full, h.limited, h.unsupported, h.truncated,
+        h.fragmented, h.started, (unsigned)getpid(), h.replaced);
     if (n < 0 || (size_t)n >= sizeof(line)) return -1;
-    if (send(o->sock, line, (size_t)n, MSG_DONTWAIT) != n) return -1;
+    if (o->sock < 0) (void)reconnect(o);
+    deliver(o, line, (size_t)n, 0);
     return 0;
 }
 
 static int send_meter(struct observer *o, const struct fl_key *k,
-                      const struct fl_meter *m, const char *event)
+                      const struct fl_meter *m, const char *kind)
 {
-    char client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN], line[2048];
-    ip_text(k, client, sizeof(client), dst, sizeof(dst));
-    int n = snprintf(line, sizeof(line),
-        "{\"abi\":%u,\"event\":\"%s\",\"client\":\"%s\",\"dst\":\"%s\","
-        "\"proto\":\"%s\",\"sport\":%u,\"port\":%u,\"cookie\":%llu,\"born\":%llu,"
-        "\"family\":%u,\"ifindex\":%u,\"vlan\":%u,\"up_bytes\":%llu,\"down_bytes\":%llu,"
-        "\"issued\":%u,\"flags\":%u}", FLOWLOOM_EVENT_ABI, event, client, dst,
-        k->proto == 17 ? "udp" : "tcp", k->sport, k->port,
-        (unsigned long long)m->cookie, (unsigned long long)m->born, k->family,
-        k->ifindex, k->vlan, (unsigned long long)m->up_bytes,
-        (unsigned long long)m->down_bytes, m->issued, m->flags);
-    if (n < 0 || (size_t)n >= sizeof(line)) return -1;
-    return send(o->sock, line, (size_t)n, MSG_DONTWAIT) == n ? 0 : -1;
+    char line[512];
+    int n = identity(line, sizeof(line), kind, k, m->cookie, m->born);
+    if (n < 0 || (size_t)n >= sizeof(line)) return 0;
+    int more = snprintf(line + n, sizeof(line) - n,
+        "\"up_bytes\":%llu,\"down_bytes\":%llu,\"issued\":%u,\"flags\":%u}",
+        m->up_bytes, m->down_bytes, m->issued, m->flags);
+    if (more < 0 || (size_t)n + more >= sizeof(line)) return 0;
+    return deliver(o, line, (size_t)n + more, 1);
 }
 
-static unsigned long long mono_ns(void)
+static struct delivery *delivery_slot(struct observer *o, const struct fl_meter *m)
 {
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return 0;
-    return (unsigned long long)ts.tv_sec * 1000000000ull + (unsigned long long)ts.tv_nsec;
+    unsigned mask = o->profile->slots * 2u - 1u;
+    fl_u64 h = m->cookie ^ m->born;
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdull;
+    h ^= h >> 33;
+    struct delivery *old = NULL;
+    for (unsigned i = 0; i < MAX_PROBE; ++i) {
+        struct delivery *d = &o->sent[((unsigned)h + i) & mask];
+        if (d->cookie == m->cookie && d->born == m->born) return d;
+        if (!old || d->seen < old->seen) old = d;
+        if (!d->cookie) break;
+    }
+    return old;
 }
 
-static void publish_meters(struct observer *o)
+static void publish_one(struct observer *o, const struct fl_key *k,
+                        const struct fl_meter *m, fl_u64 now)
 {
-    struct fl_key key, next;
-    struct fl_meter meter;
-    int have = 0;
-    while (bpf_map_get_next_key(bpf_map__fd(o->meters), have ? &key : NULL, &next) == 0) {
-        if (!bpf_map_lookup_elem(bpf_map__fd(o->meters), &next, &meter) && meter.cookie) {
-            unsigned long long age = mono_ns() > meter.born ? mono_ns() - meter.born : 0;
-            int done = (meter.flags & (FL_CLOSED | FL_LOST | FL_LIMIT | FL_EXHAUSTED)) ||
-                       age > 2000000000ull;
-            const char *event = done ? "final" : "meter";
-            (void)send_meter(o, &next, &meter, event);
-            if (done)
-                (void)bpf_map_delete_elem(bpf_map__fd(o->meters), &next);
-        }
-        key = next;
-        have = 1;
+    if (!m->cookie || now < m->born || now - m->born < HORIZON_NS) return;
+    struct delivery *d = delivery_slot(o, m);
+    int known = d->cookie == m->cookie && d->born == m->born;
+    if (known) d->seen = now;
+    if (!o->congested && (!known || d->up != m->up_bytes || d->down != m->down_bytes) &&
+        send_meter(o, k, m, known ? "meter" : "final")) {
+        *d = (struct delivery){m->cookie, m->born, m->up_bytes, m->down_bytes, now};
+        known = 1;
+    }
+    // Final terminates classification, not accounting. Only idle entries expire.
+    int pressure = now < o->pressure_until;
+    unsigned seconds = (m->flags & FL_CLOSED) ? 2u :
+                       k->proto == 17 ? (pressure ? 3u : 30u) : (pressure ? 30u : 120u);
+    int pending = !known || d->up != m->up_bytes || d->down != m->down_bytes;
+    if (pending) seconds += 3;
+    if (now < m->last || now - m->last < seconds * TICK_NS) return;
+    // A new SYN or a late return packet may have arrived during the batch.
+    struct fl_meter current;
+    if (!bpf_map_lookup_elem_flags(o->meters, k, &current, BPF_F_LOCK) &&
+        current.cookie == m->cookie && current.born == m->born && current.last == m->last &&
+        !bpf_map_delete_elem(o->meters, k)) {
+        if (known) d->seen = 0;
+        if (pending) ++o->dropped;
     }
 }
 
-static int set_maps(struct observer *o, int observe, int http)
+static int publish_meters(struct observer *o, fl_u64 now)
 {
+    o->congested = o->sock < 0;
+    o->retry_until = mono_ns() + DRAIN_NS;
+    // Bucket cursors remain valid when an expired entry is removed.
+    if (o->batch) {
+        struct bpf_map_batch_opts opts = {.sz = sizeof(opts), .elem_flags = BPF_F_LOCK};
+        struct fl_key keys[BATCH];
+        struct fl_meter meters[BATCH];
+        __u32 cursor = 0, next = 0;
+        for (unsigned done = 0; done < o->profile->slots && !stop; ) {
+            __u32 count = BATCH;
+            int rc = bpf_map_lookup_batch(o->meters, done ? &cursor : NULL, &next,
+                                          keys, meters, &count, &opts);
+            int error = errno;
+            if (rc && error != ENOENT) {
+                if (error != EINVAL && error != EOPNOTSUPP && error != ENOSPC) return -1;
+                o->batch = 0;
+                break;
+            }
+            for (__u32 i = 0; i < count; ++i) publish_one(o, &keys[i], &meters[i], now);
+            if (rc || !count) return 0;
+            cursor = next;
+            done += count;
+        }
+        if (o->batch) return 0;
+    }
+    // Some kernels lack locked batch reads. Resolve the successor BEFORE
+    // deleting the current key, otherwise get_next_key restarts at the head.
+    struct fl_key key, next;
+    if (bpf_map_get_next_key(o->meters, NULL, &key)) return errno == ENOENT ? 0 : -1;
+    for (unsigned n = 0; n < o->profile->slots && !stop; ++n) {
+        int end = bpf_map_get_next_key(o->meters, &key, &next);
+        if (end && errno != ENOENT) return -1;
+        struct fl_meter meter;
+        if (!bpf_map_lookup_elem_flags(o->meters, &key, &meter, BPF_F_LOCK))
+            publish_one(o, &key, &meter, now);
+        else if (errno != ENOENT) return -1;
+        if (end) break;
+        key = next;
+    }
+    return 0;
+}
+
+static struct bpf_map *checked_map(struct bpf_object *obj, const char *name,
+                                   enum bpf_map_type type, size_t key, size_t value)
+{
+    struct bpf_map *map = bpf_object__find_map_by_name(obj, name);
+    if (!map || bpf_map__type(map) != type || bpf_map__key_size(map) != key ||
+        bpf_map__value_size(map) != value) {
+        fprintf(stderr, "observer: invalid map ABI for %s\n", name);
+        return NULL;
+    }
+    return map;
+}
+
+static int attach(struct observer *o, const char *object, int ifindex, int http)
+{
+    o->obj = bpf_object__open_file(object, NULL);
+    if (!o->obj) { fprintf(stderr, "observer: BPF open failed\n"); return -1; }
+    struct bpf_map *settings = checked_map(o->obj, "settings", BPF_MAP_TYPE_ARRAY,
+                                           sizeof(fl_u32), sizeof(struct fl_options));
+    struct bpf_map *health = checked_map(o->obj, "health", BPF_MAP_TYPE_PERCPU_ARRAY,
+                                         sizeof(fl_u32), sizeof(struct fl_health));
+    struct bpf_map *meters = checked_map(o->obj, "meters", BPF_MAP_TYPE_HASH,
+                                         sizeof(struct fl_key), sizeof(struct fl_meter));
+    struct bpf_map *events = checked_map(o->obj, "events", BPF_MAP_TYPE_RINGBUF, 0, 0);
+    struct bpf_program *in = bpf_object__find_program_by_name(o->obj, "lan_in");
+    struct bpf_program *out = bpf_object__find_program_by_name(o->obj, "lan_out");
+    if (!settings || !health || !meters || !events || !in || !out ||
+        bpf_map__set_max_entries(meters, o->profile->slots) || bpf_object__load(o->obj))
+        return -1;
+    o->health = bpf_map__fd(health);
+    o->meters = bpf_map__fd(meters);
     __u32 zero = 0;
     struct fl_options options = {
-        .observe = (fl_u32)observe, .http = (fl_u32)http,
-        .starts_per_cpu = 32, .bytes_per_cpu = 32768,
+        .observe = o->observe, .http = o->observe && http,
+        .starts_per_cpu = o->observe ? o->profile->starts : 0,
+        .bytes_per_cpu = o->observe ? o->profile->bytes : 0,
     };
-    return bpf_map_update_elem(bpf_map__fd(o->settings), &zero, &options, BPF_ANY);
+    if (bpf_map_update_elem(bpf_map__fd(settings), &zero, &options, BPF_ANY)) return -1;
+    o->ring = ring_buffer__new(bpf_map__fd(events), send_fragment, o, NULL);
+    if (!o->ring) return -1;
+    struct bpf_tcx_opts opts = {.sz = sizeof(opts)};
+    o->ingress = bpf_program__attach_tcx(in, ifindex, &opts);
+    if (!o->ingress) return -1;
+    o->egress = bpf_program__attach_tcx(out, ifindex, &opts);
+    return o->egress ? 0 : -1;
+}
+
+static int run(struct observer *o)
+{
+    fl_u64 next = 0;
+    while (!stop) {
+        fl_u64 now = mono_ns();
+        if (now >= next) {
+            // Drain ready fragments before finalizing any generation.
+            if (ring_buffer__consume(o->ring) < 0 || send_health(o, now) ||
+                publish_meters(o, now)) { perror("observer: tick"); return 1; }
+            next = now + TICK_NS;
+        }
+        now = mono_ns();
+        int timeout = next > now ? (int)((next - now + 999999) / 1000000) : 0;
+        int rc = ring_buffer__poll(o->ring, timeout);
+        if (rc < 0 && rc != -EINTR) {
+            fprintf(stderr, "observer: ring poll %d\n", rc);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void usage(const char *name)
 {
     fprintf(stderr, "usage: %s --object observe.bpf.o --interface br-lan "
-                    "[--socket /var/run/flowloom/events.sock] [--http]\n", name);
+                    "[--socket PATH] [--mode observe|count] [--http] "
+                    "[--profile tiny|small|medium|large]\n", name);
 }
 
 int main(int argc, char **argv)
 {
     const char *object = NULL, *iface = NULL;
-    const char *socket_path = FLOWLOOM_EVENT_SOCKET;
-    int http = 0;
+    struct observer o = {.sock = -1, .socket_path = FLOWLOOM_EVENT_SOCKET,
+                         .profile = &profiles[1], .observe = 1, .batch = 1};
+    int http = 0, result = 1;
     for (int i = 1; i < argc; ++i) {
-        if ((!strcmp(argv[i], "--object") || !strcmp(argv[i], "--interface") ||
-             !strcmp(argv[i], "--socket")) && i + 1 < argc) {
-            if (!strcmp(argv[i], "--object")) object = argv[++i];
-            else if (!strcmp(argv[i], "--interface")) iface = argv[++i];
-            else socket_path = argv[++i];
-        } else if (!strcmp(argv[i], "--http")) http = 1;
-        else { usage(argv[0]); return 2; }
+        const char *arg = argv[i];
+        if (!strcmp(arg, "--http")) { http = 1; continue; }
+        if (!strcmp(arg, "--help")) { usage(argv[0]); return 0; }
+        if (++i == argc || !argv[i][0]) goto invalid;
+        const char *v = argv[i];
+        if (!strcmp(arg, "--object")) object = v;
+        else if (!strcmp(arg, "--interface")) iface = v;
+        else if (!strcmp(arg, "--socket")) o.socket_path = v;
+        else if (!strcmp(arg, "--mode")) {
+            if (!strcmp(v, "observe")) o.observe = 1;
+            else if (!strcmp(v, "count")) o.observe = 0;
+            else goto invalid;
+        } else if (!strcmp(arg, "--profile")) {
+            unsigned j = 0;
+            while (j < ARRAY_SIZE(profiles) && strcmp(profiles[j].name, v)) ++j;
+            if (j == ARRAY_SIZE(profiles)) goto invalid;
+            o.profile = &profiles[j];
+        } else goto invalid;
     }
-    if (!object || !iface) { usage(argv[0]); return 2; }
-    struct observer o = {.sock = -1};
-    o.ifindex = if_nametoindex(iface);
-    if (!o.ifindex) { perror("if_nametoindex"); return 1; }
-    o.sock = unix_connect(socket_path);
-    if (o.sock < 0) { perror(socket_path); return 1; }
-    libbpf_set_strict_mode(LIBBPF_STRICT_ALL);
-    o.obj = bpf_object__open_file(object, NULL);
-    if (!o.obj) { fprintf(stderr, "observer: open BPF object failed\n"); return 1; }
-    o.settings = bpf_object__find_map_by_name(o.obj, "settings");
-    o.health = bpf_object__find_map_by_name(o.obj, "health");
-    o.meters = bpf_object__find_map_by_name(o.obj, "meters");
-    struct bpf_map *events = bpf_object__find_map_by_name(o.obj, "events");
-    struct bpf_program *in = bpf_object__find_program_by_name(o.obj, "lan_in");
-    struct bpf_program *out = bpf_object__find_program_by_name(o.obj, "lan_out");
-    if (!o.settings || !o.health || !o.meters || !events || !in || !out || bpf_object__load(o.obj)) {
-        fprintf(stderr, "observer: BPF object load or map lookup failed\n");
-        bpf_object__close(o.obj); close(o.sock); return 1;
+    if (!object || !iface) goto invalid;
+    unsigned ifindex = if_nametoindex(iface);
+    if (!ifindex) { perror("if_nametoindex"); return 1; }
+    o.cpus = libbpf_num_possible_cpus();
+    if (o.cpus <= 0 || !(o.per_cpu = calloc((size_t)o.cpus, sizeof(*o.per_cpu))) ||
+        !(o.sent = calloc(o.profile->slots * 2u, sizeof(*o.sent)))) {
+        fprintf(stderr, "observer: cannot allocate profile state\n"); goto cleanup;
     }
-    if (set_maps(&o, 1, http)) { perror("settings map"); goto fail; }
-    struct bpf_tcx_opts opts = {.sz = sizeof(opts)};
-    o.ingress = bpf_program__attach_tcx(in, o.ifindex, &opts);
-    o.egress = bpf_program__attach_tcx(out, o.ifindex, &opts);
-    if (!o.ingress || !o.egress) { fprintf(stderr, "observer: TCX attach failed\n"); goto fail; }
-    struct ring_buffer *ring = ring_buffer__new(bpf_map__fd(events), send_fragment, &o, NULL);
-    if (!ring) { fprintf(stderr, "observer: ring buffer setup failed\n"); goto fail; }
-    o.ring = ring;
-    signal(SIGINT, on_signal); signal(SIGTERM, on_signal);
-    unsigned pid = (unsigned)getpid();
-    while (!stop) {
-        int rc = ring_buffer__poll(ring, 1000);
-        if (rc < 0 && rc != -EINTR) { fprintf(stderr, "observer: ring poll %d\n", rc); break; }
-        publish_meters(&o);
-        (void)send_health(&o, pid);
+    if (reconnect(&o)) { perror(o.socket_path); goto cleanup; }
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+    if (attach(&o, object, (int)ifindex, http)) {
+        fprintf(stderr, "observer: TCX initialization failed\n"); goto cleanup;
     }
-    ring_buffer__free(ring);
-    bpf_link__destroy(o.egress); bpf_link__destroy(o.ingress);
-    bpf_object__close(o.obj); close(o.sock); return 0;
-fail:
+    result = run(&o);
+cleanup:
     if (o.egress) bpf_link__destroy(o.egress);
     if (o.ingress) bpf_link__destroy(o.ingress);
-    bpf_object__close(o.obj); close(o.sock); return 1;
+    if (o.ring) ring_buffer__free(o.ring);
+    if (o.obj) bpf_object__close(o.obj);
+    if (o.sock >= 0) close(o.sock);
+    free(o.per_cpu);
+    free(o.sent);
+    return result;
+invalid:
+    usage(argv[0]);
+    return 2;
 }
 #else
 int main(void) { return 1; }

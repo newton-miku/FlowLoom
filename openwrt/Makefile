@@ -1,64 +1,121 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# Resolve the package symlink before including files that change MAKEFILE_LIST.
+FLOWLOOM_PACKAGE_DIR:=$(realpath $(dir $(lastword $(MAKEFILE_LIST))))
+FLOWLOOM_ROOT:=$(realpath $(FLOWLOOM_PACKAGE_DIR)/..)
 include $(TOPDIR)/rules.mk
+
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=1
-FLOWLOOM_PACKAGE_DIR:=$(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-FLOWLOOM_ROOT:=$(abspath $(FLOWLOOM_PACKAGE_DIR)/..)
+PKG_RELEASE:=2
+PKG_LICENSE:=GPL-2.0-only
+PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
+	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
+	$(FLOWLOOM_ROOT)/engine/build/services.flr \
+	$(wildcard $(FLOWLOOM_ROOT)/observer/*.[ch] $(FLOWLOOM_ROOT)/policy/*.[ch]) \
+	$(FLOWLOOM_ROOT)/ui/htdocs $(FLOWLOOM_ROOT)/ui/root
+PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_flowloom-policy
+
 include $(INCLUDE_DIR)/package.mk
+
+# This BPF source uses no kernel headers or CO-RE. Use the SDK LLVM tools
+# when present, otherwise host clang/llvm-strip with the BPF target enabled.
+FLOWLOOM_LLVM:=$(firstword $(wildcard $(STAGING_DIR_HOST)/llvm-bpf/bin/clang $(TOPDIR)/llvm-bpf/bin/clang))
+BPF_CLANG?=$(if $(FLOWLOOM_LLVM),$(FLOWLOOM_LLVM),clang)
+BPF_STRIP?=$(if $(FLOWLOOM_LLVM),$(dir $(FLOWLOOM_LLVM))llvm-strip,llvm-strip)
+FLOWLOOM_BPF_TARGET:=bpf$(if $(CONFIG_BIG_ENDIAN),eb,el)
+FLOWLOOM_CFLAGS=$(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -D_FILE_OFFSET_BITS=64 -std=c11 \
+	-Wall -Wextra -I$(FLOWLOOM_ROOT)/engine/include -I$(FLOWLOOM_ROOT)/observer
+
 define Package/flowloom-core
   SECTION:=net
   CATEGORY:=Network
   TITLE:=FlowLoom recognition core
-  DEPENDS:=+libc +libbpf +libelf +zlib +rpcd +jsonfilter
+  DEPENDS:=+libbpf
 endef
+
 define Package/flowloom-core/description
- Bounded application-recognition runtime and observer ABI without policy routing.
+ Bounded Linux TCX observer, recognition daemon and public rule catalogue.
+ Requires a kernel with BPF syscall, TCX and ring buffer support.
 endef
+
+define Package/flowloom-core/conffiles
+/etc/config/flowloom.settings
+endef
+
 define Package/flowloom-policy
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=FlowLoom multi-WAN policy control plane
+  TITLE:=FlowLoom optional multi-WAN policy
   DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping
 endef
+
 define Package/flowloom-policy/description
- Connection-scoped nftables marks, health probes, and Linux policy-routing integration.
+ Optional connection marks and WAN health monitoring. Inactive on installation.
 endef
+
+define Package/flowloom-policy/conffiles
+/etc/config/flowloom.policy
+endef
+
+define Package/luci-app-flowloom
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=LuCI interface for FlowLoom
+  DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter
+endef
+
+define Build/Prepare
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)
+endef
+
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -D_FILE_OFFSET_BITS=64 -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -I$(FLOWLOOM_ROOT)/observer \
-		$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/engine/src/flowloom_engine.c \
-		$(FLOWLOOM_ROOT)/engine/src/flowloom_fl.c $(FLOWLOOM_ROOT)/engine/src/didx.c \
-		$(FLOWLOOM_ROOT)/engine/src/didx_file.c $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloomd
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -D_FILE_OFFSET_BITS=64 -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/observer \
-		$(FLOWLOOM_ROOT)/observer/flowloom_observer.c $(TARGET_LDFLAGS) -lbpf -lelf -lz -o $(PKG_BUILD_DIR)/flowloom-observer
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -D_FILE_OFFSET_BITS=64 -std=c11 -Wall -Wextra -Wpedantic $(FLOWLOOM_ROOT)/policy/flowloom_policy.c $(FLOWLOOM_ROOT)/policy/flowloom_policy_main.c $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloom-policy
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/didx.c -o $(PKG_BUILD_DIR)/didx.o
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/didx_file.c -o $(PKG_BUILD_DIR)/didx_file.o
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/flowloom_engine.c -o $(PKG_BUILD_DIR)/flowloom_engine.o
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -Wall -Wextra -Wpedantic -I$(FLOWLOOM_ROOT)/engine/include -c $(FLOWLOOM_ROOT)/engine/src/flowloom_fl.c -o $(PKG_BUILD_DIR)/flowloom_fl.o
-	$(TARGET_AR) rcs $(PKG_BUILD_DIR)/libflowloom-engine.a $(PKG_BUILD_DIR)/didx.o $(PKG_BUILD_DIR)/didx_file.o $(PKG_BUILD_DIR)/flowloom_engine.o $(PKG_BUILD_DIR)/flowloom_fl.o
+	$(foreach unit,didx didx_file flowloom_engine flowloom_fl, \
+		$(TARGET_CC) $(FLOWLOOM_CFLAGS) -c $(FLOWLOOM_ROOT)/engine/src/$(unit).c -o $(PKG_BUILD_DIR)/$(unit).o &&) \
+		$(TARGET_AR) rcs $(PKG_BUILD_DIR)/libflowloom-engine.a $(foreach unit,didx didx_file flowloom_engine flowloom_fl,$(PKG_BUILD_DIR)/$(unit).o)
+	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/app/flowloomd.c \
+		$(PKG_BUILD_DIR)/libflowloom-engine.a $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloomd
+	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/observer/flowloom_observer.c \
+		$(TARGET_LDFLAGS) -lbpf -o $(PKG_BUILD_DIR)/flowloom-observer
+	$(BPF_CLANG) -O2 -g -target $(FLOWLOOM_BPF_TARGET) -ffreestanding -fno-stack-protector \
+		-nostdinc -c $(FLOWLOOM_ROOT)/observer/observe.bpf.c -o $(PKG_BUILD_DIR)/observe.bpf.o
+	$(BPF_STRIP) --strip-debug $(PKG_BUILD_DIR)/observe.bpf.o
+	$(if $(CONFIG_PACKAGE_flowloom-policy),$(TARGET_CC) $(FLOWLOOM_CFLAGS) \
+		$(FLOWLOOM_ROOT)/policy/flowloom_policy.c $(FLOWLOOM_ROOT)/policy/flowloom_policy_main.c \
+		$(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloom-policy)
 endef
+
+# Keep headers and the development archive off the router.
+define Build/InstallDev
+	$(INSTALL_DIR) $(1)/usr/include/flowloom $(1)/usr/lib
+	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/include/*.h $(1)/usr/include/flowloom/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libflowloom-engine.a $(1)/usr/lib/
+endef
+
 define Package/flowloom-core/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/include/flowloom $(1)/usr/share/flowloom $(1)/etc/init.d $(1)/etc/config $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(1)/usr/sbin/
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-observer $(1)/usr/sbin/
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/share/flowloom $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(PKG_BUILD_DIR)/flowloom-observer $(1)/usr/sbin/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/observe.bpf.o $(1)/usr/lib/flowloom/
+	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom $(1)/etc/init.d/
 	$(INSTALL_CONF) $(FLOWLOOM_PACKAGE_DIR)/root/etc/config/flowloom.settings $(1)/etc/config/
-	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/rpcd/flowloom $(1)/usr/libexec/rpcd/
-	$(INSTALL_DATA) $(FLOWLOOM_PACKAGE_DIR)/root/usr/share/rpcd/acl.d/luci-app-flowloom.json $(1)/usr/share/rpcd/acl.d/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libflowloom-engine.a $(1)/usr/lib/flowloom/
-	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/observe.bpf.c $(1)/usr/lib/flowloom/
-	[ ! -f $(FLOWLOOM_ROOT)/observer/observe.bpf.o ] || $(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/observe.bpf.o $(1)/usr/lib/flowloom/
-	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/abi.h $(1)/usr/lib/flowloom/
-	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/observer/event_abi.h $(1)/usr/lib/flowloom/
-	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/
-	$(CP) $(FLOWLOOM_ROOT)/engine/include/*.h $(1)/usr/include/flowloom/
 endef
+
 define Package/flowloom-policy/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/libexec/flowloom $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-policy $(1)/usr/sbin/
-	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom-policy $(1)/etc/init.d/flowloom-policy
-	$(INSTALL_CONF) $(FLOWLOOM_PACKAGE_DIR)/root/etc/config/flowloom.policy $(1)/etc/config/flowloom.policy
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/monitor $(1)/usr/libexec/flowloom/
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom-policy $(1)/etc/init.d/
+	$(INSTALL_CONF) $(FLOWLOOM_PACKAGE_DIR)/root/etc/config/flowloom.policy $(1)/etc/config/
 endef
+
+define Package/luci-app-flowloom/install
+	$(INSTALL_DIR) $(1)/www $(1)/usr/libexec/rpcd
+	$(CP) $(FLOWLOOM_ROOT)/ui/htdocs/. $(1)/www/
+	$(CP) $(FLOWLOOM_ROOT)/ui/root/. $(1)/
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/rpcd/flowloom $(1)/usr/libexec/rpcd/
+endef
+
 $(eval $(call BuildPackage,flowloom-core))
 $(eval $(call BuildPackage,flowloom-policy))
+$(eval $(call BuildPackage,luci-app-flowloom))

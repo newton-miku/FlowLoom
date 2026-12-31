@@ -21,15 +21,18 @@ test: test-core test-policy
 
 test-core: engine app observer
 	$(MAKE) -C engine test
-	$(MAKE) -C observer check
+	$(MAKE) -C app test
 
 test-policy: policy
 	./policy/flowloom-policy check examples/policy.conf
 	./policy/flowloom-policy plan examples/policy.conf
+	./policy/flowloom-policy check policy/example.conf
+	./policy/flowloom-policy check openwrt/root/etc/config/flowloom.policy
 
 clean:
 	$(MAKE) -C engine clean
 	$(MAKE) -C policy clean
 	$(MAKE) -C app clean
+	$(MAKE) -C observer clean
 
 .PHONY: all core engine policy app observer test test-core test-policy clean

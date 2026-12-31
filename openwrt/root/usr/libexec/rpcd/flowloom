@@ -1,6 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
 set -eu
 umask 077
+export LC_ALL=C
 RUNDIR=${FLOWLOOM_RUNDIR:-/var/run/flowloom}
 STATE="$RUNDIR/status.json"
 RECORDS="$RUNDIR/records.json"
@@ -8,32 +10,219 @@ CATALOG="$RUNDIR/catalog.json"
 SETTINGS=${FLOWLOOM_SETTINGS:-/etc/config/flowloom.settings}
 POLICY_CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
 POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
-json_escape() { printf '%s' "$1" | awk 'BEGIN { first=1 } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); if (!first) printf "\\n"; printf "%s", $0; first=0 }'; }
-json_bool() { [ "$1" = 1 ] || [ "$1" = true ] && printf true || printf false; }
-read_setting() { key=$1; [ -r "$SETTINGS" ] && sed -n "s/^${key}=//p" "$SETTINGS" | tail -n 1 || true; }
-param() {
-    key=$1
-    # jsonfilter is part of the standard OpenWrt base and correctly decodes
-    # escaped newlines and quotes in policy text. Keep a small sed fallback so
-    # the backend remains runnable in offline contract tests and rescue shells.
-    if command -v jsonfilter >/dev/null 2>&1 && [ -n "$PARAMS" ]; then
-        val=$(printf '%s' "$PARAMS" | jsonfilter -e "@.$key" 2>/dev/null || true)
-    else
-        val=$(printf '%s\n' "$PARAMS" | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p; s/.*\"$key\"[[:space:]]*:[[:space:]]*\(true\|false\|[0-9][0-9]*\).*/\1/p" | head -n 1)
-    fi
-    if [ -z "${val:-}" ] && [ -n "$PARAMS" ]; then
-        val=$(printf '%s\n' "$PARAMS" | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p; s/.*\"$key\"[[:space:]]*:[[:space:]]*\(true\|false\|[0-9][0-9]*\).*/\1/p" | head -n 1)
-    fi
-    [ -n "${val:-}" ] && { printf '%s' "$val"; return; }
-    for arg in "$@"; do case "$arg" in "$key"=*) printf '%s' "${arg#*=}"; return;; esac; done
+POLICY_INIT=${FLOWLOOM_POLICY_INIT:-/etc/init.d/flowloom-policy}
+NL='
+'
+tmp=
+cleanup() {
+    if [ -n "$tmp" ]; then rm -f "$tmp"; fi
+}
+trap cleanup EXIT
+
+# Encode strings without awk replacement-string backslash interpretation.
+json_escape() {
+    printf '%s\n' "$1" | awk '
+        BEGIN { for (i = 1; i < 32; i++) controls[sprintf("%c", i)] = i }
+        NR > 1 { printf "\\n" }
+        {
+            for (i = 1; i <= length($0); i++) {
+                c = substr($0, i, 1)
+                if (c == "\\" || c == "\"") printf "\\%s", c
+                else if (c in controls) printf "\\u%04x", controls[c]
+                else printf "%s", c
+            }
+        }'
+}
+json_bool() {
+    case "$1" in 1|true) printf true ;; *) printf false ;; esac
 }
 ok() { printf '{"ok":true,"message":"%s"}\n' "$(json_escape "$1")"; }
 fail() { printf '{"ok":false,"message":"%s"}\n' "$(json_escape "$1")"; exit 1; }
-list() { printf '{"status":{},"records":{},"policy":{},"settings":{},"catalog":{},"configure":{},"detail":{},"route":{}}\n'; }
-read_settings() { enabled=$(read_setting enabled); interface=$(read_setting interface); profile=$(read_setting profile); mode=$(read_setting mode); learning=$(read_setting learning); http=$(read_setting http); : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"; : "${http:=0}"; printf '{"enabled":'; json_bool "$enabled"; printf ',"interface":"%s","profile":"%s","mode":"%s","learning":' "$(json_escape "$interface")" "$(json_escape "$profile")" "$mode"; json_bool "$learning"; printf ',"http":'; json_bool "$http"; printf '}\n'; }
-policy_status() { if [ -x "$POLICY_BIN" ] && [ -r "$POLICY_CONFIG" ]; then state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null || printf '{"active":false,"lines":[]}'); else state='{"active":false,"lines":[]}'; fi; config=; [ -r "$POLICY_CONFIG" ] && config=$(cat "$POLICY_CONFIG"); printf '{"config":"%s","state":%s}\n' "$(json_escape "$config")" "$state"; }
-policy_active() { [ -x "$POLICY_BIN" ] && [ -r "$POLICY_CONFIG" ] || return 1; state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null || true); case "$state" in *'"active":true'*) return 0 ;; *) return 1 ;; esac; }
-write_settings() { mkdir -p "$(dirname "$SETTINGS")"; tmp="$SETTINGS.tmp.$$"; { printf 'enabled=%s\n' "$1"; printf 'interface=%s\n' "$2"; printf 'profile=%s\n' "$3"; printf 'mode=%s\n' "$4"; printf 'learning=%s\n' "$5"; printf 'http=%s\n' "$6"; } >"$tmp"; mv "$tmp" "$SETTINGS"; }
-route_call() { action=$(param action "$@"); config=$(param config "$@"); [ -z "$config" ] || config=$(printf "%b" "$config"); [ -n "$action" ] || fail "缺少 action"; case "$action" in plan) [ -n "$config" ] || config=$(cat "$POLICY_CONFIG" 2>/dev/null || true); [ -n "$config" ] || fail "没有策略配置"; mkdir -p "$RUNDIR"; tmp="$RUNDIR/rpc-policy-$$.conf"; printf '%s\n' "$config" >"$tmp"; plan=$("$POLICY_BIN" plan "$tmp" 2>&1) || { rm -f "$tmp"; fail "$plan"; }; rm -f "$tmp"; printf '{"ok":true,"message":"预览成功","preview":"%s"}\n' "$(json_escape "$plan")" ;; apply) [ -n "$config" ] || config=$(cat "$POLICY_CONFIG" 2>/dev/null || true); [ -n "$config" ] || fail "没有策略配置"; mkdir -p "$RUNDIR"; tmp="$RUNDIR/rpc-policy-$$.conf"; printf '%s\n' "$config" >"$tmp"; "$POLICY_BIN" check "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; fail "策略校验失败"; }; if policy_active; then "$POLICY_BIN" reload "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; fail "策略重载失败，原配置未改动"; }; else "$POLICY_BIN" apply "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; fail "策略应用失败，原配置未改动"; }; fi; mkdir -p "$(dirname "$POLICY_CONFIG")"; mv "$tmp" "$POLICY_CONFIG" || fail "策略已应用但配置保存失败"; ok "策略已应用" ;; stop) if [ -r "$POLICY_CONFIG" ]; then "$POLICY_BIN" stop "$POLICY_CONFIG" >/dev/null 2>&1 || fail "策略停止失败"; else "$POLICY_BIN" stop >/dev/null 2>&1 || fail "策略停止失败"; fi; ok "策略接管已停止" ;; *) fail "未知 route action" ;; esac; }
-call() { method=$1; shift || true; PARAMS=$(cat || true); for arg in "$@"; do PARAMS="$PARAMS $arg"; done; case "$method" in status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;; records) [ -r "$RECORDS" ] && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;; catalog) [ -r "$CATALOG" ] && cat "$CATALOG" || printf '{"services":[]}\n' ;; settings) read_settings ;; policy) policy_status ;; configure) enabled=$(param enabled "$@"); interface=$(param interface "$@"); profile=$(param profile "$@"); mode=$(param mode "$@"); learning=$(param learning "$@"); http=$(param http "$@"); : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"; : "${http:=0}"; case "$profile" in tiny|small|medium|large) ;; *) fail "无效 profile" ;; esac; case "$mode" in observe|count) ;; *) fail "无效 mode" ;; esac; write_settings "$enabled" "$interface" "$profile" "$mode" "$learning" "$http"; ok "设置已保存，服务将在下次启动时采用" ;; detail) seconds=$(param seconds "$@"); case "$seconds" in ''|*[!0-9]*) fail "seconds 必须是整数" ;; esac; [ "$seconds" -le 604800 ] || fail "seconds 超出范围"; mkdir -p "$RUNDIR"; tmp="$RUNDIR/detail.request.$$"; printf '%s\n' "$seconds" >"$tmp"; mv "$tmp" "$RUNDIR/detail.request"; [ "$seconds" = 0 ] && ok "已清空明细" || ok "明细已开启" ;; route) route_call "$@" ;; *) fail "unknown method" ;; esac; }
-case "${1:-}" in list) list ;; call) shift; [ $# -gt 0 ] || fail "missing method"; call "$@" ;; *) exit 1 ;; esac
+
+list() {
+    # rpcd infers the ubus signature from each example value's JSON type.
+    printf '%s\n' '{"status":{},"records":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false},"detail":{"seconds":0},"route":{"action":"","config":""}}'
+}
+
+read_request() {
+    command -v jsonfilter >/dev/null 2>&1 || fail "缺少 jsonfilter"
+    PARAMS=$(cat)
+    # Reject NUL and CR before C-string truncation or CRLF normalization.
+    # A pair of escaped backslashes represents a literal, not an escape.
+    printf '%s\n' "$PARAMS" | awk '{ gsub(/\\\\/, ""); if (index($0, "\\u0000") || index($0, "\\r") || index(tolower($0), "\\u000d")) exit 1 }' ||
+        fail "参数不能包含 NUL 或回车"
+}
+
+param() {
+    # jsonfilter appends one LF per result. The sentinel keeps command
+    # substitution from swallowing a newline belonging to the submitted data.
+    result=$(printf '%s' "$PARAMS" | jsonfilter -t "@.$1" -e "@.$1" 2>/dev/null && printf .) ||
+        fail "缺少或无法解析参数 $1"
+    result=${result%.}
+    type=${result%%"$NL"*}
+    value=${result#*"$NL"}
+    value=${value%"$NL"}
+    [ "$type" = "$2" ] || fail "参数 $1 的类型应为 $2"
+    case "$type" in
+        boolean)
+            case "$value" in true) value=1 ;; false) value=0 ;; *) fail "无效布尔值 $1" ;; esac ;;
+        string)
+            if [ "$1" != config ]; then
+                case "$value" in *[[:cntrl:]]*) fail "参数 $1 含控制字符" ;; esac
+            fi ;;
+    esac
+}
+
+read_setting() {
+    if [ -r "$SETTINGS" ]; then sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; fi
+}
+
+read_settings() {
+    enabled=$(read_setting enabled)
+    interface=$(read_setting interface)
+    profile=$(read_setting profile)
+    mode=$(read_setting mode)
+    learning=$(read_setting learning)
+    http=$(read_setting http)
+    printf '{"enabled":%s,"interface":"%s","profile":"%s","mode":"%s","learning":%s,"http":%s}\n' \
+        "$(json_bool "${enabled:-1}")" "$(json_escape "${interface:-br-lan}")" \
+        "$(json_escape "${profile:-small}")" "$(json_escape "${mode:-observe}")" \
+        "$(json_bool "${learning:-0}")" "$(json_bool "${http:-0}")"
+}
+
+write_settings() {
+    param enabled boolean
+    enabled=$value
+    param interface string
+    interface=$value
+    case "$interface" in ''|[.-]|..|-*|*[!A-Za-z0-9_.-]*) fail "无效 interface" ;; esac
+    [ "${#interface}" -le 15 ] || fail "interface 过长"
+    param profile string
+    profile=$value
+    case "$profile" in tiny|small|medium|large) ;; *) fail "无效 profile" ;; esac
+    param mode string
+    mode=$value
+    case "$mode" in observe|count) ;; *) fail "无效 mode" ;; esac
+    param learning boolean
+    learning=$value
+    param http boolean
+    http=$value
+    mkdir -p "$(dirname "$SETTINGS")"
+    tmp=$(mktemp "$SETTINGS.tmp.XXXXXX") || fail "无法创建临时设置"
+    printf 'enabled=%s\ninterface=%s\nprofile=%s\nmode=%s\nlearning=%s\nhttp=%s\n' \
+        "$enabled" "$interface" "$profile" "$mode" "$learning" "$http" >"$tmp" ||
+        fail "无法写入设置"
+    mv "$tmp" "$SETTINGS" || fail "无法保存设置"
+    ok "设置已保存，服务将在下次启动时采用"
+}
+
+policy_status() {
+    state='{"active":false,"lines":[]}'
+    config=
+    if [ -r "$POLICY_CONFIG" ]; then
+        config=$(cat "$POLICY_CONFIG" && printf .) || fail "无法读取策略配置"
+        config=${config%.}
+        if [ -x "$POLICY_BIN" ]; then
+            state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null) || fail "无法读取策略状态"
+        fi
+    fi
+    printf '{"config":"%s","state":%s}\n' "$(json_escape "$config")" "$state"
+}
+
+policy_active() {
+    [ -r "$POLICY_CONFIG" ] || return 1
+    state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null) || fail "无法读取原策略状态"
+    active=$(printf '%s' "$state" | jsonfilter -t '@.active' -e '@.active' 2>/dev/null) ||
+        fail "策略状态格式无效"
+    case "$active" in
+        "boolean${NL}true") return 0 ;;
+        "boolean${NL}false") return 1 ;;
+        *) fail "策略状态格式无效" ;;
+    esac
+}
+
+route_call() {
+    param action string
+    action=$value
+    [ -x "$POLICY_BIN" ] || fail "未安装策略模块"
+    case "$action" in
+        stop)
+            if [ -r "$POLICY_CONFIG" ]; then
+                "$POLICY_BIN" stop "$POLICY_CONFIG" >/dev/null 2>&1 || fail "策略停止失败"
+            else
+                "$POLICY_BIN" stop >/dev/null 2>&1 || fail "策略停止失败"
+            fi
+            if [ -x "$POLICY_INIT" ]; then
+                "$POLICY_INIT" stop monitor >/dev/null 2>&1 ||
+                    fail "策略接管已停止，但健康监控停止失败"
+            fi
+            ok "策略接管已停止"
+            return ;;
+        plan|apply) ;;
+        *) fail "未知 route action" ;;
+    esac
+
+    param config string
+    config=$value
+    [ -n "$config" ] || fail "没有策略配置"
+    [ "${#config}" -le 65536 ] || fail "策略文件超过 64 KiB"
+    # Allow LF-separated policy directives but reject CR and control bytes.
+    printf '%s\n' "$config" | awk '/[[:cntrl:]]/ { exit 1 }' || fail "策略含控制字符"
+    if [ "$action" = plan ]; then
+        mkdir -p "$RUNDIR"
+        tmp=$(mktemp "$RUNDIR/rpc-policy.XXXXXX") || fail "无法创建预览文件"
+    else
+        # Stage on the destination filesystem so the final rename is atomic.
+        mkdir -p "$(dirname "$POLICY_CONFIG")"
+        tmp=$(mktemp "$POLICY_CONFIG.tmp.XXXXXX") || fail "无法创建策略文件"
+    fi
+    printf '%s' "$config" >"$tmp" || fail "策略写入失败"
+    if [ "$action" = plan ]; then
+        plan=$("$POLICY_BIN" plan "$tmp" 2>&1) || fail "$plan"
+        printf '{"ok":true,"message":"预览成功","preview":"%s"}\n' "$(json_escape "$plan")"
+        return
+    fi
+    "$POLICY_BIN" check "$tmp" >/dev/null 2>&1 || fail "策略校验失败"
+    if policy_active; then
+        "$POLICY_BIN" reload "$tmp" >/dev/null 2>&1 || fail "策略重载失败，原配置未改动"
+    else
+        "$POLICY_BIN" apply "$tmp" >/dev/null 2>&1 || fail "策略应用失败，原配置未改动"
+    fi
+    mv "$tmp" "$POLICY_CONFIG" || fail "策略已应用但配置保存失败"
+    if [ -x "$POLICY_INIT" ]; then
+        "$POLICY_INIT" start >/dev/null 2>&1 ||
+            fail "策略已应用，但健康监控启动失败"
+    fi
+    ok "策略已应用"
+}
+
+detail_call() {
+    param seconds int
+    seconds=$value
+    case "$seconds" in ''|*[!0-9]*) fail "seconds 必须是非负整数" ;; esac
+    [ "$seconds" -le 604800 ] || fail "seconds 超出范围"
+    mkdir -p "$RUNDIR"
+    tmp=$(mktemp "$RUNDIR/detail.request.XXXXXX") || fail "无法创建明细请求"
+    printf '%s\n' "$seconds" >"$tmp" || fail "无法写入明细请求"
+    mv "$tmp" "$RUNDIR/detail.request" || fail "无法提交明细请求"
+    if [ "$seconds" = 0 ]; then ok "已请求停止并清空明细"; else ok "已请求开启明细"; fi
+}
+
+call() {
+    case "$1" in
+        status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;;
+        records) [ -r "$RECORDS" ] && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
+        catalog) [ -r "$CATALOG" ] && cat "$CATALOG" || printf '{"services":[]}\n' ;;
+        settings) read_settings ;;
+        policy) policy_status ;;
+        configure) read_request; write_settings ;;
+        detail) read_request; detail_call ;;
+        route) read_request; route_call ;;
+        *) fail "unknown method" ;;
+    esac
+}
+case "${1:-}" in
+    list) list ;;
+    call) [ "$#" -eq 2 ] || fail "missing method"; call "$2" ;;
+    *) exit 1 ;;
+esac

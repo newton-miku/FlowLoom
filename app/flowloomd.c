@@ -644,7 +644,8 @@ static int configure(struct state *s, int argc, char **argv)
         else if (!strcmp(arg, "--status")) s->status = v;
         else if (!strcmp(arg, "--output")) s->output = v;
         else if (!strcmp(arg, "--interface")) {
-            if (strlen(v) > 15 || strspn(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != strlen(v)) return 0;
+            if (strlen(v) > 15 || v[0] == '-' || !strcmp(v, ".") || !strcmp(v, "..") ||
+                strspn(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != strlen(v)) return 0;
             s->iface = v;
         } else if (!strcmp(arg, "--mode")) {
             s->observe = !strcmp(v, "observe");

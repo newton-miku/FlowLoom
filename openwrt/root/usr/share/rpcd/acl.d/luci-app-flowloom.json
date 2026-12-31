@@ -1,7 +1,0 @@
-{
-  "luci-app-flowloom": {
-    "description": "FlowLoom local application recognition and multi-WAN UI",
-    "read": { "ubus": { "flowloom": ["status", "catalog"] } },
-    "write": { "ubus": { "flowloom": ["records", "settings", "policy", "configure", "detail", "route"] } }
-  }
-}

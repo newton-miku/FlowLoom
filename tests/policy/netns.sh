@@ -7,12 +7,12 @@ for command_name in ip nft unshare mount grep; do
     command -v "$command_name" >/dev/null 2>&1 || { echo "missing test dependency: $command_name" >&2; exit 77; }
 done
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-BIN=${FLOWLOOM_POLICY_BIN:-$ROOT/.local/policy/flowloom-policy}
-[ -x "$BIN" ] || BIN=$ROOT/policy/flowloom-policy
+BIN=${FLOWLOOM_POLICY_BIN:-$ROOT/policy/flowloom-policy}
 [ -x "$BIN" ] || { echo "build flowloom-policy first" >&2; exit 2; }
 TMP=$(mktemp -d)
 cleanup() { status=$?; set +e; rm -rf "$TMP"; exit "$status"; }
 trap cleanup EXIT INT TERM
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/udp_probe.c" -o "$TMP/udp-probe"
 cat >"$TMP/policy.conf" <<'EOF'
 lan lan 192.0.2.0/24
 reserves 24 1000 9000
@@ -26,7 +26,8 @@ EOF
 cat >"$TMP/in-netns.sh" <<'EOF'
 #!/bin/sh
 set -eu
-BIN=$1; CFG=$2
+BIN=$1; CFG=$2; ROOT=$3
+RUN=/var/run/flowloom-policy
 fail() { echo "policy netns test: $*" >&2; exit 1; }
 assert_no() { if "$@"; then fail "unexpected success: $*"; fi; }
 assert_no_rule() { if ip -4 rule show priority "$1" | grep -q .; then fail "unexpected rule $1"; fi; }
@@ -36,8 +37,52 @@ assert_rule() { line=$(ip -4 rule show priority "$1" || true); printf '%s\n' "$l
 # shared mount, which would otherwise propagate the tmpfs mount outside this
 # test namespace and make cleanup order-dependent.
 mount --make-rprivate /
+mount -t tmpfs -o mode=0755 flowloom-private-run /run
 mkdir -p /var/run/flowloom-policy
-mount -t tmpfs flowloom-policy-test /var/run/flowloom-policy
+mount -t tmpfs -o mode=0700 flowloom-policy-test /var/run/flowloom-policy
+for example in "$ROOT/policy/example.conf" "$ROOT/examples/policy.conf"; do
+    "$BIN" nft "$example" > "$CFG.nft"
+    nft -c -f "$CFG.nft"
+done
+cat > "$CFG.v6" <<'CONFIG'
+lan lan 192.0.2.0/24 2001:db8:1::/64
+wan 1 wan0 - 198.51.100.2 0.0.0.0/0
+wan 2 wan1 - 2001:db8:2::2 ::/0
+bypass 2001:db8:3::/64
+group both balanced random 1:10:1000 2:10:1000
+group blocked block random 1
+rule 6 * * icmpv6 * both
+rule 4 * * icmp * both
+rule 4 * * tcp * both
+rule 6 * * udp * blocked
+default both
+CONFIG
+"$BIN" nft "$CFG.v6" > "$CFG.nft"
+grep -F 'ip6 daddr 2001:db8:3::/64 return' "$CFG.nft" >/dev/null || fail "IPv6 bypass"
+grep -F 'g_blocked drop' "$CFG.nft" >/dev/null || fail "block group"
+nft -c -f "$CFG.nft"
+invalid() {
+    sed "$1" "$CFG" > "$CFG.bad"
+    assert_no "$BIN" check "$CFG.bad"
+}
+invalid 's/rule 4/rule 5/'
+invalid 's/balanced random/balanced sticky/'
+invalid 's/wan0/wan012345678901234/'
+invalid 's/192.0.2.0\/24/192.0.2.999\/24/'
+invalid 's/tcp 443/icmp 443/'
+invalid 's/tcp 443/icmpv6 */'
+invalid 's/1:10:1 2:10:3/1:10:1 1:10:3/'
+invalid 's/reserves 24/reserves 29/'
+printf '%s\n' 'probe 1 -c' >> "$CFG.bad.probe"
+cat "$CFG" "$CFG.bad.probe" > "$CFG.bad"
+assert_no "$BIN" check "$CFG.bad"
+printf 'lan lan 192.0.2.0/24\000ignored\n' > "$CFG.bad"
+cat "$CFG" >> "$CFG.bad"
+assert_no "$BIN" check "$CFG.bad"
+assert_no "$BIN" reload "$CFG"
+assert_no "$BIN" tick "$CFG"
+assert_no "$BIN" learn "$CFG" </dev/null
+test ! -e "$RUN/state" && test ! -e "$RUN/learn" || fail "inactive operation created state"
 ip link set lo up
 ip link add lan type dummy
 ip link add wan0 type dummy
@@ -48,34 +93,195 @@ ip link set wan1 up
 ip -4 rule add fwmark 0x90000000/0xf0000000 table 4242 priority 9001
 ip -4 route add blackhole 198.18.0.0/16 table 1001
 "$BIN" check "$CFG" | grep -Fx ok >/dev/null || fail check
+# A foreign table, exact rule, prefix or default must survive a failed apply.
+nft create table inet flowloom
+nft add chain inet flowloom other_owner
+assert_no "$BIN" apply "$CFG"
+"$BIN" stop "$CFG"
+nft list chain inet flowloom other_owner >/dev/null
+nft delete table inet flowloom
+ip -4 route add blackhole default table 1002
+assert_no "$BIN" apply "$CFG"
+assert_no_rule_match 9001 'lookup 1001'
+ip -4 route show table 1002 | grep -F 'blackhole default' >/dev/null || fail "foreign default removed"
+ip -4 route del blackhole default table 1002
+ip -4 rule add fwmark 0x2000000/0xf000000 table 1002 priority 9002
+assert_no "$BIN" apply "$CFG"
+assert_rule 9002 'lookup 1002'
+ip -4 rule del fwmark 0x2000000/0xf000000 table 1002 priority 9002
+ip -4 route add blackhole 203.0.113.0/24 table 1002
+sed 's/203.0.113.2 0.0.0.0\/0/203.0.113.2 203.0.113.0\/24/' "$CFG" > "$CFG.prefix"
+assert_no "$BIN" apply "$CFG.prefix"
+ip -4 route show table 1002 | grep -F 'blackhole 203.0.113.0/24' >/dev/null || fail "prefix conflict removed"
+if ip -4 route show table 1002 | grep -F default >/dev/null; then fail "partial WAN default leaked"; fi
+ip -4 route del blackhole 203.0.113.0/24 table 1002
+test ! -e "$RUN/state" || fail "empty rollback retained state"
+# Simulated failures exercise failed kernel commits, missing tools and retry.
+mkdir -p "$CFG.bin"
+export SAVED_PATH="$PATH"
+cat > "$CFG.bin/nft" <<'WRAP'
+#!/bin/sh
+case "$FAIL_MODE:$1" in
+    commit:-f|list:list|all:*) exit 93 ;;
+esac
+PATH=$SAVED_PATH
+exec nft "$@"
+WRAP
+cat > "$CFG.bin/ip" <<'WRAP'
+#!/bin/sh
+case "$FAIL_MODE:$2:$3" in
+    remove:route:del|remove:rule:del|insert:rule:add) exit 91 ;;
+esac
+PATH=$SAVED_PATH
+exec ip "$@"
+WRAP
+chmod 0755 "$CFG.bin/nft" "$CFG.bin/ip"
+fail_mode() {
+    mode=$1
+    shift
+    env PATH="$CFG.bin:$SAVED_PATH" FAIL_MODE="$mode" "$BIN" "$@"
+}
+assert_no fail_mode commit apply "$CFG"
+assert_no fail_mode insert apply "$CFG"
+assert_no_rule_match 9001 'lookup 1001'
+assert_no_rule 9002
+test ! -e "$RUN/state" || fail "failed transaction still active"
 "$BIN" apply "$CFG" || fail apply
 nft list table inet flowloom >/dev/null || fail "flowloom table missing after apply"
 assert_rule 9001 'lookup 4242'; assert_rule 9001 'lookup 1001'; assert_rule 9002 'lookup 1002'
 test -f /var/run/flowloom-policy/state || fail "state missing after apply"
 grep -Fx 'active=1' /var/run/flowloom-policy/state >/dev/null || fail "state inactive"
 grep -E '^topology_hash=[0-9A-Fa-f]{8}$' /var/run/flowloom-policy/state >/dev/null || fail "topology hash missing"
+"$BIN" apply "$CFG"
+test "$(ip -4 rule show priority 9002 | grep -c 'lookup 1002')" = 1 || fail "duplicate rule after second apply"
+for i in 1 2 3; do "$BIN" tick "$CFG"; done
+test "$(grep -c '^active=' "$RUN/state")" = 1 || fail "state grew during tick"
+test "$(wc -l < "$RUN/state")" -eq 5 || fail "unbounded state file"
+fail_mode all learn "$CFG" </dev/null
 "$BIN" reload "$CFG" || fail reload
 nft list table inet flowloom >/dev/null || fail "flowloom table missing after reload"
 changed="$CFG.changed"
 sed 's/198.51.100.2/198.51.100.3/' "$CFG" > "$changed"
 if "$BIN" reload "$changed" >/dev/null 2>&1; then fail "topology-changing reload accepted"; fi
+assert_no "$BIN" apply "$changed"
+assert_no "$BIN" stop "$changed"
+assert_no "$BIN" tick "$changed"
+assert_no "$BIN" learn "$changed" </dev/null
+assert_no fail_mode commit reload "$CFG"
+assert_no fail_mode list stop "$CFG"
+grep -Fx 'active=1' "$RUN/state" >/dev/null || fail "failed stop forgot active state"
 nft list table inet flowloom >/dev/null || fail "table lost after rejected reload"
 rm -f "$changed"
 printf '%s\n' '192.0.2.2 198.51.100.10 tcp 443 1001 60' | "$BIN" learn "$CFG"
 test -s /var/run/flowloom-policy/learn || fail "learn snapshot missing"
+printf '%s\n' '192.0.2.2 198.51.100.10 tcp 443 1001 59' | fail_mode all learn "$CFG"
+printf '%s\n' '192.0.2.2 198.51.100.11 tcp 443 1001 59' | assert_no fail_mode commit learn "$CFG"
+grep -F '198.51.100.10' "$RUN/learn" >/dev/null || fail "failed learning update lost old snapshot"
 "$BIN" reload "$CFG" || fail "reload after learn"
 nft list table inet flowloom | grep -F '198.51.100.10' >/dev/null || fail "learned rule missing"
-printf '' | "$BIN" learn "$CFG"
+printf '%s\n' '192.0.2.2 198.51.100.10 tcp 443 1001 60' > "$CFG.stale"
+touch -t 200001010000 "$CFG.stale"
+"$BIN" learn "$CFG" < "$CFG.stale"
 test ! -s /var/run/flowloom-policy/learn || fail "empty learn snapshot not cleared"
 "$BIN" reload "$CFG" || fail "reload after clearing learn"
 if nft list table inet flowloom | grep -F '198.51.100.10' >/dev/null; then fail "stale learned rule survived"; fi
-"$BIN" stop "$CFG" || fail stop
+printf '%s\n' '192.0.2.2 198.51.100.11 tcp 443 1001 1' | "$BIN" learn "$CFG"
+sleep 1
+"$BIN" tick "$CFG"
+test ! -s "$RUN/learn" || fail "expired lease still stored"
+if nft list table inet flowloom | grep -F '198.51.100.11' >/dev/null; then fail "expired lease still active"; fi
+assert_no fail_mode remove stop "$CFG"
+test -f "$RUN/state" || fail "failed route cleanup forgot recovery state"
+"$BIN" stop || fail "retry stop without config"
+"$BIN" stop "$CFG" || fail "idempotent stop"
 assert_no nft list table inet flowloom
 assert_no_rule_match 9001 'lookup 1001'
 assert_no_rule 9002
 assert_rule 9001 'lookup 4242'
 ip -4 route show table 1001 | grep -F '198.18.0.0/16' >/dev/null || fail "foreign route was removed"
+"$BIN" apply "$CFG.v6"
+ip -6 rule show priority 11002 | grep 'lookup 1002' >/dev/null || fail "missing IPv6 rule"
+nft delete table inet flowloom
+ip -6 route del default dev wan1 proto 196 table 1002
+"$BIN" stop "$CFG.v6" || fail "stop with missing table or route"
+
+# End-to-end proof through isolated client and peer namespaces. A separate
+# fixture owns masquerading and validates both the packet and connection bits.
+# /run is private, including any ip-netns mounts created below.
+PROBE=$(dirname "$CFG")/udp-probe
+ip netns add fl_client
+ip netns add fl_peer
+pair() {
+    ip link add "$1" type veth peer name "$2"
+    ip link set "$2" netns "$3"
+    ip addr add "$4" dev "$1"
+    ip link set "$1" up
+    ip -n "$3" addr add "$5" dev "$2"
+    ip -n "$3" link set "$2" up
+}
+ip -n fl_client link set lo up
+ip -n fl_peer link set lo up
+pair lanp cl fl_client 192.0.2.129/25 192.0.2.130/25
+pair wa pa fl_peer 198.51.100.1/24 198.51.100.2/24
+pair wb pb fl_peer 203.0.113.1/24 203.0.113.2/24
+ip -n fl_client route add default via 192.0.2.129
+ip -n fl_peer addr add 192.0.2.10/32 dev lo
+echo 1 >/proc/sys/net/ipv4/ip_forward
+for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 > "$f"; done
+nft -f - <<'TEST_NAT'
+table inet fixture {
+    chain before {
+        type filter hook prerouting priority -170; policy accept;
+        iifname "lanp" udp dport 4443 meta mark set 0x80000001
+        iifname "lanp" udp dport 4443 ct state new ct mark set 0x40000002
+    }
+    chain after {
+        type filter hook prerouting priority -140; policy accept;
+        iifname "lanp" udp dport 4443 meta mark & 0xf0ffffff != 0x80000001 drop
+        iifname "lanp" udp dport 4443 ct mark & 0xf0ffffff != 0x40000002 drop
+        ct direction reply meta mark & 0x0f000000 != 0 drop
+    }
+    chain post {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname { "wa", "wb" } masquerade
+    }
+}
+TEST_NAT
+cat > "$CFG.live" <<'LIVE'
+lan lanp 192.0.2.128/25
+wan 1 a wa 198.51.100.2 198.51.100.1 - 10 1
+wan 2 b wb 203.0.113.2 203.0.113.1 - 10 3
+group primary main random 1:10:1 2:20:1
+group second main random 2
+group balance balanced random 1:10:1 2:10:3
+service 1001 second
+default primary
+LIVE
+"$BIN" apply "$CFG.live"
+ip netns exec fl_peer "$PROBE" peer > "$CFG.ready" &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+for i in 1 2 3 4 5; do test -s "$CFG.ready" && break; sleep 1; done
+test -s "$CFG.ready" || fail "peer not ready"
+client() { ip netns exec fl_client "$PROBE" "$@"; }
+client 43000 1
+printf '%s\n' '192.0.2.130 192.0.2.10 udp 4443 1001 60' | "$BIN" learn "$CFG.live"
+client 43000 1
+client 43001 2
+"$BIN" learn "$CFG.live" </dev/null
+client 43001 2
+client 43002 1
+sed 's/default primary/default balance/' "$CFG.live" > "$CFG.dual"
+"$BIN" reload "$CFG.dual"
+client balance
+# An unreachable probe removes WAN1 from new decisions. Established WAN1
+# sessions retain their mark even when the health snapshot changes.
+printf '%s\n' 'probe 1 198.51.100.99' >> "$CFG.live"
+"$BIN" tick "$CFG.live" >/dev/null 2>&1
+client 43003 2
+client 43000 1
+"$BIN" stop "$CFG.live"
 echo 'policy netns smoke passed'
 EOF
 chmod 0755 "$TMP/in-netns.sh"
-unshare -n -m --mount-proc -- "$TMP/in-netns.sh" "$BIN" "$TMP/policy.conf"
+unshare -n -m --mount-proc -- "$TMP/in-netns.sh" "$BIN" "$TMP/policy.conf" "$ROOT"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# This worker never applies a policy or restarts recognition.
+set -eu
+BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
+CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
+SNAPSHOT=${FLOWLOOM_RUNDIR:-/var/run/flowloom}/learn.txt
+STATE=${FLOWLOOM_POLICY_STATE:-/var/run/flowloom-policy/state}
+trap 'exit 0' INT TERM
+
+while grep -qx 'active=1' "$STATE" 2>/dev/null; do
+    # The controller checks the opened file's age and deducts it from TTL.
+    # The producer replaces learn.txt atomically. Missing data revokes leases.
+    if [ -r "$SNAPSHOT" ] && [ ! -L "$SNAPSHOT" ] && [ -f "$SNAPSHOT" ]; then
+        "$BIN" learn "$CONFIG" <"$SNAPSHOT"
+    else
+        "$BIN" learn "$CONFIG" </dev/null
+    fi
+    "$BIN" tick "$CONFIG"
+    sleep 5
+done

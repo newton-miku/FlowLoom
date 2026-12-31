@@ -106,15 +106,17 @@
   // The policy compiler remains authoritative for validation and previews.
   function buildPolicy(form) {
     function token(field, title, valid) {
-      const value = String(form[field] == null ? '' : form[field]).trim();
+      const raw = String(form[field] == null ? '' : form[field]);
+      if (/[\x00-\x1f\x7f]/.test(raw)) throw new Error('请检查' + title);
+      const value = raw.trim();
       if (!value || /\s/.test(value) || !valid(value)) throw new Error('请检查' + title);
       return value;
     }
     const oneOf = values => value => values.includes(value);
-    const identifier = value => /^[a-zA-Z0-9_.-]{1,15}$/.test(value);
+    const identifier = value => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$/.test(value);
     const weight = value => /^[1-9]\d{0,3}$/.test(value) && +value <= 1000;
     const prefixOrAll = value => value === '*' || validPrefix(value);
-    const group = oneOf(['dual', 'backup', 'primary', 'secondary']);
+    const group = oneOf(['dual', 'backup']);
     const lan = token('lan', ' LAN 接口', identifier);
     const prefix = token('prefix', ' LAN 源前缀', validPrefix);
     const lines = ['lan ' + lan + ' ' + prefix, 'reserves 24 1000 11000'];
@@ -131,14 +133,18 @@
       if (gateway === local) throw new Error(label + '网关和本机地址不能相同');
       const source = token(key + 'source', label + '源前缀', validPrefix);
       weights.push(token(key + 'weight', label + '权重', weight));
-      lines.push(['wan', i, 'line' + i, device, gateway, local, source].join(' '));
+      lines.push(['wan', i, 'line' + i, device, gateway, local, source, '100', weights[i - 1]].join(' '));
     }
-    const select = token('select', '分配方式', oneOf(['random', 'sticky']));
-    const block = token('failure', '无可用线路时的动作', oneOf(['main', 'block'])) === 'block';
-    lines.push('group dual ' + (block ? 'block' : 'balanced') + ' ' + select +
+    const select = token('select', '分配方式', oneOf(['random']));
+    // A block group drops traffic even when its members are healthy.
+    if (form.failure && form.failure !== 'main') throw new Error('不支持此线路失效动作');
+    lines.push('group dual balanced ' + select +
       ' 1:10:' + weights[0] + ' 2:10:' + weights[1]);
-    lines.push('group backup ' + (block ? 'block' : 'main') + ' random 1:10:1 2:20:1');
+    lines.push('group backup main random 1:10:1 2:20:1');
 
+    for (const option of ['rule', 'service', 'fallback']) {
+      if (form[option] != null && typeof form[option] !== 'boolean') throw new Error('请检查规则开关');
+    }
     function condition(kind) {
       if (!form[kind]) return;
       const src = token(kind + 'src', '源地址前缀', prefixOrAll);

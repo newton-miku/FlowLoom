@@ -197,16 +197,22 @@ INLINE int observe(struct __sk_buff *s, int down)
     // A missing ordinal invalidates this sample. Never back-pressure forwarding.
     if (take && take<=FL_PREFIX) {
         struct fl_fragment *ev = lookup(&scratch,&zero);
-        if (!ev || load(s,pkt.start,ev->bytes,take)) { h->lost++; return TCX_NEXT; }
+        // The outer check guarantees 1..FL_PREFIX. Encode that same range in
+        // arithmetic because Linux 6.6 loses the nonzero bound across spills.
+        _Static_assert((FL_PREFIX & (FL_PREFIX - 1)) == 0, "power-of-two prefix");
+        fl_u64 bytes = take - 1;
+        __asm__ volatile("" : "+r"(bytes));
+        bytes = (bytes & (FL_PREFIX - 1)) + 1;
+        if (!ev || load(s,pkt.start,ev->bytes,bytes)) { h->lost++; return TCX_NEXT; }
         ev->key = pkt.k;
         ev->abi = FL_OBS_ABI;
         ev->ordinal = order;
         ev->cookie = cookie;
         ev->born = born;
         ev->offset = offset;
-        ev->length = take;
-        if (output(&events,ev,FL_HEADER+take,0)) h->lost++;
-        else h->copies += take;
+        ev->length = bytes;
+        if (output(&events,ev,FL_HEADER+bytes,0)) h->lost++;
+        else h->copies += bytes;
     }
     return TCX_NEXT;
 }

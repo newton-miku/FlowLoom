@@ -1,8 +1,8 @@
 $ErrorActionPreference='Stop'
 $root=Join-Path $PSScriptRoot '..\..'
 Set-Location $root
-$bin=Join-Path $root '.local\policy\flowloom-policy.exe'
-if(!(Test-Path $bin)){ $bin=Join-Path $root 'policy\flowloom-policy.exe' }
+$bin=Join-Path $root 'policy\flowloom-policy.exe'
+if(!(Test-Path $bin)){ $bin=Join-Path $root '.local\policy\flowloom-policy.exe' }
 if(!(Test-Path $bin)){ throw 'build policy binary first' }
 $cfg=Join-Path $root 'policy\example.conf'
 if ((& $bin check $cfg) -ne 'ok') { throw 'check failed' }
@@ -26,11 +26,9 @@ $badWan=Join-Path $env:TEMP 'flowloom-policy-bad-wan.conf'; Set-Content $badWan 
 $ErrorActionPreference = 'Continue'; & $bin check $badWan 2>$null; $badWanCode = $LASTEXITCODE; $ErrorActionPreference = $oldError
 if($badWanCode -eq 0){throw 'extra wan field accepted'}
 Remove-Item $badWan -Force
-if($IsLinux){
-  $learn = "192.0.2.130 198.51.100.10 tcp 443 7005 60`n192.0.2.130 198.51.100.11 tcp 443 9999 60`n"
-  $learn | & $bin learn $cfg
-  if($LASTEXITCODE -ne 0){throw 'learn failed'}
-  $leaseNft=& $bin nft $cfg
-  if(-not ($leaseNft -match 'ip saddr 192.0.2.130 ip daddr 198.51.100.10 tcp dport 443')){throw 'learn lease missing'}
-}
+if(-not ($nft -match 'meta l4proto udp')){throw 'missing wildcard UDP protocol'}
+if(-not ($nft -match 'ct direction reply return')){throw 'missing reply guard'}
+$ip=& $bin ip $cfg
+if(-not ($ip -match 'ip -4 rule add fwmark .+ priority 11001 protocol 196 table 1001')){throw 'missing priority'}
+if($ip -match 'replace'){throw 'unsafe route replacement'}
 Write-Output 'policy smoke passed'

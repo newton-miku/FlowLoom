@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import re
 root = Path(__file__).resolve().parents[2]
 script = (root / "openwrt/root/usr/libexec/rpcd/flowloom").read_text(encoding="utf-8")
 for needle in ['status.json', 'records.json', 'catalog.json',
@@ -15,6 +14,8 @@ for action in ['status', 'plan', 'apply', 'stop']:
             f'"$POLICY_BIN" {action}' in script), action
 assert 'accepted by local controller' not in script
 assert 'policy) printf' not in script
+assert "jsonfilter -t" in script and 'printf "%b"' not in script
+assert 'sed -n' not in script[script.index('param()'):script.index('read_setting()')]
 print("rpc backend contract ok")
 
 

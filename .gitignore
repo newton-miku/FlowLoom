@@ -14,7 +14,9 @@ node_modules/
 ui/ui-generated.conf
 .local-input.txt
 .local-records.json*
-
-.local-input.txt
-.local-records.json*
+/app/flowloomd
+/engine/tests/engine_test
+/engine/tests/fl_test
+/observer/flowloom-observer
+/policy/flowloom-policy
 

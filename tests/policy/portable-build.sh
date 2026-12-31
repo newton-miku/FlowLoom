@@ -13,5 +13,5 @@ trap 'rm -f "$OUT"' EXIT INT TERM
   "$ROOT/policy/flowloom_policy.c" "$ROOT/policy/flowloom_policy_main.c" \
   ${LDFLAGS:-} -o "$OUT"
 "$OUT" check "$ROOT/policy/example.conf" >/dev/null
-"$OUT" ip "$ROOT/policy/example.conf" | grep -F 'ip rule add fwmark' >/dev/null
+"$OUT" ip "$ROOT/policy/example.conf" | grep -F 'ip -4 rule add fwmark 0x1000000/0xF000000 priority 11001 protocol 196 table 1001' >/dev/null
 echo 'policy portable build passed'

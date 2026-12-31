@@ -5,7 +5,7 @@
 static int usage(void)
 {
     fprintf(stderr, "usage: flowloom-policy check|plan|nft|ip|apply|reload|tick|learn|status CONFIG\n"
-                    "       flowloom-policy stop\n");
+                    "       flowloom-policy stop [CONFIG]\n");
     return 2;
 }
 
