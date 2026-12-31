@@ -27,7 +27,9 @@ fetch_part() {
     [ "$end" -lt "$size" ] || end=$((size - 1))
     file=$work/part.$part
     : >"$file"
+    ignored=0
     for attempt in 1 2 3 4 5 6; do
+        [ ! -e "$work/no-range" ] || return 0
         offset=$((start + $(wc -c <"$file")))
         echo "SDK part $((part + 1))/$parts, attempt $attempt, bytes $offset-$end"
         : >"$file.new"
@@ -38,7 +40,15 @@ fetch_part() {
             --speed-time 35 --speed-limit 1024 --max-filesize "$((end - offset + 1))" \
             --range "$offset-$end" -D "$file.headers" -o "$file.new" \
             -w '%{http_code}' "$base/$sdk.tar.zst") || :
-        if [ "$code" = 206 ] && tr -d '\r' <"$file.headers" |
+        # A mirror may consistently ignore Range. Never concatenate a 200
+        # body with partial bytes. Let the parent fetch one complete file.
+        if [ "$code" = 200 ]; then
+            ignored=$((ignored + 1))
+            if [ "$ignored" -ge 2 ]; then
+                : >"$work/no-range"
+                return 0
+            fi
+        elif [ "$code" = 206 ] && tr -d '\r' <"$file.headers" |
             grep -Eiq "^content-range: *bytes $offset-$end/$size$"; then
             bytes=$(wc -c <"$file.new")
             if [ "$bytes" -gt 0 ] && [ "$bytes" -le "$((end - offset + 1))" ]; then
@@ -63,12 +73,20 @@ done
 status=0
 for pid in $pids; do wait "$pid" || status=1; done
 pids=
-[ "$status" -eq 0 ] || exit 1
-part=0
-while [ "$part" -lt "$parts" ]; do
-    cat "$work/part.$part"
-    part=$((part + 1))
-done >"$work/archive"
+if [ -f "$work/no-range" ]; then
+    echo 'SDK server ignored Range repeatedly, fetching one complete archive'
+    code=$(curl -fsSL --proto '=https' --connect-timeout 15 --max-time 450 \
+        --speed-time 35 --speed-limit 1024 --max-filesize "$size" \
+        -o "$work/archive" -w '%{http_code}' "$base/$sdk.tar.zst")
+    [ "$code" = 200 ] || { echo "Unexpected SDK HTTP response $code" >&2; exit 1; }
+else
+    [ "$status" -eq 0 ] || exit 1
+    part=0
+    while [ "$part" -lt "$parts" ]; do
+        cat "$work/part.$part"
+        part=$((part + 1))
+    done >"$work/archive"
+fi
 verified "$work/archive" || { echo 'SDK integrity check failed' >&2; exit 1; }
 mv "$work/archive" "$out"
 echo "SDK verified ($size bytes)"

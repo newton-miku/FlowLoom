@@ -31,12 +31,16 @@ esac
 verify_packages() {
     cd "$work/$sdk"
     test -f "$work/build.ok"
+    commit=$(git -C "$ROOT" rev-parse --verify HEAD)
+    [ "$commit" = "$(cat "$work/source.commit")" ] || {
+        echo 'Source checkout changed between SDK build and verification' >&2
+        exit 1
+    }
     python3 -B "$ROOT/tests/openwrt/check_ipk.py" "$PWD" "$OUT"
     {
         echo "SDK=$sdk"
         echo "SDK_SHA256=$hash"
         echo "OPENWRT_BASE_REVISION=d9c5716d1d"
-        commit=$(git -C "$ROOT" rev-parse --verify HEAD)
         echo "SOURCE_COMMIT=$commit"
         cat feeds.conf
     } >"$OUT/BUILDINFO"
@@ -46,6 +50,7 @@ if [ "$1" = --verify ]; then
     verify_packages
     exit 0
 fi
+git -C "$ROOT" rev-parse --verify HEAD >"$work/source.commit"
 
 archive=${FLOWLOOM_SDK_ARCHIVE:-$work/$sdk.tar.zst}
 if [ -z "${FLOWLOOM_SDK_ARCHIVE:-}" ]; then
@@ -79,6 +84,9 @@ feed() {
 feed base openwrt d9c5716d1d75e652d57b42a514b20145a24eee18
 feed packages packages 953b6d47b4e9f0ad3c39547c6d3f9a828f10e206
 feed luci luci d88390be4ec9722cb427fee03368fc8c8582627d
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo '::group::SDK feed indexing and configuration (includes unrelated OpenWrt targets)'
+fi
 ./scripts/feeds update -i
 ./scripts/feeds install libbpf nftables ip-full iputils-ping luci-base rpcd jsonfilter flock
 ln -s "$ROOT/openwrt" package/flowloom
@@ -92,6 +100,8 @@ CONFIG_PACKAGE_flowloom-policy=m
 CONFIG_PACKAGE_luci-app-flowloom=m
 EOF
 make defconfig
+if [ "${GITHUB_ACTIONS:-}" = true ]; then echo '::endgroup::'; fi
+echo 'Validating FlowLoom package selections and dependencies'
 for pkg in flowloom-core flowloom-policy luci-app-flowloom libbpf ip-full iputils-ping \
            luci-base rpcd jsonfilter flock; do
     grep -E "^CONFIG_PACKAGE_$pkg=[ym]$" .config || {
