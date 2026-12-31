@@ -184,10 +184,15 @@ static int restore_detail(struct state *s)
     for (unsigned i = 0; i < count; ++i) {
         if (!fgets(line, sizeof(line), in)) { fclose(in); return 0; }
         line[strcspn(line, "\r\n")] = 0;
-        char *field[14] = {0}, *save = NULL, *p = strtok_r(line, "\t", &save);
+        char *field[14] = {0}, *p = line;
         unsigned n = 0;
-        while (p && n < 14) { field[n++] = p; p = strtok_r(NULL, "\t", &save); }
-        if (n != 14 || !field[0][0] || !field[1][0]) { fclose(in); return 0; }
+        while (p && n < 14) {
+            field[n++] = p;
+            char *sep = strchr(p, '\t');
+            if (!sep) { p = NULL; break; }
+            *sep = 0; p = sep + 1;
+        }
+        if (p || n != 14 || !field[0][0] || !field[1][0]) { fclose(in); return 0; }
         struct detail *d = &restored[i];
         d->key.family = strchr(field[0], ':') ? 6 : 4;
         int af = d->key.family == 4 ? AF_INET : AF_INET6;
