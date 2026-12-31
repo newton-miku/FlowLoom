@@ -9,6 +9,7 @@ STATE=${FLOWLOOM_POLICY_STATE:-/var/run/flowloom-policy/state}
 probe_pid=
 probe_log=
 probe_error=
+probe_done=
 finish_probe() {
     probe_error=
     if ! wait "$probe_pid"; then
@@ -16,6 +17,7 @@ finish_probe() {
         probe_error="tick failed: ${detail:-no diagnostic}"
     fi
     probe_pid=
+    rm -f "$probe_done"
 }
 cleanup() {
     # The controller abandons the rest of a probe pass after stop/reload.
@@ -25,6 +27,7 @@ cleanup() {
         [ -z "$probe_error" ] || printf 'flowloom monitor: %s\n' "$probe_error" >&2
     fi
     if [ -n "$probe_log" ]; then rm -f "$probe_log"; fi
+    if [ -n "$probe_done" ]; then rm -f "$probe_done"; fi
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM
@@ -41,7 +44,7 @@ report() {
 
 while :; do
     grep -qx 'active=1' "$STATE" 2>/dev/null || exit 0
-    if [ -n "$probe_pid" ] && ! kill -0 "$probe_pid" 2>/dev/null; then
+    if [ -n "$probe_pid" ] && [ -e "$probe_done" ]; then
         finish_probe
     fi
     if [ ! -x "$BIN" ] || [ ! -r "$CONFIG" ]; then
@@ -68,7 +71,9 @@ while :; do
             if [ -z "$probe_log" ]; then
                 probe_log=$(mktemp "${STATE%/*}/monitor.XXXXXX")
             fi
-            "$BIN" tick "$CONFIG" </dev/null >"$probe_log" 2>&1 &
+            probe_done="$probe_log.done"
+            rm -f "$probe_done"
+            ( set +e; "$BIN" tick "$CONFIG" </dev/null >"$probe_log" 2>&1; rc=$?; echo "$rc" >"$probe_done"; exit "$rc" ) &
             probe_pid=$!
         elif detail=$("$BIN" tick "$CONFIG" 2>&1); then
             probe_error=
