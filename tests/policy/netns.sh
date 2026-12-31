@@ -9,10 +9,13 @@ done
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 BIN=${FLOWLOOM_POLICY_BIN:-$ROOT/policy/flowloom-policy}
 [ -x "$BIN" ] || { echo "build flowloom-policy first" >&2; exit 2; }
+[ -x "$ROOT/app/flowloomd" ] || { echo "build flowloomd first with make -C app all" >&2; exit 2; }
+[ -r "$ROOT/engine/build/services.flr" ] || { echo "missing service catalogue" >&2; exit 2; }
 TMP=$(mktemp -d)
 cleanup() { status=$?; set +e; rm -rf "$TMP"; exit "$status"; }
 trap cleanup EXIT INT TERM
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/udp_probe.c" -o "$TMP/udp-probe"
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "$ROOT/tests/policy/tcp_learning.c" -o "$TMP/tcp-learning"
 cat >"$TMP/policy.conf" <<'EOF'
 lan lan 192.0.2.0/24
 reserves 24 1000 9000
@@ -154,6 +157,64 @@ grep -Fx 'active=1' /var/run/flowloom-policy/state >/dev/null || fail "state ina
 grep -E '^topology_hash=[0-9A-Fa-f]{8}$' /var/run/flowloom-policy/state >/dev/null || fail "topology hash missing"
 "$BIN" apply "$CFG"
 test "$(ip -4 rule show priority 9002 | grep -c 'lookup 1002')" = 1 || fail "duplicate rule after second apply"
+# A health probe may block for one second per endpoint. It must never hold the
+# operation lock while doing so, otherwise stop/reload could not recover.
+cp "$CFG" "$CFG.probe"
+printf '%s\n' 'probe 1 198.51.100.99' >> "$CFG.probe"
+"$BIN" reload "$CFG.probe"
+assert_no "$BIN" tick "$CFG"
+assert_no "$BIN" learn "$CFG" </dev/null
+cat > "$CFG.bin/ping" <<'WRAP'
+#!/bin/sh
+: > "$GATE.started"
+i=0
+while [ ! -e "$GATE.release" ] && [ "$i" -lt 200 ]; do
+    sleep 0.05
+    i=$((i+1))
+done
+exit 1
+WRAP
+chmod 0755 "$CFG.bin/ping"
+start_probe() {
+    rm -f "$CFG.ping.started" "$CFG.ping.release"
+    env GATE="$CFG.ping" PATH="$CFG.bin:$SAVED_PATH" "$BIN" tick "$CFG.probe" &
+    tick_pid=$!
+    trap 'touch "$CFG.ping.release"; wait "$tick_pid" || true' EXIT
+    i=0
+    while [ ! -e "$CFG.ping.started" ] && [ "$i" -lt 100 ]; do
+        sleep 0.05
+        i=$((i+1))
+    done
+    test -e "$CFG.ping.started" || fail "tick did not enter blocking probe"
+}
+finish_probe() {
+    touch "$CFG.ping.release"
+    wait "$tick_pid" || fail "blocked tick failed"
+    trap - EXIT
+}
+start_probe
+assert_no "$BIN" tick "$CFG.probe"
+"$BIN" reload "$CFG.probe" || fail "identical reload blocked behind probe"
+finish_probe
+test ! -e "$RUN/health" || fail "stale probe changed health after identical reload"
+start_probe
+"$BIN" stop "$CFG.probe" || fail "stop blocked behind probe"
+"$BIN" apply "$CFG.probe" || fail "reapply after stop failed"
+finish_probe
+test ! -e "$RUN/health" || fail "old probe changed new policy after stop and apply"
+start_probe
+printf '%s\n' '192.0.2.2 198.51.100.33 tcp 443 1001 60' | "$BIN" learn "$CFG.probe"
+finish_probe
+grep -Fx '1 0' "$RUN/health" >/dev/null || fail "current probe result was dropped"
+nft list table inet flowloom | grep -F '198.51.100.33' >/dev/null || fail "tick lost a concurrent lease"
+start_probe
+"$BIN" stop "$CFG.probe" || fail "stop blocked behind health probe"
+finish_probe
+test ! -e "$RUN/state" && test ! -e "$RUN/health" || fail "stale tick recreated state after stop"
+assert_no nft list table inet flowloom
+echo 'probe concurrency passed: duplicate tick, reload, reapply, concurrent learning, stop'
+"$BIN" apply "$CFG" || fail "reapply after probe lock test"
+fail_mode all tick "$CFG"
 for i in 1 2 3; do "$BIN" tick "$CFG"; done
 test "$(grep -c '^active=' "$RUN/state")" = 1 || fail "state grew during tick"
 test "$(wc -l < "$RUN/state")" -eq 5 || fail "unbounded state file"
@@ -222,6 +283,7 @@ pair() {
 ip -n fl_client link set lo up
 ip -n fl_peer link set lo up
 pair lanp cl fl_client 192.0.2.129/25 192.0.2.130/25
+ip -n fl_client addr add 192.0.2.131/25 dev cl
 pair wa pa fl_peer 198.51.100.1/24 198.51.100.2/24
 pair wb pb fl_peer 203.0.113.1/24 203.0.113.2/24
 ip -n fl_client route add default via 192.0.2.129
@@ -245,6 +307,11 @@ table inet fixture {
         type nat hook postrouting priority srcnat; policy accept;
         oifname { "wa", "wb" } masquerade
     }
+    chain verify_nat {
+        type filter hook postrouting priority 110; policy accept;
+        oifname "wa" tcp dport 80 ip saddr != 198.51.100.1 drop
+        oifname "wb" tcp dport 80 ip saddr != 203.0.113.1 drop
+    }
 }
 TEST_NAT
 cat > "$CFG.live" <<'LIVE'
@@ -258,6 +325,18 @@ service 1001 second
 default primary
 LIVE
 "$BIN" apply "$CFG.live"
+STATE=$(dirname "$CFG")/daemon
+"$ROOT/app/flowloomd" --profile tiny --interface lanp --learning --http \
+    --state-dir "$STATE" --rules "$ROOT/engine/build/services.flr" &
+daemon=$!
+trap 'kill "$daemon" 2>/dev/null || true; wait "$daemon" 2>/dev/null || true' EXIT
+for i in 1 2 3 4 5; do test -S "$STATE/events.sock" && break; sleep 1; done
+test -S "$STATE/events.sock" || fail "flowloomd socket not ready"
+"$(dirname "$CFG")/tcp-learning" "$BIN" "$CFG.live" "$STATE/events.sock" \
+    "$STATE/learn.txt" "$CFG.snapshot"
+kill "$daemon"
+wait "$daemon"
+trap - EXIT
 ip netns exec fl_peer "$PROBE" peer > "$CFG.ready" &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
@@ -272,15 +351,15 @@ client 43001 2
 client 43001 2
 client 43002 1
 sed 's/default primary/default balance/' "$CFG.live" > "$CFG.dual"
+printf '%s\n' 'probe 1 198.51.100.99' >> "$CFG.dual"
 "$BIN" reload "$CFG.dual"
 client balance
 # An unreachable probe removes WAN1 from new decisions. Established WAN1
 # sessions retain their mark even when the health snapshot changes.
-printf '%s\n' 'probe 1 198.51.100.99' >> "$CFG.live"
-"$BIN" tick "$CFG.live" >/dev/null 2>&1
+"$BIN" tick "$CFG.dual" >/dev/null 2>&1
 client 43003 2
 client 43000 1
-"$BIN" stop "$CFG.live"
+"$BIN" stop "$CFG.dual"
 echo 'policy netns smoke passed'
 EOF
 chmod 0755 "$TMP/in-netns.sh"

@@ -117,21 +117,31 @@ write_settings() {
 }
 
 policy_status() {
-    state='{"active":false,"lines":[]}'
+    installed=false
+    [ ! -x "$POLICY_BIN" ] || installed=true
+    state=null
+    error=
     config=
-    if [ -r "$POLICY_CONFIG" ]; then
-        config=$(cat "$POLICY_CONFIG" && printf .) || fail "无法读取策略配置"
-        config=${config%.}
-        if [ -x "$POLICY_BIN" ]; then
-            state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null) || fail "无法读取策略状态"
+    if [ "$installed" = true ]; then
+        if [ ! -f "$POLICY_CONFIG" ] || ! config=$(cat "$POLICY_CONFIG" && printf .); then
+            config=
+            error="无法读取策略配置，仍可停止接管"
+        else
+            config=${config%.}
+            if ! state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null); then
+                state=null
+                error="无法读取策略状态，请检查配置或停止接管"
+            fi
         fi
     fi
-    printf '{"config":"%s","state":%s}\n' "$(json_escape "$config")" "$state"
+    printf '{"installed":%s,"config":"%s","state":%s,"error":"%s"}\n' \
+        "$installed" "$(json_escape "$config")" "$state" "$(json_escape "$error")"
 }
 
 policy_active() {
-    [ -r "$POLICY_CONFIG" ] || return 1
-    state=$("$POLICY_BIN" status "$POLICY_CONFIG" 2>/dev/null) || fail "无法读取原策略状态"
+    # Query journal activity with the checked candidate so a malformed or
+    # deleted editable file can be repaired by applying a valid replacement.
+    state=$("$POLICY_BIN" status "$tmp" 9>&- 2>/dev/null) || fail "无法读取原策略状态"
     active=$(printf '%s' "$state" | jsonfilter -t '@.active' -e '@.active' 2>/dev/null) ||
         fail "策略状态格式无效"
     case "$active" in
@@ -141,19 +151,49 @@ policy_active() {
     esac
 }
 
+route_lock() {
+    [ ! -L "$RUNDIR" ] && mkdir -p "$RUNDIR" || fail "策略运行目录不可用"
+    [ ! -L "$RUNDIR/route.lock" ] || fail "策略操作锁不可用"
+    exec 9>>"$RUNDIR/route.lock"
+    flock -n 9 || fail "其他策略操作正在进行，请稍后重试"
+}
+
+policy_write() {
+    # The shell holds the RPC transaction lock through publication and init.
+    # No worker inherits it. Only retry a known pre-mutation lock failure.
+    POLICY_DIAGNOSTIC=$("$POLICY_BIN" "$@" 9>&- 2>&1) && return 0
+    if [ "$POLICY_DIAGNOSTIC" = "flowloom-policy: policy lock unavailable or another operation in progress" ]; then
+        sleep 1
+        POLICY_DIAGNOSTIC=$("$POLICY_BIN" "$@" 9>&- 2>&1) && return 0
+    fi
+    return 1
+}
+
+abort_new_policy() {
+    if [ "$operation" = apply ]; then
+        policy_write stop || fail "$1，撤销失败，请重试停止接管"
+        if [ -x "$POLICY_INIT" ]; then
+            "$POLICY_INIT" stop monitor 9>&- >/dev/null 2>&1 ||
+                fail "$1，本次接管已撤销，但健康监控停止失败"
+        fi
+        fail "$1，本次接管已撤销"
+    fi
+    fail "策略已重载，但$1"
+}
+
 route_call() {
     param action string
     action=$value
     [ -x "$POLICY_BIN" ] || fail "未安装策略模块"
     case "$action" in
         stop)
-            if [ -r "$POLICY_CONFIG" ]; then
-                "$POLICY_BIN" stop "$POLICY_CONFIG" >/dev/null 2>&1 || fail "策略停止失败"
-            else
-                "$POLICY_BIN" stop >/dev/null 2>&1 || fail "策略停止失败"
-            fi
+            # Stop uses the controller's saved topology. The editable config
+            # can be malformed or changed since apply and must never prevent
+            # rollback of routes owned by the active journal.
+            route_lock
+            policy_write stop || fail "策略停止失败，请稍后重试。${POLICY_DIAGNOSTIC:-}"
             if [ -x "$POLICY_INIT" ]; then
-                "$POLICY_INIT" stop monitor >/dev/null 2>&1 ||
+                "$POLICY_INIT" stop monitor 9>&- >/dev/null 2>&1 ||
                     fail "策略接管已停止，但健康监控停止失败"
             fi
             ok "策略接管已停止"
@@ -173,6 +213,8 @@ route_call() {
         tmp=$(mktemp "$RUNDIR/rpc-policy.XXXXXX") || fail "无法创建预览文件"
     else
         # Stage on the destination filesystem so the final rename is atomic.
+        [ -x "$POLICY_INIT" ] || fail "缺少策略监控服务，未应用"
+        [ ! -d "$POLICY_CONFIG" ] || fail "策略路径不能是目录"
         mkdir -p "$(dirname "$POLICY_CONFIG")"
         tmp=$(mktemp "$POLICY_CONFIG.tmp.XXXXXX") || fail "无法创建策略文件"
     fi
@@ -183,16 +225,16 @@ route_call() {
         return
     fi
     "$POLICY_BIN" check "$tmp" >/dev/null 2>&1 || fail "策略校验失败"
+    route_lock
     if policy_active; then
-        "$POLICY_BIN" reload "$tmp" >/dev/null 2>&1 || fail "策略重载失败，原配置未改动"
+        operation=reload
+        policy_write reload "$tmp" || fail "策略重载失败，原配置未改动"
     else
-        "$POLICY_BIN" apply "$tmp" >/dev/null 2>&1 || fail "策略应用失败，原配置未改动"
+        operation=apply
+        policy_write apply "$tmp" || fail "策略应用失败，原配置未改动"
     fi
-    mv "$tmp" "$POLICY_CONFIG" || fail "策略已应用但配置保存失败"
-    if [ -x "$POLICY_INIT" ]; then
-        "$POLICY_INIT" start >/dev/null 2>&1 ||
-            fail "策略已应用，但健康监控启动失败"
-    fi
+    mv "$tmp" "$POLICY_CONFIG" || abort_new_policy "配置保存失败"
+    "$POLICY_INIT" start 9>&- >/dev/null 2>&1 || abort_new_policy "健康监控启动失败"
     ok "策略已应用"
 }
 

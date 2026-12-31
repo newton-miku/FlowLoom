@@ -22,6 +22,8 @@ DAEMON = ROOT / "app/flowloomd"
 RULES = ROOT / "engine/build/services.flr"
 SERVER = "192.0.2.1"
 CLIENT = "192.0.2.2"
+SERVER6 = "2001:db8::1"
+CLIENT6 = "2001:db8::2"
 DNS = {"119.29.29.29": 2001, "223.5.5.5": 2002}
 REQUEST = b"GET / HTTP/1.1\r\nHost: api.github.com\r\n\r\n"
 RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
@@ -63,7 +65,7 @@ def stop(proc):
 
 
 @contextmanager
-def network():
+def network(*, dual_stack=False):
     # Nothing below runs in the host network namespace. Keep namespace handles
     # in /proc only, with no named namespaces, mounts or host-side veth.
     netns()
@@ -98,12 +100,16 @@ def network():
 
         ip("link", "set", "lo", "up")
         ip("addr", "add", f"{SERVER}/24", "dev", "lan")
+        if dual_stack:
+            ip("-6", "addr", "add", f"{SERVER6}/64", "dev", "lan", "nodad")
         ip("link", "set", "lan", "up")
         for addr in DNS:
             ip("addr", "add", f"{addr}/32", "dev", "lo")
         with as_client():
             ip("link", "set", "lo", "up")
             ip("addr", "add", f"{CLIENT}/24", "dev", "peer")
+            if dual_stack:
+                ip("-6", "addr", "add", f"{CLIENT6}/64", "dev", "peer", "nodad")
             ip("link", "set", "peer", "up")
             # The public service addresses terminate on the isolated server.
             # Neither namespace has a default route or any external interface.
@@ -156,21 +162,28 @@ def ready(state, daemon, observer):
 
 def exchange(sender, receiver, payload):
     sender.sendall(payload)
-    assert receiver.recv(len(payload), socket.MSG_WAITALL) == payload
+    # A timeout-mode socket may short-read even with MSG_WAITALL.
+    received = bytearray()
+    while len(received) < len(payload):
+        part = receiver.recv(len(payload) - len(received))
+        assert part, "unexpected EOF"
+        received.extend(part)
+    assert received == payload
 
 
 @contextmanager
-def tcp(as_client, port, payload):
+def tcp(as_client, port, payload, address=SERVER):
+    family = socket.AF_INET6 if address == SERVER6 else socket.AF_INET
     with ExitStack() as stack:
-        listener = stack.enter_context(socket.socket())
+        listener = stack.enter_context(socket.socket(family))
         listener.settimeout(5)
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind((SERVER, port))
+        listener.bind((address, port))
         listener.listen()
         with as_client():
-            client = stack.enter_context(socket.socket())
+            client = stack.enter_context(socket.socket(family))
             client.settimeout(5)
-            client.connect((SERVER, port))
+            client.connect((address, port))
         server = stack.enter_context(listener.accept()[0])
         server.settimeout(5)
         exchange(client, server, payload)
@@ -212,41 +225,44 @@ def verify_observation(state, as_client):
         with tcp(as_client, 80, REQUEST) as (client, server):
             with tcp(as_client, 443, client_hello("api.github.com")):
                 pass
+            with tcp(as_client, 80, REQUEST, SERVER6):
+                pass
             for addr in DNS:
                 udp(as_client, addr)
-            first = checked(status, lambda s: s["stats"]["flows"] >= 4, daemon, observer)
-            assert first["stats"]["known"] == first["stats"]["flows"] == 4, first
+            first = checked(status, lambda s: s["stats"]["flows"] >= 5, daemon, observer)
+            assert first["stats"]["known"] == first["stats"]["flows"] == 5, first
             assert first["stats"]["orphaned"] == first["stats"]["dropped"] == 0, first
             assert int(first["stats"]["packets"]) >= 10, first
-            assert first["health"]["started"] == 4, first
-            rows = checked(records, lambda r: len(r["rows"]) >= 4, daemon, observer)["rows"]
-            assert len(rows) == 4, rows
+            assert first["health"]["started"] == 5, first
+            rows = checked(records, lambda r: len(r["rows"]) >= 5, daemon, observer)["rows"]
+            assert len(rows) == 5, rows
             for row in rows:
-                assert row["client"] == CLIENT, row
+                assert row["client"] == (CLIENT6 if row["dst"] == SERVER6 else CLIENT), row
                 assert int(row["up_bytes"]) > 0 and int(row["down_bytes"]) > 0, row
                 if row["dst"] in DNS:
                     assert row["id"] == DNS[row["dst"]] and row["port"] == 53, row
                     assert row["proto"] == "udp" and not row["host"], row
                 else:
-                    assert row["dst"] == SERVER and row["id"] == 1001, row
+                    assert row["dst"] in {SERVER, SERVER6} and row["id"] == 1001, row
                     assert row["host"] == "api.github.com", row
                     assert row["evidence"] == {80: "http_host", 443: "tls_sni"}[row["port"]], row
-            assert {r["dst"] for r in rows} == {SERVER, *DNS}, rows
+            assert {r["dst"] for r in rows} == {SERVER, SERVER6, *DNS}, rows
             assert {r["port"] for r in rows} == {53, 80, 443}, rows
-            old = next(row for row in rows if row["port"] == 80)
+            old = next(row for row in rows if row["port"] == 80 and row["dst"] == SERVER)
             # The classification window has closed. Additional payload must
             # advance this row's two byte counters without creating a new flow.
             exchange(client, server, REQUEST)
             exchange(server, client, RESPONSE)
             checked(records, lambda r: any(
-                x["port"] == 80 and int(x["up_bytes"]) >= int(old["up_bytes"]) + len(REQUEST)
+                x["port"] == 80 and x["dst"] == SERVER and x["sport"] == old["sport"]
+                and int(x["up_bytes"]) >= int(old["up_bytes"]) + len(REQUEST)
                 and int(x["down_bytes"]) >= int(old["down_bytes"]) + len(RESPONSE)
                 for x in r["rows"]), daemon, observer)
             more = checked(status, lambda s: int(s["stats"]["packets"]) >
                            int(first["stats"]["packets"]), daemon, observer)
-            assert more["stats"]["flows"] == more["stats"]["known"] == 4, more
+            assert more["stats"]["flows"] == more["stats"]["known"] == 5, more
             assert more["stats"]["orphaned"] == more["stats"]["dropped"] == 0, more
-            assert sum(s["flows"] for s in more["services"]) == 4, more
+            assert sum(s["flows"] for s in more["services"]) == 5, more
 
         # New event consumer on the same socket path. Existing endpoint flows
         # must be finalized again before any subsequent meter messages.
@@ -263,7 +279,7 @@ def verify_observation(state, as_client):
             pass
         checked(records, lambda r: any(x["id"] == 1001 and x["port"] == 80
                                       for x in r["rows"]), daemon, observer)
-        print("TCX observation passed: HTTP, TLS, two UDP DNS endpoints, meters and restarts")
+        print("TCX observation passed: IPv4, IPv6, HTTP, TLS, two UDP DNS endpoints, meters and restarts")
 
 
 def verify_count(path, as_client):
@@ -302,7 +318,7 @@ def main():
     for path in (OBSERVER, OBJECT, DAEMON, RULES):
         if not path.is_file():
             raise SystemExit(f"missing build input: {path}")
-    with network() as as_client, tempfile.TemporaryDirectory(prefix="fl-tcx-") as td:
+    with network(dual_stack=True) as as_client, tempfile.TemporaryDirectory(prefix="fl-tcx-") as td:
         verify_observation(Path(td) / "state", as_client)
         verify_count(Path(td) / "count.sock", as_client)
 

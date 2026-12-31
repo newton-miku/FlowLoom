@@ -29,3 +29,16 @@ CPU busy, packet rate and hardware-offload hit rate at each profile. The
 repository's Windows tests validate bounded allocation logic and the isolated
 Linux CI validates policy syntax. Real router measurements remain hardware
 specific and must be collected before enabling a profile permanently.
+
+### Linux 6.6 measurement
+
+The following values were measured in a no-disk QEMU guest with Linux 6.6.142, two virtual CPUs and real TCX attachment. The daemon was filled with twice the configured flow count and the observer used the real BPF maps. RSS is process resident memory. memlock is the BPF map estimate reported by proc fdinfo and must not be added to RSS as if it were a second physical allocation.
+
+| profile | guest RAM | daemon RSS | observer RSS | BPF map memlock |
+| --- | ---: | ---: | ---: | ---: |
+| tiny | 128 MiB | 608 KiB | 1,544 KiB | 264 KiB |
+| small | 256 MiB | 1,448 KiB | 1,768 KiB | 791 KiB |
+| medium | 512 MiB | 2,568 KiB | 2,092 KiB | 1,495 KiB |
+| large | 1 GiB | 13,652 KiB | 6,576 KiB | 11,351 KiB |
+
+These are software-path measurements under synthetic load. They exclude conntrack, kernel networking slabs, LuCI, dnsmasq and vendor acceleration buffers. A 128 MiB device should start with tiny and count mode if its firmware has little free memory. A target router must still be measured with its own kernel, CPU count and hardware-offload configuration.

@@ -97,12 +97,35 @@ async function test() {
     assert.match(root.innerHTML, /请先填写策略配置/);
     root.querySelector = () => ({ value: built });
     window.confirm = () => true;
-    api.route = () => ({ ok: false, message: '策略已应用，但健康监控启动失败' });
+    api.route = () => ({ ok: false, message: '策略已重载，但健康监控启动失败' });
     api.policy = () => ({ state: { active: true, lines: [] }, config: built });
     await app.action('route-apply');
-    assert.match(root.innerHTML, /策略已应用，但健康监控启动失败/);
+    assert.match(root.innerHTML, /策略已重载，但健康监控启动失败/);
     assert.match(root.innerHTML, /当前已接管/);
     assert.ok(!root.innerHTML.includes('data-fl-preview'));
+    api.policy = () => ({ installed: false, state: null });
+    await app.refresh();
+    assert.ok(!root.innerHTML.includes('data-fl-tab="routes"'));
+    api.status = () => ({ online: true, capabilities: { policy: false } });
+    api.policy = () => ({ installed: true, error: '<broken>', state: null });
+    await app.refresh();
+    assert.match(root.innerHTML, /data-fl-tab="routes"/);
+    app.state.tab = 'routes';
+    app.render();
+    assert.match(root.innerHTML, /接管状态未知/);
+    assert.match(root.innerHTML, /&lt;broken&gt;/);
+    assert.match(root.innerHTML, /data-fl-action="route-stop"/);
+    api.status = () => ({ online: true, capabilities: { policy: true } });
+    api.policy = () => Promise.reject(new Error('rpc failed'));
+    await app.refresh();
+    assert.match(root.innerHTML, /无法读取策略状态/);
+    assert.match(root.innerHTML, /data-fl-action="route-stop"/);
+    let privateReads = 0;
+    api.records = api.policy = api.settings = () => { privateReads++; return {}; };
+    app.canWrite = false;
+    await app.refresh();
+    assert.equal(privateReads, 0);
+    assert.ok(!root.innerHTML.includes('data-fl-tab="routes"'));
   } finally {
     app.destroy();
   }

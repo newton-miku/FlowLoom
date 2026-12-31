@@ -14,7 +14,7 @@ data without the policy module.
 
 ## Status
 
-This repository is an active engineering preview. The offline engine and rule reader are testable on a normal C11 compiler. The policy compiler is testable in dry-run mode. Hardware acceleration, TCX attachment, HNAT/WED visibility, multi-WAN throughput and application accuracy remain hardware-specific acceptance items.
+This repository is an active engineering preview. Checked-in CI now runs the offline engine, real Linux TCX attachment, isolated nftables policy tests, OpenWrt lifecycle tests and a real OpenWrt 24.10.5 Filogic SDK package build. The software and SDK jobs validate compatibility. Hardware acceleration, HNAT/WED visibility, multi-WAN throughput and application accuracy remain hardware-specific acceptance items.
 
 ## Build
 
@@ -87,4 +87,4 @@ Contributions should include a reproducible test and a statement that no private
 
 ## Validation boundary
 
-The checked-in automated tests run on Windows with a strict MinGW C11 compiler, deterministic synthetic input, rule compilation, policy text generation and UI contract checks. The current workspace does not have a usable WSL distribution or a Linux nftables/QEMU execution for this new tree. `policy apply`/`reload`, TCX attachment, hardware offload visibility, and real C8 throughput remain unverified until the binaries are run in an isolated Linux router or VM. The project does not claim production support for those paths yet.
+The checked-in automated tests run on Windows with a strict MinGW C11 compiler and on Ubuntu 24.04 with deterministic synthetic input, real TCX attachment, nftables namespaces, service lifecycle checks and the pinned OpenWrt SDK. The isolated Linux tests use disposable namespaces and QEMU RAM guests. They do not validate a particular C8 board, hardware NAT/WED visibility, forwarding throughput or production application precision. Those require a target-router acceptance report before enabling observation or policy permanently.

@@ -6,16 +6,77 @@ BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
 CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
 SNAPSHOT=${FLOWLOOM_RUNDIR:-/var/run/flowloom}/learn.txt
 STATE=${FLOWLOOM_POLICY_STATE:-/var/run/flowloom-policy/state}
+probe_pid=
+probe_log=
+probe_error=
+finish_probe() {
+    probe_error=
+    if ! wait "$probe_pid"; then
+        detail=$(cat "$probe_log")
+        probe_error="tick failed: ${detail:-no diagnostic}"
+    fi
+    probe_pid=
+}
+cleanup() {
+    # The controller abandons the rest of a probe pass after stop/reload.
+    # Never kill it halfway through a kernel transaction.
+    if [ -n "$probe_pid" ]; then
+        finish_probe
+        [ -z "$probe_error" ] || printf 'flowloom monitor: %s\n' "$probe_error" >&2
+    fi
+    if [ -n "$probe_log" ]; then rm -f "$probe_log"; fi
+}
+trap cleanup EXIT
 trap 'exit 0' INT TERM
 
-while grep -qx 'active=1' "$STATE" 2>/dev/null; do
+# Keep a temporary lock conflict or a package upgrade from exhausting procd's
+# respawn budget. Log transitions, including recovery, instead of repeating
+# the same error every five seconds.
+last_error=
+report() {
+    [ "$last_error" != "$1" ] || return 0
+    last_error=$1
+    printf 'flowloom monitor: %s\n' "${last_error:-recovered}" >&2
+}
+
+while :; do
+    grep -qx 'active=1' "$STATE" 2>/dev/null || exit 0
+    if [ -n "$probe_pid" ] && ! kill -0 "$probe_pid" 2>/dev/null; then
+        finish_probe
+    fi
+    if [ ! -x "$BIN" ] || [ ! -r "$CONFIG" ]; then
+        report "policy executable or configuration unavailable${probe_error:+, $probe_error}"
+        sleep 5
+        continue
+    fi
     # The controller checks the opened file's age and deducts it from TTL.
     # The producer replaces learn.txt atomically. Missing data revokes leases.
     if [ -r "$SNAPSHOT" ] && [ ! -L "$SNAPSHOT" ] && [ -f "$SNAPSHOT" ]; then
-        "$BIN" learn "$CONFIG" <"$SNAPSHOT"
+        input=$SNAPSHOT
     else
-        "$BIN" learn "$CONFIG" </dev/null
+        input=/dev/null
     fi
-    "$BIN" tick "$CONFIG"
+    error=
+    if ! detail=$("$BIN" learn "$CONFIG" 2>&1 <"$input"); then
+        error="learn failed: ${detail:-no diagnostic}"
+    fi
+    grep -qx 'active=1' "$STATE" 2>/dev/null || exit 0
+    if [ -z "$probe_pid" ]; then
+        # Several timed-out pings can exceed the lease refresh interval.
+        # Keep at most one probe in flight while learn continues every pass.
+        if grep -Eq '^[[:space:]]*probe[[:space:]]' "$CONFIG"; then
+            if [ -z "$probe_log" ]; then
+                probe_log=$(mktemp "${STATE%/*}/monitor.XXXXXX")
+            fi
+            "$BIN" tick "$CONFIG" </dev/null >"$probe_log" 2>&1 &
+            probe_pid=$!
+        elif detail=$("$BIN" tick "$CONFIG" 2>&1); then
+            probe_error=
+        else
+            probe_error="tick failed: ${detail:-no diagnostic}"
+        fi
+    fi
+    [ -z "$probe_error" ] || error="${error:+$error, }$probe_error"
+    report "$error"
     sleep 5
 done

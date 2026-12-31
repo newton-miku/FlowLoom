@@ -15,7 +15,7 @@ connection marks and route-table choices.
 
 ## Process boundary
 
-`flowloom-observed` owns BPF link and map file descriptors. `flowloom-engine` is
+`flowloom-observer` owns BPF link and map file descriptors. `flowloomd` is
 a bounded, privilege-separated consumer. `flowloom-policy` is optional and is
 the only writer for its reserved mark mask and route tables. If it is absent,
 recognition remains usable for statistics and external policy consumers.

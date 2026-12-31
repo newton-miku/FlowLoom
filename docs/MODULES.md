@@ -42,13 +42,9 @@ make policy     # optional nftables/iproute2 policy controller
 make all        # both groups
 ```
 
-The OpenWrt package may expose separate packages in the future. The current
-repository keeps one source tree so that the public ABI and test fixtures are
-shared.
-
 The OpenWrt packaging now exposes that split directly. `flowloom-core` contains
-the observer-facing recognition runtime, record consumer, RPC read surface and
-init service. It has no nftables or policy-routing dependency. `flowloom-policy`
+the observer-facing recognition runtime, record consumer and init service. The
+LuCI package provides the RPC read surface. Core has no nftables or policy-routing dependency. `flowloom-policy`
 depends on the core package plus nftables and ip-full, and installs the separate
 policy controller and its opt-in init service. Installing or stopping the policy
 package does not stop recognition. The core service also does not disable

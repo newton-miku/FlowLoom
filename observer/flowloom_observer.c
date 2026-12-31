@@ -16,12 +16,12 @@
 #include <time.h>
 #include <unistd.h>
 #include "event_abi.h"
+#include "delivery.h"
 
 #define BATCH 64u
 #define TICK_NS FL_WINDOW_NS
 #define HORIZON_NS (FL_WINDOW_NS + FL_WINDOW_NS / 10)
 #define DRAIN_NS (TICK_NS / 40)
-#define MAX_PROBE 16u
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static volatile sig_atomic_t stop;
@@ -33,10 +33,6 @@ static const struct profile profiles[] = {
     {"medium", 8192, 64, 65536}, {"large", 65536, 256, 262144},
 };
 
-// Cookies are unique within one loader lifetime (per-CPU serial and CPU ID).
-// A cache eviction can resend a final. The daemon applies cumulative counters
-// and only classifies the first final for a given generation.
-struct delivery { fl_u64 cookie, born, up, down, seen; };
 struct observer {
     const struct profile *profile;
     const char *socket_path;
@@ -199,28 +195,11 @@ static int send_meter(struct observer *o, const struct fl_key *k,
     return deliver(o, line, (size_t)n + more, 1);
 }
 
-static struct delivery *delivery_slot(struct observer *o, const struct fl_meter *m)
-{
-    unsigned mask = o->profile->slots * 2u - 1u;
-    fl_u64 h = m->cookie ^ m->born;
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdull;
-    h ^= h >> 33;
-    struct delivery *old = NULL;
-    for (unsigned i = 0; i < MAX_PROBE; ++i) {
-        struct delivery *d = &o->sent[((unsigned)h + i) & mask];
-        if (d->cookie == m->cookie && d->born == m->born) return d;
-        if (!old || d->seen < old->seen) old = d;
-        if (!d->cookie) break;
-    }
-    return old;
-}
-
 static void publish_one(struct observer *o, const struct fl_key *k,
                         const struct fl_meter *m, fl_u64 now)
 {
     if (!m->cookie || now < m->born || now - m->born < HORIZON_NS) return;
-    struct delivery *d = delivery_slot(o, m);
+    struct delivery *d = delivery_slot(o->sent, o->profile->slots, m);
     int known = d->cookie == m->cookie && d->born == m->born;
     if (known) d->seen = now;
     if (!o->congested && (!known || d->up != m->up_bytes || d->down != m->down_bytes) &&

@@ -18,6 +18,9 @@ procd_set_param() {
     fi
 }
 procd_close_instance() { :; }
+procd_running() {
+    [ "$*" = "flowloom-policy monitor" ] && [ "${MONITOR_RUNNING:-1}" = 1 ]
+}
 
 (
     . "$PKG/etc/init.d/flowloom"
@@ -86,40 +89,100 @@ procd_close_instance() { :; }
 echo "$*" >>"$TRACE"
 case "$1" in
     apply) [ "${FAIL_APPLY:-0}" = 0 ] || exit 1; echo active=1 >"$FLOWLOOM_POLICY_STATE" ;;
-    learn) cat >"$TRACE.learn" ;;
-    stop) echo active=0 >"$FLOWLOOM_POLICY_STATE" ;;
+    learn)
+        cat >"$TRACE.learn"
+        if [ -f "$TRACE.probe" ]; then : >"$TRACE.next-learn"; fi
+        if [ "${STOP_DURING_LEARN:-0}" = 1 ]; then rm -f "$FLOWLOOM_POLICY_STATE"; fi
+        if [ "${FAIL_LEARN:-0}" = 1 ]; then exit 1; fi
+        if [ "${FAIL_LEARN:-0}" = once ] && [ ! -e "$TRACE.learn.failed" ]; then
+            : >"$TRACE.learn.failed"; exit 1
+        fi
+        ;;
+    tick)
+        if [ "${SLOW_PROBE:-0}" = 1 ]; then
+            : >"$TRACE.probe"
+            i=0
+            while [ ! -f "$TRACE.next-learn" ] && [ "$i" -lt 80 ]; do
+                /bin/sleep 0.05
+                i=$((i+1))
+            done
+            if [ -e "$TRACE.next-learn" ]; then : >"$TRACE.probe-finished"; fi
+        fi
+        if [ "${FAIL_TICK:-0}" = 1 ]; then exit 1; fi
+        if [ "${FAIL_TICK:-0}" = once ] && [ ! -e "$TRACE.tick.failed" ]; then
+            : >"$TRACE.tick.failed"; exit 1
+        fi
+        ;;
+    stop)
+        if [ "${LOCK_ONCE:-0}" = 1 ] && [ ! -e "$TRACE.lock" ]; then
+            : >"$TRACE.lock"
+            echo 'flowloom-policy: policy lock unavailable or another operation in progress' >&2
+            exit 1
+        fi
+        if [ "${FAIL_STOP:-0}" = 1 ]; then echo 'cleanup failed!' >&2; exit 1; fi
+        rm -f "$FLOWLOOM_POLICY_STATE" ;;
 esac
 EOF
-    # Complete exactly one monitor iteration without waiting five seconds.
+    # Complete a bounded number of monitor iterations without waiting five
+    # seconds. The first call keeps the journal active to exercise recovery.
     cat >"$T/bin/sleep" <<'EOF'
 #!/bin/sh
+[ "$1" != 1 ] || exit 0
 [ "$1" = 5 ] || exit 2
-echo active=0 >"$FLOWLOOM_POLICY_STATE"
+count=0
+[ -r "$FLOWLOOM_SLEEP_COUNT" ] && read count <"$FLOWLOOM_SLEEP_COUNT"
+count=$((count + 1))
+echo "$count" >"$FLOWLOOM_SLEEP_COUNT"
+if [ "${SLOW_PROBE:-0}" = 1 ] && [ "$count" = 1 ]; then
+    i=0
+    while [ ! -f "$TRACE.probe" ] && [ "$i" -lt 80 ]; do
+        /bin/sleep 0.05
+        i=$((i+1))
+    done
+fi
+if [ "$count" -ge "${FLOWLOOM_SLEEP_STOP_AFTER:-1}" ]; then
+    echo active=0 >"$FLOWLOOM_POLICY_STATE"
+elif [ -f "$FLOWLOOM_RUNDIR/config.gone" ]; then
+    mv "$FLOWLOOM_RUNDIR/config.gone" "$FLOWLOOM_POLICY_CONFIG"
+elif [ -f "$FLOWLOOM_RUNDIR/bin.gone" ]; then
+    mv "$FLOWLOOM_RUNDIR/bin.gone" "$FLOWLOOM_POLICY_BIN"
+fi
 EOF
     chmod +x "$BIN" "$MONITOR" "$T/bin/sleep"
     export FLOWLOOM_POLICY_CONFIG="$CONFIG" FLOWLOOM_POLICY_BIN="$BIN" FLOWLOOM_POLICY_STATE="$STATE"
-    export FLOWLOOM_RUNDIR="$T" PATH="$T/bin:$PATH"
+    export FLOWLOOM_RUNDIR="$T" FLOWLOOM_SLEEP_COUNT="$T/sleep.count" PATH="$T/bin:$PATH"
     : >"$TRACE"
     start_service
+    service_started
     stop_service
     [ ! -s "$TRACE" ] || fail "installation touched routing"
     : >"$AUTOSTART"
     export FAIL_APPLY=1
-    if start_service; then fail "started monitor on failed apply"; fi
+    if (start_service; echo submitted >>"$TRACE"); then fail "started monitor on failed apply"; fi
     if grep -q 'instance=' "$TRACE"; then fail "monitor escaped failed apply"; fi
     unset FAIL_APPLY
     : >"$TRACE"
     start_service
+    if MONITOR_RUNNING=0 service_started 2>"$T/start.err"; then fail "accepted failed monitor"; fi
+    expect stop
+    [ ! -e "$STATE" ] || fail "new routes remained after failed monitor"
+    grep -q 'monitor did not start' "$T/start.err" || fail "missing startup diagnostic"
+    start_service
+    service_started
     expect "apply $CONFIG"
     expect "instance=monitor"
     expect "$MONITOR"
     : >"$TRACE"
     start_service
+    if MONITOR_RUNNING=0 service_started 2>"$T/start.err"; then fail "accepted failed monitor"; fi
+    [ -e "$STATE" ] || fail "removed preexisting routes after failed monitor"
     expect "instance=monitor"
     if grep -q '^apply ' "$TRACE"; then fail "double apply"; fi
-    stop_service monitor
+    if (stop_service monitor) 2>/dev/null; then fail "monitor stop bypassed an active journal"; fi
     if grep -q '^stop' "$TRACE"; then fail "double stop"; fi
     echo '192.0.2.1 198.51.100.2 tcp 443 1001 10' >"$T/learn.txt"
+    FLOWLOOM_SLEEP_STOP_AFTER=1
+    export FLOWLOOM_SLEEP_STOP_AFTER
     "$MONITOR"
     expect "learn $CONFIG"
     expect "tick $CONFIG"
@@ -129,8 +192,68 @@ EOF
     "$MONITOR"
     [ ! -s "$TRACE.learn" ] || fail "missing lease file was not revoked"
     echo active=1 >"$STATE"
+    rm -f "$FLOWLOOM_SLEEP_COUNT" "$TRACE.learn.failed" "$TRACE.tick.failed"
+    : >"$TRACE"
+    FLOWLOOM_SLEEP_STOP_AFTER=2 FAIL_LEARN=once FAIL_TICK=once "$MONITOR" 2>"$T/monitor.err"
+    grep -q 'learn failed: .*tick failed:' "$T/monitor.err" || fail "missing monitor errors"
+    grep -q 'recovered' "$T/monitor.err" || fail "missing monitor recovery"
+    [ "$(grep -c '^learn ' "$TRACE")" = 2 ] || fail "no learn retry"
+    [ "$(grep -c '^tick ' "$TRACE")" = 2 ] || fail "no tick retry"
+    [ -e "$TRACE.learn.failed" ] || fail "learn did not fail once"
+    [ -e "$TRACE.tick.failed" ] || fail "tick did not fail once"
+    echo active=1 >"$STATE"
+    : >"$TRACE"
+    STOP_DURING_LEARN=1 "$MONITOR"
+    if grep -q '^tick ' "$TRACE"; then fail "tick started after stop"; fi
+    echo active=1 >"$STATE"
+    rm -f "$FLOWLOOM_SLEEP_COUNT"
+    : >"$TRACE"
+    FLOWLOOM_SLEEP_STOP_AFTER=3 FAIL_LEARN=1 "$MONITOR" 2>"$T/monitor.err"
+    [ "$(grep -c 'learn failed:' "$T/monitor.err")" = 1 ] || fail "repeated error logging"
+    [ "$(grep -c '^tick ' "$TRACE")" = 3 ] || fail "learn failure blocked health updates"
+    for file in config bin; do
+        echo active=1 >"$STATE"
+        : >"$TRACE"
+        rm -f "$FLOWLOOM_SLEEP_COUNT"
+        if [ "$file" = config ]; then mv "$CONFIG" "$T/config.gone"; else mv "$BIN" "$T/bin.gone"; fi
+        FLOWLOOM_SLEEP_STOP_AFTER=3 "$MONITOR" 2>"$T/monitor.err"
+        expect "learn $CONFIG"
+        expect "tick $CONFIG"
+        grep -q 'configuration unavailable' "$T/monitor.err" || fail "missing temporary file diagnostic"
+        grep -q recovered "$T/monitor.err" || fail "file recovery not reported"
+    done
+    if [ "$(uname -s)" = Linux ]; then
+        : >"$TRACE"
+        echo active=1 >"$STATE"
+        rm -f "$FLOWLOOM_SLEEP_COUNT"
+        echo 'probe 1 198.51.100.3' >>"$CONFIG"
+        FLOWLOOM_SLEEP_STOP_AFTER=2 SLOW_PROBE=1 "$MONITOR"
+        [ -e "$TRACE.probe-finished" ] || fail "a slow health check blocked learning"
+        [ "$(grep -c '^tick ' "$TRACE")" = 1 ] || fail "overlapping probes"
+        [ "$(grep -c '^learn ' "$TRACE")" = 2 ] || fail "missing lease refresh during probe"
+        for file in "$T"/monitor.??????; do
+            [ ! -e "$file" ] || fail "monitor scratch file leaked"
+        done
+    fi
+    echo active=1 >"$STATE"
+    : >"$TRACE"
+    if (export FAIL_STOP=1; stop_service; echo killed >>"$TRACE") 2>"$T/stop.err"; then
+        fail "killed monitor after stop failed"
+    fi
+    grep -q 'cleanup failed!' "$T/stop.err" || fail "stop failure hidden"
+    [ "$(grep -c '^stop$' "$TRACE")" = 1 ] || fail "retried a non-lock failure"
+    : >"$TRACE"
+    export LOCK_ONCE=1
+    stop_service
+    unset LOCK_ONCE
+    [ "$(grep -c '^stop$' "$TRACE")" = 2 ] || fail "did not retry lock contention once"
+    expect stop
+    stop_service monitor
+    echo active=0 >"$STATE"
+    : >"$TRACE"
     stop_service
     expect stop
+    [ ! -e "$STATE" ] || fail "inactive policy journal remained"
     : >"$TRACE"
     "$MONITOR"
     [ ! -s "$TRACE" ] || fail "inactive monitor called policy"

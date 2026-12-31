@@ -1,15 +1,61 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Overfill a tiny flow map and verify that traffic and tracking can recover."""
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import tempfile
 import time
 
 from netns import CLIENT, checked, network, ready, start_daemon, start_observer
+
+SLOTS = 1024
+PRELOAD = 160
+BURST = 1200
+RECOVERY = 3
+
+
+@contextmanager
+def paused(proc):
+    # Freeze only our loader, leaving the TCX programs attached. The expiry
+    # scan cannot race a slow CI guest while it fills the fixed-size map.
+    proc.send_signal(signal.SIGSTOP)
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            result = os.waitid(os.P_PID, proc.pid, os.WSTOPPED | os.WNOHANG)
+            if result is not None:
+                assert result.si_status == signal.SIGSTOP
+                break
+            time.sleep(0.01)
+        else:
+            raise AssertionError("observer did not pause")
+        yield
+    finally:
+        proc.send_signal(signal.SIGCONT)
+
+
+def assert_delivery(snapshot, sent, tracked):
+    # Only unrelated ARP and IPv6 control packets can appear on the private
+    # veth. They are outside the TCP/UDP totals. Each of our small UDP
+    # datagrams has its own socket, unique port and synchronous reply.
+    stats, health = snapshot["stats"], snapshot["health"]
+    assert snapshot["online"], snapshot
+    assert health["started"] == stats["flows"] == stats["known"] == tracked, snapshot
+    assert int(stats["packets"]) == 2 * sent, snapshot
+    assert health["table_full"] == stats["dropped"] == sent - tracked, snapshot
+    assert stats["orphaned"] == stats["rejected"] == 0, snapshot
+    assert len(snapshot["services"]) == 1, snapshot
+    dns = snapshot["services"][0]
+    assert dns["id"] == 2001 and dns["flows"] == tracked, snapshot
+    for direction in ("up_bytes", "down_bytes"):
+        # The health total includes even the packets not admitted to the
+        # flow map. All requests and replies here have identical lengths.
+        assert int(dns[direction]) > 0, snapshot
+        assert int(dns[direction]) * sent == int(stats[direction]) * tracked, snapshot
 
 
 def burst(as_client, start, count):
@@ -42,13 +88,13 @@ def memory(proc):
             name, size, unit = line.split()
             assert unit == "kB"
             result[name[:-1] + "_KiB"] = int(size)
-    pages = []
+    charges = []
     for info in (root / "fdinfo").iterdir():
         for line in info.read_text().splitlines():
             if line.startswith("memlock:"):
-                pages.append(int(line.split()[1]))
-    if pages:
-        result["fdinfo_memlock_bytes"] = sum(pages)
+                charges.append(int(line.split()[1]))
+    if charges:
+        result["fdinfo_memlock_bytes"] = sum(charges)
     return result
 
 
@@ -62,34 +108,39 @@ def main():
         daemon = start_daemon(stack, state)
         observer = start_observer(stack, state / "events.sock")
         ready(state, daemon, observer)
-        # At least three batches are required to publish this first group.
-        burst(as_client, 10000, 160)
-        initial = checked(status, lambda s: s["stats"]["known"] >= 160, daemon, observer)
-        assert initial["stats"]["known"] == initial["stats"]["flows"] == 160, initial
-        assert initial["stats"]["dropped"] == initial["stats"]["orphaned"] == 0, initial
+        # Pin only the test driver, never the observer, daemon or host.
+        # Exercise more than one per-CPU counter on multi-CPU runners while
+        # respecting restricted affinity masks and single-vCPU guests.
+        cpus = os.sched_getaffinity(0)
+        stack.callback(os.sched_setaffinity, 0, cpus)
+        os.sched_setaffinity(0, {min(cpus)})
+        burst(as_client, 10000, PRELOAD)
+        initial = checked(status, lambda s: s["stats"]["known"] >= PRELOAD and
+                          int(s["stats"]["packets"]) >= 2 * PRELOAD, daemon, observer, timeout=20)
+        assert_delivery(initial, PRELOAD, PRELOAD)
 
-        burst(as_client, 10200, 1200)
-        full = checked(status, lambda s: s["health"]["table_full"] > 0 and
-                       s["health"]["started"] + s["health"]["table_full"] == 1360 and
-                       s["stats"]["known"] == s["health"]["started"], daemon, observer)
-        assert full["health"]["started"] >= 1024, full
-        assert full["stats"]["orphaned"] == full["stats"]["rejected"] == 0, full
-        assert full["stats"]["flows"] == full["stats"]["known"], full
-        assert int(full["stats"]["packets"]) == 2720, full
+        os.sched_setaffinity(0, {max(cpus)})
+        with paused(observer):
+            burst(as_client, 10200, BURST)
+        sent = PRELOAD + BURST
+        full = checked(status, lambda s: s["stats"]["known"] >= SLOTS and
+                       int(s["stats"]["packets"]) >= 2 * sent, daemon, observer, timeout=20)
+        assert_delivery(full, sent, SLOTS)
         # Under pressure, UDP idle entries age out after three seconds.
         # Allow another tick plus margin before probing with fresh tuples.
-        time.sleep(5)
-        burst(as_client, 12000, 3)
-        after = checked(status, lambda s: s["stats"]["known"] >= full["stats"]["known"] + 3,
-                        daemon, observer)
-        assert after["health"]["table_full"] == full["health"]["table_full"], after
-        assert after["stats"]["orphaned"] == after["stats"]["rejected"] == 0, after
-        assert after["stats"]["known"] == after["health"]["started"], after
-        assert int(after["stats"]["packets"]) == 2726, after
-        print(json.dumps({"profile": "tiny", "udp_round_trips": 1363,
+        idle = checked(status, lambda s: s["uptime"] >= full["uptime"] + 5 and s["age"] <= 1,
+                       daemon, observer, timeout=20)
+        assert_delivery(idle, sent, SLOTS)
+        burst(as_client, 12000, RECOVERY)
+        sent += RECOVERY
+        after = checked(status, lambda s: s["stats"]["known"] >= SLOTS + RECOVERY and
+                        int(s["stats"]["packets"]) >= 2 * sent, daemon, observer, timeout=20)
+        assert_delivery(after, sent, SLOTS + RECOVERY)
+        print(json.dumps({"profile": "tiny", "udp_round_trips": sent,
+                          "sender_cpus": sorted({min(cpus), max(cpus)}),
                           "identified": after["stats"]["known"],
                           "table_full": after["health"]["table_full"],
-                          "tracked_after_recovery": 3, "observer": memory(observer),
+                          "tracked_after_recovery": RECOVERY, "observer": memory(observer),
                           "daemon": memory(daemon)}, sort_keys=True))
 
 

@@ -119,6 +119,19 @@ matches. Run tick periodically to remove expired matches even without a fresh
 producer snapshot.
 
 Mutating commands share a nonblocking lock in `/var/run/flowloom-policy`.
+Each successful apply or reload publishes a private copy of the full parsed
+policy. Changes to groups, probes, rules or service mappings require a reload
+before `tick` or `learn` will accept them. After upgrading from a controller that
+stored only the routing topology, run `reload CONFIG` once for an active policy.
+
+Probes run without holding the shared operation lock. A separate lock on the
+applied configuration allows one probe pass per generation. Stop, reload and
+learning updates can proceed while ping is waiting. Before publishing health,
+the controller rechecks the active configuration, routing topology and
+generation, then uses the latest lease snapshot. An older pass cannot overwrite
+a reload or a stop followed by apply, even with identical settings. Probes are
+sequential and `tick` itself can take several seconds on unreachable networks.
+
 The private journal records route and rule additions as they succeed. Every
 route uses `add` and protocol 196. A conflict aborts installation and rolls back
 only completed actions. A failed cleanup keeps its journal for a later stop.
@@ -129,14 +142,22 @@ the LAN or WAN topology. Avoid deleting runtime files while a policy is active.
 
 ```sh
 make -C policy
+make -C app all
 sudo sh tests/policy/netns.sh
 ```
 
 The test requires a Linux host with network and mount namespaces, nftables,
-iproute2, a C compiler, dummy and veth devices, and NAT support. It covers
+iproute2, ping, a C compiler, dummy and veth devices, and NAT support. It covers
 invalid configuration, conflicting routes and rules, failed updates, recovery,
-IPv6 syntax and lease expiry. A synthetic peer reports which WAN address
-actually reached it. The test verifies late learning, connection affinity,
-preservation of other mark bits, health failover and a weighted sample of
-1,024 fresh UDP flows. This is a functional test. Measuring throughput and
-hardware acceleration requires the target router.
+IPv6 syntax, lease expiry and concurrent operations during a blocked health
+probe. A synthetic peer reports the WAN address it actually sees.
+
+The TCP fixture sends a real HTTP request over the isolated network. It
+forwards the received bytes as synthetic observer events to the real
+`flowloomd` socket. The daemon parses the host, looks up the service in
+`engine/build/services.flr` and produces the learning snapshot. The test
+checks the next connection, another client, stale and missing snapshots and
+two existing keep-alive connections. The UDP fixture checks mark preservation,
+health failover and a weighted sample of 1,024 fresh flows. These functional
+tests do not exercise the eBPF observer or measure hardware acceleration or
+throughput on a target router.

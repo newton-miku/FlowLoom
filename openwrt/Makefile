@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -24,9 +24,11 @@ BPF_CLANG?=$(if $(FLOWLOOM_LLVM),$(FLOWLOOM_LLVM),clang)
 BPF_STRIP?=$(if $(FLOWLOOM_LLVM),$(dir $(FLOWLOOM_LLVM))llvm-strip,llvm-strip)
 FLOWLOOM_BPF_TARGET:=bpf$(if $(CONFIG_BIG_ENDIAN),eb,el)
 FLOWLOOM_CFLAGS=$(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -D_FILE_OFFSET_BITS=64 -std=c11 \
+	-ffile-prefix-map=$(FLOWLOOM_ROOT)=. \
 	-Wall -Wextra -I$(FLOWLOOM_ROOT)/engine/include -I$(FLOWLOOM_ROOT)/observer
 
 define Package/flowloom-core
+  SOURCE:=package/flowloom
   SECTION:=net
   CATEGORY:=Network
   TITLE:=FlowLoom recognition core
@@ -43,10 +45,11 @@ define Package/flowloom-core/conffiles
 endef
 
 define Package/flowloom-policy
+  SOURCE:=package/flowloom
   SECTION:=net
   CATEGORY:=Network
   TITLE:=FlowLoom optional multi-WAN policy
-  DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping
+  DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping +jsonfilter
 endef
 
 define Package/flowloom-policy/description
@@ -58,11 +61,12 @@ define Package/flowloom-policy/conffiles
 endef
 
 define Package/luci-app-flowloom
+  SOURCE:=package/flowloom
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI interface for FlowLoom
-  DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter
+  DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter +flock
 endef
 
 define Build/Prepare
@@ -78,7 +82,8 @@ define Build/Compile
 	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/observer/flowloom_observer.c \
 		$(TARGET_LDFLAGS) -lbpf -o $(PKG_BUILD_DIR)/flowloom-observer
 	$(BPF_CLANG) -O2 -g -target $(FLOWLOOM_BPF_TARGET) -ffreestanding -fno-stack-protector \
-		-nostdinc -c $(FLOWLOOM_ROOT)/observer/observe.bpf.c -o $(PKG_BUILD_DIR)/observe.bpf.o
+		-nostdinc -fdebug-prefix-map=$(FLOWLOOM_ROOT)=. -fdebug-compilation-dir=. \
+		-c $(FLOWLOOM_ROOT)/observer/observe.bpf.c -o $(PKG_BUILD_DIR)/observe.bpf.o
 	$(BPF_STRIP) --strip-debug $(PKG_BUILD_DIR)/observe.bpf.o
 	$(if $(CONFIG_PACKAGE_flowloom-policy),$(TARGET_CC) $(FLOWLOOM_CFLAGS) \
 		$(FLOWLOOM_ROOT)/policy/flowloom_policy.c $(FLOWLOOM_ROOT)/policy/flowloom_policy_main.c \

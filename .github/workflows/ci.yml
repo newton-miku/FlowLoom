@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install offline rule compiler dependencies
@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install network namespace and musl tools
@@ -59,6 +59,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping conntrack musl-tools
       - name: Check examples and compile for musl
         run: |
+          make -C app all
           make test-policy
           make -C policy portable CC=musl-gcc
       - name: Verify routing, failover and rollback in isolated namespaces
@@ -69,7 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Check every shell entry point individually
@@ -100,7 +101,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Install BPF tools
@@ -110,7 +111,40 @@ jobs:
       - name: Build Linux binaries and both BPF byte orders
         run: |
           make -C app all
-          make -C observer check all bpf BPF_CLANG=/usr/bin/clang
+          make -C observer check all bpf test-cache BPF_CLANG=/usr/bin/clang
           sh tests/openwrt/stage.sh
       - name: Attach TCX and check live events in isolated namespaces
         run: sudo python3 -B tests/observer/netns.py
+      - name: Verify traffic, bounded maps and recovery under pressure
+        run: sudo python3 -B tests/observer/pressure.py
+
+  openwrt-sdk:
+    name: OpenWrt Filogic SDK packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install SDK build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bash bc bison build-essential clang curl file flex gawk git \
+            libncurses-dev libssl-dev llvm patch perl python3 python3-setuptools \
+            qemu-user rsync tar unzip xsltproc gettext libelf-dev swig \
+            wget zstd
+      - name: Build and inspect real target IPKs
+        run: |
+          mkdir -p "$RUNNER_TEMP/flowloom-ipks"
+          sh tests/openwrt/sdk.sh "$RUNNER_TEMP/flowloom-ipks"
+      - name: Upload target packages and build manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flowloom-openwrt-filogic-ipks
+          path: |
+            ${{ runner.temp }}/flowloom-ipks/*.ipk
+            ${{ runner.temp }}/flowloom-ipks/BUILDINFO
+            ${{ runner.temp }}/flowloom-ipks/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

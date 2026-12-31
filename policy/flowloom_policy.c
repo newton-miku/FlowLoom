@@ -488,18 +488,46 @@ static int close_new(FILE *f)
     return fclose(f)||bad?-1:0;
 }
 
-static int write_topology(const FlConfig *c)
+/* Preserve the complete applied configuration. A newly published inode is
+   also the generation token for probes, including an identical reload. */
+static int stage_config(const FlConfig *c)
 {
     FILE *f=open_new(TOPO_FILE ".new");
     if(!f)return -1;
     fprintf(f,"lan %s %s %s\nreserves %u %u %u\nmark 0 0x%X\n",
             c->lan_if,c->lan[0],c->lan[1],c->shift,c->table_base,c->rule_base,c->mask);
+    for(size_t i=0;i<c->nbypass;i++)fprintf(f,"bypass %s\n",c->bypass[i]);
     for(size_t i=0;i<c->nwans;i++){
         const FlWan *w=&c->wans[i];
-        fprintf(f,"wan %d %s %s %s %s\n",w->id,w->ifname,w->gateway,w->local,w->source);
+        fprintf(f,"wan %d %s %s %s %s %s %d %d\n",w->id,w->name,w->ifname,
+                w->gateway,w->local,w->source,w->metric,w->weight);
+        if(w->nprobes){
+            fprintf(f,"probe %d",w->id);
+            for(int k=0;k<w->nprobes;k++)fprintf(f," %s",w->probe[k]);
+            fputc('\n',f);
+        }
     }
-    fprintf(f,"group recovery main random %d\ndefault recovery\n",c->wans[0].id);
-    return close_new(f)||rename(TOPO_FILE ".new",TOPO_FILE)?-1:0;
+    for(size_t i=0;i<c->ngroups;i++){
+        const FlGroup *g=&c->groups[i];
+        fprintf(f,"group %s %s %s",g->name,g->mode,g->select);
+        for(int k=0;k<g->count;k++){
+            const FlMember *m=&g->members[k];
+            fprintf(f," %d:%d:%d",m->id,m->metric,m->weight);
+        }
+        fputc('\n',f);
+    }
+    for(size_t i=0;i<c->nrules;i++){
+        const FlRule *r=&c->rules[i];
+        fprintf(f,"%s %s %s %s %s ",r->fallback?"fallback":"rule",
+                !r->family?"*":r->family==4?"4":"6",r->src,r->dst,r->proto);
+        if(r->dport)fprintf(f,"%d",r->dport);
+        else fputc('*',f);
+        fprintf(f," %s\n",r->group);
+    }
+    for(size_t i=0;i<c->nservices;i++)
+        fprintf(f,"service %lu %s\n",c->services[i].id,c->services[i].group);
+    fprintf(f,"default %s\n",c->default_group);
+    return close_new(f);
 }
 
 static int write_journal(const Journal *j)
@@ -544,6 +572,43 @@ static int same_topology(const FlConfig *c,const FlConfig *saved)
            strcmp(w->ifname,v->ifname)||strcmp(w->gateway,v->gateway)||
            strcmp(w->local,v->local)||strcmp(w->source,v->source))return 0;
     }
+    return 1;
+}
+
+/* Called only after same_topology. Compare parsed fields, without depending
+   on struct padding, spelling of numeric values, comments or whitespace. */
+static int same_policy(const FlConfig *c,const FlConfig *saved)
+{
+    if(c->nbypass!=saved->nbypass||c->ngroups!=saved->ngroups||
+       c->nrules!=saved->nrules||c->nservices!=saved->nservices||
+       strcmp(c->default_group,saved->default_group))return 0;
+    for(size_t i=0;i<c->nbypass;i++)
+        if(strcmp(c->bypass[i],saved->bypass[i]))return 0;
+    for(size_t i=0;i<c->nwans;i++){
+        const FlWan *a=&c->wans[i],*b=&saved->wans[i];
+        if(strcmp(a->name,b->name)||a->metric!=b->metric||
+           a->weight!=b->weight||a->nprobes!=b->nprobes)return 0;
+        for(int k=0;k<a->nprobes;k++)
+            if(strcmp(a->probe[k],b->probe[k]))return 0;
+    }
+    for(size_t i=0;i<c->ngroups;i++){
+        const FlGroup *a=&c->groups[i],*b=&saved->groups[i];
+        if(strcmp(a->name,b->name)||strcmp(a->mode,b->mode)||
+           strcmp(a->select,b->select)||a->count!=b->count)return 0;
+        for(int k=0;k<a->count;k++){
+            const FlMember *m=&a->members[k],*n=&b->members[k];
+            if(m->id!=n->id||m->metric!=n->metric||m->weight!=n->weight)return 0;
+        }
+    }
+    for(size_t i=0;i<c->nrules;i++){
+        const FlRule *a=&c->rules[i],*b=&saved->rules[i];
+        if(a->family!=b->family||a->fallback!=b->fallback||a->dport!=b->dport||
+           strcmp(a->src,b->src)||strcmp(a->dst,b->dst)||
+           strcmp(a->proto,b->proto)||strcmp(a->group,b->group))return 0;
+    }
+    for(size_t i=0;i<c->nservices;i++)
+        if(c->services[i].id!=saved->services[i].id||
+           strcmp(c->services[i].group,saved->services[i].group))return 0;
     return 1;
 }
 
@@ -718,18 +783,26 @@ static int write_batch(const FlConfig *c,int reload,const char *health,const cha
     return close_new(f)||rc?-1:0;
 }
 
-static int apply_locked(const FlConfig *c,Journal *j,int reload,char *err,size_t en)
+static int apply_locked(const FlConfig *c,const FlConfig *saved,Journal *j,
+                        int reload,char *err,size_t en)
 {
     if(write_batch(c,reload,HEALTH_FILE,LEARN_FILE)||nft_run(1)){
         msg(err,en,"nft validation failed");return -1;
     }
+    if(stage_config(c)){msg(err,en,"cannot prepare active policy");return -1;}
     if(reload){
         if(nft_run(0)){msg(err,en,"nft refresh failed; old table retained");return -1;}
+        if(rename(TOPO_FILE ".new",TOPO_FILE)){
+            if(write_batch(saved,1,HEALTH_FILE,LEARN_FILE)||nft_run(0))
+                msg(err,en,"configuration publication and policy rollback failed");
+            else msg(err,en,"cannot publish active policy; previous table restored");
+            return -1;
+        }
         return 0;
     }
     j->hash=topology_hash(c);
     j->since=(long long)time(NULL);
-    if(write_topology(c)||write_journal(j)){
+    if(rename(TOPO_FILE ".new",TOPO_FILE)||write_journal(j)){
         msg(err,en,"cannot prepare policy journal");return -1;
     }
     if(install_routes(c,j,err,en))goto rollback;
@@ -752,17 +825,39 @@ static int probe(const FlWan *w,const char *dst)
     return run_command(NULL,args)==0;
 }
 
-static int stage_health(const FlConfig *c)
+/* One open descriptor pins the applied inode across reloads and same-second
+   stop/apply cycles. Its advisory lock permits one probe pass per generation.
+   No shared temporary file is read or written while the runtime lock is free. */
+static int current_generation(int fd)
+{
+    struct stat pinned,active;
+    return !fstat(fd,&pinned)&&!lstat(TOPO_FILE,&active)&&
+           active.st_dev==pinned.st_dev&&active.st_ino==pinned.st_ino;
+}
+
+static int collect_health(const FlConfig *c,int fd,int result[FL_MAX_WANS])
+{
+    for(size_t i=0;i<c->nwans;i++){
+        const FlWan *w=&c->wans[i];
+        int ok=!w->nprobes;
+        for(int k=0;k<w->nprobes&&!ok;k++){
+            if(!current_generation(fd))return 0;
+            ok=probe(w,w->probe[k]);
+        }
+        result[i]=ok;
+    }
+    return 1;
+}
+
+static int stage_health(const FlConfig *c,const int result[FL_MAX_WANS])
 {
     int changed=0;
     FILE *f=open_new(HEALTH_TMP);
     if(!f)return -1;
     for(size_t i=0;i<c->nwans;i++){
-        const FlWan *w=&c->wans[i];
-        int ok=!w->nprobes;
-        for(int k=0;k<w->nprobes&&!ok;k++)ok=probe(w,w->probe[k]);
-        if(ok!=healthy(HEALTH_FILE,w->id))changed=1;
-        fprintf(f,"%d %d\n",w->id,ok);
+        int id=c->wans[i].id;
+        if(result[i]!=healthy(HEALTH_FILE,id))changed=1;
+        fprintf(f,"%d %d\n",id,result[i]);
     }
     return close_new(f)?-1:changed;
 }
@@ -859,9 +954,10 @@ static int stage_expiry(void)
     return close_new(out)||bad?-1:expired;
 }
 
-static int update_locked(const FlConfig *c,FILE *in,char *err,size_t en)
+static int update_locked(const FlConfig *c,FILE *in,const int result[FL_MAX_WANS],
+                         char *err,size_t en)
 {
-    int health=in?0:stage_health(c);
+    int health=in?0:stage_health(c,result);
     int learn=in?stage_learn(c,in):stage_expiry();
     if(health<0||learn<0){
         msg(err,en,"cannot prepare health or learning snapshot");return -1;
@@ -891,7 +987,7 @@ static int policy_operation(enum Action action,const FlConfig *c,FILE *in,char *
     if(lock<0)return -1;
     Journal j;
     FlConfig *saved=calloc(1,sizeof *saved);
-    int rc=-1;
+    int rc=-1,generation=-1;
     if(!saved){msg(err,en,"out of memory");goto done;}
     int exists=load_existing(c,saved,&j,err,en);
     if(exists<0)goto done;
@@ -903,18 +999,49 @@ static int policy_operation(enum Action action,const FlConfig *c,FILE *in,char *
     }else if(action!=APPLY&&!exists){
         msg(err,en,"policy inactive; apply first");
     }else if(action==APPLY||action==RELOAD){
-        rc=apply_locked(c,&j,exists,err,en);
+        rc=apply_locked(c,saved,&j,exists,err,en);
+    }else if(!same_policy(c,saved)){
+        msg(err,en,"active policy differs; reload before update");
+    }else if(action==LEARN){
+        rc=update_locked(c,in,NULL,err,en);
     }else{
-        rc=update_locked(c,in,err,en);
+        int result[FL_MAX_WANS];
+        generation=open(TOPO_FILE,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+        if(generation<0||flock(generation,LOCK_EX|LOCK_NB)<0){
+            msg(err,en,"policy probe lock unavailable or another tick in progress");
+            goto done;
+        }
+        close(lock);
+        lock=-1;
+        if(!collect_health(c,generation,result)){
+            rc=0;
+            goto done;
+        }
+        lock=lock_runtime(err,en);
+        if(lock<0)goto done;
+        if(!current_generation(generation)){
+            rc=0; /* Discard a stale pass, including after an identical reload. */
+            goto done;
+        }
+        exists=load_existing(c,saved,&j,err,en);
+        if(exists<0)goto done;
+        if(!exists||!j.active||!same_policy(c,saved)){
+            rc=0;
+            goto done;
+        }
+        rc=update_locked(c,NULL,result,err,en);
     }
 done:
+    if(generation>=0)close(generation);
     free(saved);
-    unlink(BATCH);
-    unlink(STATE_TMP);
-    unlink(HEALTH_TMP);
-    unlink(LEARN_TMP);
-    unlink(TOPO_FILE ".new");
-    close(lock);
+    if(lock>=0){
+        unlink(BATCH);
+        unlink(STATE_TMP);
+        unlink(HEALTH_TMP);
+        unlink(LEARN_TMP);
+        unlink(TOPO_FILE ".new");
+        close(lock);
+    }
     return rc;
 }
 #endif

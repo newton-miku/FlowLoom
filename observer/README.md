@@ -25,8 +25,12 @@ make -C observer all bpf
 
 The default BPF byte order matches the build machine. For cross builds use
 `BPF_TARGET=bpfel` or `BPF_TARGET=bpfeb` as appropriate, with a distinct
-`BPF_OBJECT` output or a clean build. Windows/MinGW supports the source and
-test syntax check via `make -C observer check`.
+`BPF_OBJECT` output or a clean build. The source check and delivery-cache
+tests need Python 3 and a C11 compiler. They also run on Windows/MinGW.
+
+```sh
+make -C observer check test-cache
+```
 
 Run the daemon first. In a second terminal, use the same profile, mode,
 socket and actual LAN device for the observer. Pick a single point where both
@@ -70,8 +74,10 @@ endpoint metadata only. No UDP application payload is copied.
 
 The observer owns a 64 KiB kernel event ring, one scratch value per possible
 CPU, a fixed-size hash map and a bounded userspace delivery cache. The cache
-has twice as many entries as the flow map and stores no payload. Map key
-and value sizes alone exclude allocator overhead. Benchmark the chosen
+has twice as many entries as the flow map and stores no payload. Each lookup
+uses the cookie and start time and checks up to 64 buckets with an odd
+stride. This spreads collisions across the table and limits work per lookup.
+Map key and value sizes alone exclude allocator overhead. Benchmark the chosen
 kernel, CPU count, daemon and rule image together when sizing a router.
 
 The loader drains fragments as they arrive. Once per second it aggregates
@@ -114,7 +120,7 @@ sudo python3 -B tests/observer/netns.py
 The test uses two anonymous network namespaces, a private temporary state
 directory and one veth pair. There is no default route or host-side veth.
 Both public DNS addresses terminate inside the isolated server namespace.
-The test checks real ingress and egress, HTTP Host, a synthetic TLS
+The test checks IPv4 and IPv6 ingress and egress, HTTP Host, a synthetic TLS
 ClientHello, UDP port 53 endpoints, subsequent bytes on an open connection,
 independent daemon and observer restarts and the absence of payload events
 in count mode. Missing kernel capabilities fail the test.
@@ -125,9 +131,10 @@ For a bounded saturation and recovery check, run
 sudo python3 -B tests/observer/pressure.py
 ```
 
-It sends 1,363 isolated UDP round trips against the `tiny` profile. The
-expected result is 1,024 tracked flows, a positive `table_full` count, no
-orphaned or rejected events and successful tracking of new tuples after
-idle entries expire. It also prints the observer and daemon RSS. This is a
-functional pressure test, not a promise that every flow is retained when a
-router exceeds its selected profile.
+It sends 1,363 isolated UDP round trips against the `tiny` profile. The test
+pauses the loader during the burst while TCX stays attached. Of the first
+1,360 flows, 1,024 must fit and 336 must increment `table_full`. All three
+new tuples must be tracked after idle entries expire. The test checks the
+UDP replies, byte totals, orphaned and rejected events. It also prints RSS
+and available BPF memory charges. These checks cover saturation and recovery.
+Router throughput and memory usage still need measurements on target hardware.

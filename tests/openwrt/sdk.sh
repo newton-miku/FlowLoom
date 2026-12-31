@@ -1,0 +1,94 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Build in a fresh SDK, including real target dependencies and opkg metadata.
+set -eu
+export LC_ALL=C
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+OUT=${1:?usage: sh tests/openwrt/sdk.sh EMPTY_OUTPUT_DIR}
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+[ -z "$(ls -A "$OUT")" ] || { echo "Output directory must be empty" >&2; exit 1; }
+[ "$(uname -sm)" = "Linux x86_64" ] && [ "$(id -u)" -ne 0 ] || {
+    echo "The OpenWrt SDK requires an unprivileged Linux x86_64 build user" >&2
+    exit 1
+}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+sdk=openwrt-sdk-24.10.5-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64
+base=https://downloads.openwrt.org/releases/24.10.5/targets/mediatek/filogic
+hash=0fa98c542ee07f1423ebcdce19aed464bc7f8008ef2cbe83cb723ec694ed8c56
+archive=${FLOWLOOM_SDK_ARCHIVE:-$work/$sdk.tar.zst}
+if [ -z "${FLOWLOOM_SDK_ARCHIVE:-}" ]; then
+    curl --fail --silent --show-error --location --proto '=https' --retry 4 \
+        --retry-all-errors --connect-timeout 15 --max-time 300 \
+        -o "$archive" "$base/$sdk.tar.zst"
+fi
+printf '%s  %s\n' "$hash" "$archive" | sha256sum -c -
+tar --zstd -xf "$archive" -C "$work"
+cd "$work/$sdk"
+
+# The SDK ships the toolchain and the kernel. Target package sources (even
+# libbpf) come from feeds. Use the release revision and feeds.buildinfo.
+mkdir -p feeds
+: > feeds.conf
+feed() {
+    name=$1 repo=$2 revision=$3
+    url="https://github.com/openwrt/$repo.git"
+    printf 'src-git %s %s^%s\n' "$name" "$url" "$revision" >> feeds.conf
+    dir="feeds/$name"
+    git init -q "$dir"
+    git -C "$dir" remote add origin "$url"
+    for attempt in 1 2 3; do
+        if git -C "$dir" fetch -q --depth=1 --no-tags origin "$revision"; then break; fi
+        [ "$attempt" -lt 3 ] || return 1
+        sleep "$attempt"
+    done
+    git -C "$dir" checkout -q --detach FETCH_HEAD
+    test "$(git -C "$dir" rev-parse HEAD)" = "$revision"
+    echo "$name $revision"
+}
+feed base openwrt d9c5716d1d75e652d57b42a514b20145a24eee18
+feed packages packages 953b6d47b4e9f0ad3c39547c6d3f9a828f10e206
+feed luci luci d88390be4ec9722cb427fee03368fc8c8582627d
+./scripts/feeds update -i
+./scripts/feeds install libbpf nftables ip-full iputils-ping luci-base rpcd jsonfilter flock
+ln -s "$ROOT/openwrt" package/flowloom
+cat >.config <<'EOF'
+# CONFIG_ALL is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_ALL_NONSHARED is not set
+# CONFIG_SIGNED_PACKAGES is not set
+CONFIG_PACKAGE_flowloom-core=m
+CONFIG_PACKAGE_flowloom-policy=m
+CONFIG_PACKAGE_luci-app-flowloom=m
+EOF
+make defconfig
+for pkg in flowloom-core flowloom-policy luci-app-flowloom libbpf ip-full iputils-ping \
+           luci-base rpcd jsonfilter flock; do
+    grep -E "^CONFIG_PACKAGE_$pkg=[ym]$" .config || {
+        echo "Missing SDK dependency or package: $pkg" >&2
+        exit 1
+    }
+done
+grep -E '^CONFIG_PACKAGE_nftables-(nojson|json)=[ym]$' .config
+# Keep the dependency checks enabled. Only the three FlowLoom IPKs are
+# exported. Package sources, staging files and any SDK keys stay in the VM.
+if ! make -j"${JOBS:-3}" package/flowloom/compile V=s \
+        BPF_CLANG=/usr/bin/clang BPF_STRIP=/usr/bin/llvm-strip \
+        >"$work/build.log" 2>&1; then
+    grep -E '(error:|Error [1-9]|ERROR:|failed to build|missing dependencies)' \
+        "$work/build.log" | tail -n 50 >&2
+    tail -n 100 "$work/build.log" >&2
+    exit 1
+fi
+grep 'time: package/flowloom/compile' "$work/build.log" || true
+python3 -B "$ROOT/tests/openwrt/check_ipk.py" "$PWD" "$OUT"
+{
+    echo "SDK=$sdk"
+    echo "SDK_SHA256=$hash"
+    echo "OPENWRT_BASE_REVISION=d9c5716d1d"
+    git -C "$ROOT" rev-parse --verify HEAD | sed 's/^/SOURCE_COMMIT=/'
+    cat feeds.conf
+} >"$OUT/BUILDINFO"
+(cd "$OUT" && sha256sum ./*.ipk BUILDINFO >SHA256SUMS && cat SHA256SUMS)

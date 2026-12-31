@@ -39,7 +39,9 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     policy = t / "mock policy"
     monitor = t / "mock policy init"
     monitor_log = t / "init.log"
-    monitor.write_bytes(b'#!/bin/sh\necho "$*" >>"$MOCK_INIT_LOG"\n[ "$MOCK_INIT_FAIL" != 1 ]\n')
+    monitor.write_bytes(b'#!/bin/sh\necho "$*" >>"$MOCK_INIT_LOG"\n'
+                        b'[ ! -e /proc/self/fd/9 ] || exit 1\n'
+                        b'[ "$MOCK_INIT_FAIL" != 1 ] && [ "$MOCK_INIT_FAIL" != "$1" ]\n')
     monitor.chmod(0o755)
     log = t / "policy.log"
     snapshot = t / "preview.conf"
@@ -64,6 +66,11 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     if os.name == "nt":
         # Git Bash translates Win32 PATH entries before executing the script.
         run["PATH"] = os.pathsep.join([str(t), str(SH.parent), os.environ["PATH"]])
+        # Git for Windows ships no flock. Linux tests below exercise the real
+        # file descriptor and contend with it from an independent process.
+        mock_flock = t / "flock"
+        mock_flock.write_bytes(b'#!/bin/sh\n[ "$*" = "-n 9" ]\n')
+        mock_flock.chmod(0o755)
     else:
         run["PATH"] = os.pathsep.join([str(t), os.environ["PATH"]])
     if os.environ.get("FLOWLOOM_TEST_REAL_JSONFILTER") == "1":
@@ -131,11 +138,31 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert preview["ok"] and "default main" in preview["preview"]
     assert snapshot.read_bytes() == exact.encode()
     assert call("policy")["state"]["active"] is True
+    assert call("policy")["installed"] is True
+    policy.rename(t / "missing policy")
+    assert call("policy")["installed"] is False
+    (t / "missing policy").rename(policy)
+    run["MOCK_POLICY_STATUS_FAIL"] = "1"
+    unreadable = call("policy")
+    assert unreadable["error"] and unreadable["state"] is None and unreadable["config"] == cfg
+    del run["MOCK_POLICY_STATUS_FAIL"]
     assert policy_config.read_bytes() == cfg.encode()
     for bad in (cfg + "\r", cfg + "\x00", cfg + "\x01", 1, False, {}, ""):
         assert not call("route", {"action": "apply", "config": bad}, expect_ok=False)["ok"]
     assert not call("route", {"action": "apply\n", "config": cfg}, expect_ok=False)["ok"]
     assert policy_config.read_bytes() == cfg.encode()
+
+    if os.name == "posix":
+        import fcntl
+        with (runtime / "route.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            calls_before = log.read_bytes()
+            for action in ("apply", "stop"):
+                result = call("route", {"action": action, "config": exact}, expect_ok=False)
+                assert not result["ok"] and "正在进行" in result["message"]
+                assert policy_config.read_bytes() == cfg.encode()
+            assert "stop " not in log.read_bytes()[len(calls_before):].decode()
+            assert call("route", {"action": "plan", "config": exact})["ok"]
 
     # Failed validation/reload/apply must never replace the persisted policy.
     for stage in ("CHECK", "RELOAD", "APPLY"):
@@ -157,13 +184,39 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert monitor_log.read_text().splitlines() == ["start", "start"]
     run["MOCK_INIT_FAIL"] = "1"
     partial = call("route", {"action": "apply", "config": cfg}, expect_ok=False)
-    assert not partial["ok"] and "策略已应用" in partial["message"] and "监控启动失败" in partial["message"]
+    assert not partial["ok"] and "策略已重载" in partial["message"] and "监控启动失败" in partial["message"]
     assert policy_config.read_bytes() == cfg.encode()
+    # Stopping must use the controller journal, even when the editable file
+    # has been removed or malformed.
+    policy_config.write_text("this is intentionally malformed\n", encoding="utf-8")
     partial = call("route", {"action": "stop", "config": ""}, expect_ok=False)
     assert not partial["ok"] and "接管已停止" in partial["message"] and "监控停止失败" in partial["message"]
     run["MOCK_INIT_FAIL"] = "0"
     assert call("route", {"action": "stop", "config": ""})["ok"]
     assert monitor_log.read_text().splitlines()[-3:] == ["start", "stop monitor", "stop monitor"]
-    assert log.read_text(encoding="utf-8").splitlines()[-1] == "stop " + shell_path(policy_config)
+    assert log.read_text(encoding="utf-8").splitlines()[-1] == "stop "
+    run["MOCK_POLICY_ACTIVE"] = "0"
+    run["MOCK_INIT_FAIL"] = "start"
+    failed = call("route", {"action": "apply", "config": exact}, expect_ok=False)
+    assert "监控启动失败" in failed["message"] and "已撤销" in failed["message"]
+    assert log.read_text(encoding="utf-8").splitlines()[-1] == "stop "
+    assert monitor_log.read_text().splitlines()[-2:] == ["start", "stop monitor"]
+    run["MOCK_POLICY_STOP_FAIL"] = "1"
+    failed = call("route", {"action": "apply", "config": exact}, expect_ok=False)
+    assert "撤销失败" in failed["message"]
+    before = monitor_log.read_bytes()
+    failed = call("route", {"action": "stop", "config": ""}, expect_ok=False)
+    assert "停止失败" in failed["message"] and monitor_log.read_bytes() == before
+    del run["MOCK_POLICY_STOP_FAIL"]
+    run["MOCK_INIT_FAIL"] = "0"
+    policy_config.unlink()
+    assert call("policy")["error"]
+    run["MOCK_POLICY_BUSY_ONCE"] = "stop"
+    assert call("route", {"action": "stop", "config": ""})["ok"]
+    assert log.read_text(encoding="utf-8").splitlines()[-2:] == ["stop ", "stop "]
+    assert (t / "policy.log.busy").exists()
+    monitor.unlink()
+    assert not call("route", {"action": "apply", "config": exact}, expect_ok=False)["ok"]
+    assert not policy_config.exists()
     assert not list(t.glob("*.tmp.*")) and not list(runtime.glob("rpc-policy.*"))
     print("rpc backend runtime ok")
