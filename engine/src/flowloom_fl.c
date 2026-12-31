@@ -211,14 +211,161 @@ void fl_rules_close(struct fl_rules *r)
     memset(r, 0, sizeof(*r));
 }
 
-static void clear_result(struct fl_result *o){if(o)memset(o,0,sizeof(*o));}
-static void copy_str(char*d,size_t c,const char*s){if(!d||!c)return;if(!s){d[0]=0;return;}size_t n=strlen(s);if(n>=c)n=c-1;memcpy(d,s,n);d[n]=0;}
-static int service_by_id_internal(const struct fl_rules*r,uint32_t id,struct fl_service*out){if(!r||!r->archive||!id)return 0;return copy_service(find_service(r,id),out);}
-static void result_from_engine(const struct fl_rules*r,const struct flowloom_result*i,struct fl_result*o){struct fl_service s;clear_result(o);if(!i||!o)return;o->status=i->status==FLOWLOOM_IDENTIFIED?FL_HIT:i->status==FLOWLOOM_CONFLICT?FL_CONFLICT:i->status==FLOWLOOM_PENDING?FL_MORE:FL_UNKNOWN;o->service_id=i->app_id;o->rule_id=i->rule_id;o->learnable=i->learnable;copy_str(o->host,sizeof(o->host),i->host);copy_str(o->reason,sizeof(o->reason),flowloom_reason_string(i->reason));if(i->protocol==FLOWLOOM_PROTO_TLS)copy_str(o->evidence,sizeof(o->evidence),"tls_sni");else if(i->protocol==FLOWLOOM_PROTO_HTTP)copy_str(o->evidence,sizeof(o->evidence),"http_host");if(service_by_id_internal(r,i->app_id,&s)){copy_str(o->service,sizeof(o->service),s.service);copy_str(o->category,sizeof(o->category),s.category);if(!s.learnable)o->learnable=0;}}
+/* FL_MORE is zero. Always set the status explicitly, including for misses
+ * and invalid calls that reuse the output from a previous successful lookup. */
+static int reset_result(struct fl_result *out, int status)
+{
+    if (out) {
+        memset(out, 0, sizeof(*out));
+        out->status = status;
+    }
+    return status;
+}
 
-static int ensure_handshake(const struct fl_rules*r,struct fl_handshake*h,uint16_t port,int ev){uint8_t p;if(!r||!h||!r->file.view.entry||(ev!=FL_TLS&&ev!=FL_HTTP))return 0;p=ev==FL_TLS?FLOWLOOM_PROTO_TLS:FLOWLOOM_PROTO_HTTP;if(!h->initialized){flowloom_engine_init(&h->core,&r->file.view,p,port);h->initialized=1;}return 1;}
-int fl_feed(const struct fl_rules*r,struct fl_handshake*h,uint32_t off,const void*d,size_t n,uint16_t port,int ev,struct fl_result*o){struct flowloom_result x;if(!o||!ensure_handshake(r,h,port,ev))return -1;(void)flowloom_engine_feed(&h->core,off,d,n,0);(void)flowloom_engine_result(&h->core,&x);result_from_engine(r,&x,o);return o->status;}
-int fl_finish(const struct fl_rules*r,struct fl_handshake*h,struct fl_result*o){struct flowloom_result x;if(!o||!h||!h->initialized)return -1;(void)flowloom_engine_finish(&h->core,&x);result_from_engine(r,&x,o);return o->status;}
-void fl_clear(struct fl_handshake*h){if(h)memset(h,0,sizeof(*h));}
-int fl_host(const struct fl_rules*r,const char*host,size_t len,uint16_t port,int ev,struct fl_result*o){struct didx_result m={0};char norm[FLOWLOOM_MAX_HOST+1];clear_result(o);if(!o||!r||!r->file.view.entry||!host||len>FLOWLOOM_MAX_HOST||(ev!=FL_TLS&&ev!=FL_HTTP)||!port)return -1;size_t n=didx_normalize(norm,host,len);if(!n){copy_str(o->reason,sizeof(o->reason),"malformed");return FL_UNKNOWN;}copy_str(o->host,sizeof(o->host),norm);int q=didx_lookup(&r->file.view,norm,n,ev==FL_TLS?DIDX_TLS_TCP:DIDX_HTTP_TCP,port,&m);if(q==DIDX_HIT){struct fl_service s;o->status=FL_HIT;o->service_id=m.app_id;o->rule_id=m.rule_id;o->learnable=r->archive?1:0;if(service_by_id_internal(r,m.app_id,&s)){copy_str(o->service,sizeof(o->service),s.service);copy_str(o->category,sizeof(o->category),s.category);o->learnable=s.learnable;}copy_str(o->evidence,sizeof(o->evidence),ev==FL_TLS?"tls_sni":"http_host");}else if(q==DIDX_CONFLICT){o->status=FL_CONFLICT;copy_str(o->reason,sizeof(o->reason),"rule_conflict");}else{o->status=FL_UNKNOWN;copy_str(o->reason,sizeof(o->reason),"no_rule");}return o->status;}
-int fl_endpoint(const struct fl_rules*r,int family,const uint8_t*a,int protocol,uint16_t port,struct fl_result*o){clear_result(o);if(!o||!r||!r->archive||!a||(family!=4&&family!=6)||(protocol!=6&&protocol!=17)||!port)return -1;for(uint32_t i=0;i<r->endpoint_count;++i){const uint8_t*p=endpoint_record(r,i);size_t n=family==4?4u:16u;if(p[0]==(uint8_t)family&&p[1]==(uint8_t)protocol&&((uint16_t)p[2]<<8|p[3])==port&&!memcmp(p+4,a,n)){struct fl_service s;o->status=FL_HIT;o->service_id=le32(p+20);o->rule_id=le32(p+24);copy_str(o->evidence,sizeof(o->evidence),"endpoint");if(service_by_id_internal(r,o->service_id,&s)){copy_str(o->service,sizeof(o->service),s.service);copy_str(o->category,sizeof(o->category),s.category);}return FL_HIT;}}copy_str(o->reason,sizeof(o->reason),"no_endpoint_rule");return FL_UNKNOWN;}
+/* Metadata lengths and zero padding have been validated by validate_catalog.
+ * Learning requires both hostname evidence and explicit catalogue opt-in.
+ * Bare DIDX indexes have no service metadata. */
+static void attach_service(const struct fl_rules *r, struct fl_result *out, int learn)
+{
+    const uint8_t *p = find_service(r, out->service_id);
+    if (!p) return;
+    memcpy(out->service, p + 8, p[5]);
+    memcpy(out->category, p + 72, p[6]);
+    out->learnable = learn && p[4];
+}
+
+static int result_from_engine(const struct fl_rules *r, const struct flowloom_result *in,
+                              struct fl_result *out)
+{
+    int status = in->status == FLOWLOOM_IDENTIFIED ? FL_HIT :
+                 in->status == FLOWLOOM_CONFLICT ? FL_CONFLICT :
+                 in->status == FLOWLOOM_PENDING ? FL_MORE : FL_UNKNOWN;
+    reset_result(out, status);
+    memcpy(out->host, in->host, sizeof(out->host));
+    strcpy(out->reason, flowloom_reason_string(in->reason));
+    if (in->protocol == FLOWLOOM_PROTO_TLS) strcpy(out->evidence, "tls_sni");
+    else if (in->protocol == FLOWLOOM_PROTO_HTTP) strcpy(out->evidence, "http_host");
+    if (status == FL_HIT) {
+        out->service_id = in->app_id;
+        out->rule_id = in->rule_id;
+        attach_service(r, out, in->learnable);
+    }
+    return status;
+}
+
+int fl_feed(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
+            const void *data, size_t len, uint16_t port, int evidence, struct fl_result *out)
+{
+    if (!out || !h || !r || (!r->archive && !r->file.view.entry) || !port ||
+        (!data && len) || (evidence != FL_TLS && evidence != FL_HTTP))
+        return reset_result(out, -1);
+    uint8_t protocol = evidence == FL_TLS ? FLOWLOOM_PROTO_TLS : FLOWLOOM_PROTO_HTTP;
+    if (!h->initialized) {
+        /* Endpoint-only FLR files have an empty domain view. Keep parsing the
+         * handshake so a valid hostname yields no_rule rather than malformed. */
+        flowloom_engine_init(&h->core, &r->file.view, protocol, port);
+        h->initialized = 1;
+    } else if (h->core.rules != &r->file.view || h->core.protocol_hint != protocol ||
+               h->core.port != port) {
+        return reset_result(out, -1);
+    }
+    int rc = flowloom_engine_feed(&h->core, offset, data, len, 0);
+    if (rc == FLOWLOOM_INVALID) return reset_result(out, -1);
+    if (rc == FLOWLOOM_UNKNOWN) {
+        reset_result(out, FL_UNKNOWN);
+        strcpy(out->reason, "budget");
+        return out->status;
+    }
+    struct flowloom_result result;
+    flowloom_engine_result(&h->core, &result);
+    return result_from_engine(r, &result, out);
+}
+
+int fl_finish(const struct fl_rules *r, struct fl_handshake *h, struct fl_result *out)
+{
+    if (!out || !h || !h->initialized || !r || h->core.rules != &r->file.view)
+        return reset_result(out, -1);
+    struct flowloom_result result;
+    flowloom_engine_finish(&h->core, &result);
+    return result_from_engine(r, &result, out);
+}
+
+void fl_clear(struct fl_handshake *h)
+{
+    if (h) memset(h, 0, sizeof(*h));
+}
+
+int fl_host(const struct fl_rules *r, const char *host, size_t len, uint16_t port,
+            int evidence, struct fl_result *out)
+{
+    if (!out || !r || (!r->archive && !r->file.view.entry) || !host || !port ||
+        len > FLOWLOOM_MAX_HOST || (evidence != FL_TLS && evidence != FL_HTTP))
+        return reset_result(out, -1);
+
+    reset_result(out, FL_UNKNOWN);
+    size_t n = didx_normalize(out->host, host, len);
+    if (!n) {
+        strcpy(out->reason, "malformed");
+        return out->status;
+    }
+    strcpy(out->evidence, evidence == FL_TLS ? "tls_sni" : "http_host");
+    struct didx_result match;
+    int rc = r->file.view.entry ?
+        didx_lookup(&r->file.view, out->host, n,
+                    evidence == FL_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP, port, &match) :
+        DIDX_MISS;
+    if (rc == DIDX_HIT) {
+        out->status = FL_HIT;
+        out->service_id = match.app_id;
+        out->rule_id = match.rule_id;
+        attach_service(r, out, 1);
+        strcpy(out->reason, "none");
+    } else if (rc == DIDX_CONFLICT) {
+        out->status = FL_CONFLICT;
+        strcpy(out->reason, "rule_conflict");
+    } else {
+        strcpy(out->reason, "no_rule");
+    }
+    return out->status;
+}
+
+/* FLR endpoint records are sorted by the 20-byte network-order key.
+ * Compare its first four bytes numerically before reading the address.
+ * A validated IPv4 record has twelve trailing zeros, so the caller only
+ * needs to provide the four address bytes. */
+static uint32_t be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | p[3];
+}
+
+int fl_endpoint(const struct fl_rules *r, int family, const uint8_t *address,
+                int protocol, uint16_t port, struct fl_result *out)
+{
+    if (!out || !r || !r->archive || !address || (family != 4 && family != 6) ||
+        (protocol != 6 && protocol != 17) || !port) return reset_result(out, -1);
+
+    reset_result(out, FL_UNKNOWN);
+    uint32_t key = ((uint32_t)family << 24) | ((uint32_t)protocol << 16) | port;
+    uint32_t lo = 0, hi = r->endpoint_count;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const uint8_t *p = endpoint_record(r, mid);
+        uint32_t prefix = be32(p);
+        int cmp = prefix == key ? memcmp(p + 4, address, family == 4 ? 4u : 16u) :
+                  prefix < key ? -1 : 1;
+        if (cmp < 0) lo = mid + 1;
+        else if (cmp > 0) hi = mid;
+        else {
+            out->status = FL_HIT;
+            out->service_id = le32(p + 20);
+            out->rule_id = le32(p + 24);
+            attach_service(r, out, 0);
+            strcpy(out->evidence, "endpoint");
+            strcpy(out->reason, "none");
+            return out->status;
+        }
+    }
+    strcpy(out->reason, "no_endpoint_rule");
+    return out->status;
+}

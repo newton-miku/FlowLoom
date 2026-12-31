@@ -55,7 +55,7 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 - Late application evidence can inform future connections. It cannot move an existing connection.
 - Unknown, ambiguous, shared-CDN and ECH cases remain explicit unknown results.
 - Detailed records are off by default and are bounded, local and exportable.
-- Rule updates are immutable generations with validation and rollback.
+- Rule images are validated and published atomically. Replacing a live image requires a service restart. Keep the previous image to roll back manually.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 
 ## Repository layout

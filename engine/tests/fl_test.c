@@ -9,6 +9,7 @@ static void test_rules(const struct fl_rules *rules)
     struct fl_service service = {0};
     uint8_t v4[4] = {119u, 29u, 29u, 29u};
     uint8_t v6[16] = {0x24u, 0x02u, 0x4eu, 0x00u};
+    uint8_t miss4[4] = {9u, 9u, 9u, 9u};
     assert(rules->version == 1u && rules->count >= 50u);
     assert(rules->domain_count >= 60u && rules->endpoint_count == 30u);
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 443u, FL_TLS, &out) == FL_HIT);
@@ -32,6 +33,11 @@ static void test_rules(const struct fl_rules *rules)
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 80u, FL_TLS, &out) == FL_UNKNOWN);
     assert(fl_endpoint(rules, 4, v4, 17, 53u, &out) == FL_HIT && out.service_id == 2001u);
     assert(fl_endpoint(rules, 6, v6, 17, 53u, &out) == FL_HIT && out.service_id == 2001u);
+    assert(strcmp(out.evidence, "endpoint") == 0 && out.learnable == 0);
+    assert(fl_endpoint(rules, 4, miss4, 17, 53u, &out) == FL_UNKNOWN);
+    assert(out.status == FL_UNKNOWN && strcmp(out.reason, "no_endpoint_rule") == 0);
+    assert(fl_endpoint(rules, 4, v4, 1, 53u, &out) == -1 && out.status == -1);
+    assert(fl_endpoint(rules, 4, v4, 17, 0u, &out) == -1 && out.status == -1);
     assert(fl_service_by_id(rules, 1040u, &service) == 1 && strcmp(service.service, "Epic Games") == 0);
     assert(fl_service_at(rules, 0u, &service) == 1 && service.service_id == 1001u);
 }
