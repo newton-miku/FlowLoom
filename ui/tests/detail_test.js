@@ -83,6 +83,14 @@ async function main() {
   const { api, app, tab, advance, downloads, capture, rendered, notice } = h;
   const row = { client: '192.0.2.5', dst: '198.51.100.8', sport: 51831, port: 443,
     proto: 'tcp', id: 0, reason: 'no_rule', evidence: 'tls_sni', host: 'old.example' };
+  const traffic = [row, { ...row, sport: 51832 }, { ...row, client: '192.0.2.6' },
+    { ...row, dst: '198.51.100.9' }, { ...row, proto: 'udp' }, { ...row, port: 853 },
+    { ...row, host: '' }, { ...row, host: 'other.example' }, { ...row, evidence: 'none' },
+    { ...row, reason: 'truncated' }, { ...row, id: 1001 }];
+  assert.deepEqual(model.repeatedUnknown(traffic), [{ row, count: 2 }]);
+  const sameTarget = { ...row, host: '', proto: 'udp', evidence: 'none', reason: 'no_endpoint_rule' };
+  assert.deepEqual(model.repeatedUnknown([...traffic, sameTarget, { ...sameTarget, sport: 51844 },
+    { ...sameTarget, sport: 51845 }]), [{ row: sameTarget, count: 3 }, { row, count: 2 }]);
   await flush();
   assert.equal(api.reads, 0);
   await tab('capture');
@@ -101,13 +109,18 @@ async function main() {
   assert.match(rendered['#fl-records-table'], /old\.example/);
   app.recordMode = 'unknown';
   app.recordSearch = 'new.example';
-  api.rows = [{ ...row, host: 'new.example' }, { ...row, host: 'old.example' }];
+  api.rows = [{ ...row, host: 'new.example' }, { ...row, host: 'old.example' },
+    { ...row, host: 'new.example', sport: 51832 }];
   await app.action('export');
   assert.equal(downloads.length, 1);
   const csv = await downloads[0].text();
   assert.match(csv, /new\.example/);
   assert.match(csv, /198\.51\.100\.8/);
   assert.doesNotMatch(csv, /old\.example/);
+  assert.match(csv, /51831/);
+  assert.match(csv, /51832/);
+  assert.match(rendered['[data-fl-endpoints]'], /new\.example · 2 条/);
+  assert.doesNotMatch(rendered['[data-fl-endpoints]'], /old\.example/);
   const before = h.repaintCount();
   await h.poll();
   await app.action('refresh');
@@ -122,6 +135,9 @@ async function main() {
   await app.action('capture-stop');
   assert.ok(!app.state.records.rows);
   assert.doesNotMatch(rendered['#fl-records-table'], /old\.example/);
+  assert.doesNotMatch(rendered['[data-fl-endpoints]'], /new\.example/);
+  assert.equal(app.recordSearch, '');
+  assert.match(rendered['[data-fl-endpoints]'], /<div data-fl-endpoints><\/div>/);
   await app.action('export');
   api.remaining = 0;
   await advance(700);

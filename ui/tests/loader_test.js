@@ -106,6 +106,16 @@ async function main() {
     assert.deepEqual(called, expected);
     assert.equal(root.innerHTML.includes('data-fl-tab="capture"'), writable);
     const app = root._flowloom;
+    assert.equal(app.capacity({}), '');
+    app.state.status.stats = { dropped: 42, rejected: 7, evicted: 11, sample_full: 13 };
+    app.state.status.health = { limited: 30, table_full: 4 };
+    assert.match(app.overview(), /观察损失事件<\/div><strong>42<\/strong>/);
+    assert.match(app.rules(), /其他观察损失<\/span><strong>1<\/strong>/);
+    assert.match(app.rules(), /核心流表淘汰<\/span><strong>11<\/strong>/);
+    app.state.status.health.table_full = 6;
+    assert.match(app.rules(), /其他观察损失<\/span><strong>—<\/strong>/);
+    delete app.state.status.health.table_full;
+    assert.match(app.rules(), /其他观察损失<\/span><strong>—<\/strong>/);
     app.state.status.gaps = [
       { reason: 'no_host', flows: 1 }, { reason: 'udp_443', flows: 5 },
       { reason: 'no_client_data', flows: 3 }, { reason: 'midstream', flows: 4 },

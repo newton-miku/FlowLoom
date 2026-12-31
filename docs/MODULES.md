@@ -67,8 +67,8 @@ new traffic. See [connection handling](ARCHITECTURE.md) for rule precedence.
 | Package | Direct dependencies in the [package Makefile](../openwrt/Makefile) | Installed functionality |
 | --- | --- | --- |
 | `flowloom-core` | `libbpf` | Daemon, observer, BPF object, FLR archive, settings and init service |
-| `flowloom-policy` | `flowloom-core`, `nftables`, `ip-full`, `iputils-ping`, `jsonfilter` | Controller, monitor, example configuration and opt-in policy service |
-| `luci-app-flowloom` | `flowloom-core`, `luci-base`, `rpcd`, `jsonfilter`, `flock` | LuCI pages, rpcd backend and access controls |
+| `flowloom-policy` | `flowloom-core`, `nftables`, `ip-full`, `iputils-ping`, `jsonfilter`, `flock` | Controller, monitor, RPC policy locking dependency, example configuration and opt-in policy service |
+| `luci-app-flowloom` | `flowloom-core`, `luci-base`, `rpcd`, `jsonfilter` | LuCI pages, rpcd backend and access controls |
 
 The OpenWrt 24.10.5 feed pulls in `libelf` through `libbpf` and `zlib`
 through `libelf`. The kernel must also support TCX and the required BPF

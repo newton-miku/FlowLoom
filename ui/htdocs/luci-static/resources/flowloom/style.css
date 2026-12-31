@@ -1,3 +1,5 @@
+.fl-shell .fl-summary-note { margin: 14px 0 10px; line-height: 1.6; }
+.fl-shell .fl-service-chip { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .fl-shell {
   color-scheme: light;
   --fl-bg: #f3f6fb;

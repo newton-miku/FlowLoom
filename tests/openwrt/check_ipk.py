@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ARCH = "aarch64_cortex-a53"
 PACKAGES = {
     "flowloom-core": {"libc", "libbpf1"},
-    "flowloom-policy": {"libc", "flowloom-core", "nftables", "ip-full", "iputils-ping", "jsonfilter"},
-    "luci-app-flowloom": {"libc", "flowloom-core", "luci-base", "rpcd", "jsonfilter", "flock"},
+    "flowloom-policy": {"libc", "flowloom-core", "nftables", "ip-full", "iputils-ping", "jsonfilter", "flock"},
+    "luci-app-flowloom": {"libc", "flowloom-core", "luci-base", "rpcd", "jsonfilter"},
 }
 EXECUTABLES = {
     "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "etc/init.d/flowloom",

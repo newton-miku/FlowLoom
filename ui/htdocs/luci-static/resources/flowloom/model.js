@@ -53,6 +53,31 @@
     return Array.from(groups.values()).sort((a, b) => b.flows - a.flows);
   }
 
+  // Collapse repeats on the same client only. A missing name cannot inherit
+  // a neighbour's SNI, even when two connections use the same destination.
+  function repeatedUnknown(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      if (row.id !== 0 || !row.client || !row.dst || !row.port || !row.proto) continue;
+      const key = JSON.stringify([row.client, row.dst, row.proto, row.port,
+        row.host || '', row.evidence, row.reason]);
+      if (!groups.has(key)) groups.set(key, { row, count: 0 });
+      groups.get(key).count++;
+    }
+    return Array.from(groups.values()).filter(g => g.count > 1)
+      .sort((a, b) => b.count - a.count);
+  }
+
+  // dropped is an aggregate of observation failures, including the limits.
+  // Older snapshots may lack a component. Leave the remainder unknown.
+  function observationLoss(stats, health) {
+    if (!stats || !health) return null;
+    const values = [stats.dropped, stats.rejected, health.limited, health.table_full];
+    if (!values.every(x => Number.isSafeInteger(x) && x >= 0)) return null;
+    const other = stats.dropped - stats.rejected - health.limited - health.table_full;
+    return other >= 0 ? other : null;
+  }
+
   function csvCell(value) {
     let text = value == null ? '' : String(value);
     // Quoting alone does not stop formula evaluation in spreadsheet programs.
@@ -191,7 +216,7 @@
   }
 
   const model = { fields, known, reason, evidence, matchRecords, endpoints, serialize, duration,
-    bytes, integer, buildPolicy, policyInfo };
+    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);

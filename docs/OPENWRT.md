@@ -80,7 +80,8 @@ features, free memory, CPU load, visibility and routing behavior.
 Copy one verified version of each desired IPK to a temporary directory on
 the router and run the install commands there as root. Ensure the package
 feeds match the firmware and can provide dependencies. LuCI additionally
-requires `luci-base`, `rpcd`, `jsonfilter` and `flock`.
+requires `luci-base`, `rpcd` and `jsonfilter`. Recognition and the records
+view work independently of the policy module.
 
 ```sh
 opkg install ./flowloom-core_*.ipk
@@ -132,7 +133,11 @@ policy routing in place.
 ## Install the optional policy package
 
 The policy package installs the controller, monitor and an example
-`/etc/config/flowloom.policy`. A fresh installation starts inactive. It does
+`/etc/config/flowloom.policy`. It supplies the dependency on `flock` for
+serializing route writes in LuCI. Check that the package manager can
+resolve both `flock` and `iputils-ping` on vendor firmware. Having commands
+with similar names as BusyBox applets may be insufficient for dependency
+resolution. A fresh installation starts inactive. It does
 not contain `/etc/flowloom-policy.autostart`, and a plain init `start` does not
 apply a saved policy when there is no active journal and no autostart marker.
 

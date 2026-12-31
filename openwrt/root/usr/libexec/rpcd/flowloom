@@ -165,6 +165,9 @@ policy_active() {
 }
 
 route_lock() {
+    # Only policy writes require flock. Fail before changing routing when
+    # the controller and UI come from different package generations.
+    command -v flock >/dev/null 2>&1 || fail "策略模块缺少 flock，无法锁定操作"
     [ ! -L "$RUNDIR" ] && mkdir -p "$RUNDIR" || fail "策略运行目录不可用"
     [ ! -L "$RUNDIR/route.lock" ] || fail "策略操作锁不可用"
     exec 9>>"$RUNDIR/route.lock"

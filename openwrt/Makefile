@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -49,7 +49,7 @@ define Package/flowloom-policy
   SECTION:=net
   CATEGORY:=Network
   TITLE:=FlowLoom optional multi-WAN policy
-  DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping +jsonfilter
+  DEPENDS:=+flowloom-core +nftables +ip-full +iputils-ping +jsonfilter +flock
 endef
 
 define Package/flowloom-policy/description
@@ -76,7 +76,7 @@ define Package/luci-app-flowloom
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI interface for FlowLoom
-  DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter +flock
+  DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter
 endef
 
 define Build/Prepare

@@ -146,10 +146,15 @@
       return this.call('route', ['stop', '']).then(function (r) { s.notice = r && r.message || (r && r.ok ? '已停止' : '停止接管失败'); self.preview = ''; return self.refresh(); });
     }
   };
-  App.prototype.clearRecords = function () {
+  App.prototype.clearRecords = function (forgetSearch) {
     if (this.expiryTimer) clearTimeout(this.expiryTimer);
     this.expiryTimer = null; this.expires = 0;
     this.state.records = {};
+    if (forgetSearch) {
+      this.recordSearch = '';
+      var input = this.root.querySelector && this.root.querySelector('[data-fl-record-search]');
+      if (input) input.value = '';
+    }
     this.state.status = Object.assign({}, this.state.status, { detail_left: 0 });
   };
   App.prototype.paintDetails = function () {
@@ -168,7 +173,7 @@
   };
   App.prototype.detailFailure = function (message) {
     this.detailPending = '';
-    this.clearRecords();
+    this.clearRecords(true);
     this.state.notice = message;
     this.paintDetails();
   };
@@ -177,7 +182,7 @@
     var self = this, id = ++this.detailId;
     this.detailPending = start ? 'start' : 'stop';
     this.stopRequested = !start;
-    this.clearRecords();
+    this.clearRecords(!start);
     this.state.notice = start ? '正在确认明细开启…' : '正在确认停止并清空明细…';
     this.paintDetails();
     return this.call('detail', [start ? 604800 : 0]).then(function (r) {
@@ -210,7 +215,7 @@
         self.detailPending = '';
       }
       if (!left || self.stopRequested || !self.state.settings.enabled) {
-        self.clearRecords();
+        self.clearRecords(true);
         if (download) self.state.notice = '无法确认明细仍在采集中，已取消导出。';
         self.paintDetails();
         return;
@@ -242,7 +247,7 @@
     var self = this, q = function (sel) { var x = self.root.querySelector(sel); return x ? x.value : ''; }, c = function (sel) { var x = self.root.querySelector(sel); return !!(x && x.checked); };
     if (this.detailPending) return;
     ++this.detailId;
-    this.clearRecords();
+    this.clearRecords(true);
     this.paintDetails();
     var learn = this.root.querySelector('[data-fl-learning]');
     return this.call('configure', [c('[data-fl-enabled]'), q('[data-fl-interface]') || 'br-lan', q('[data-fl-profile]') || 'small', q('[data-fl-mode]') || 'observe', learn ? learn.checked : !!this.state.settings.learning, c('[data-fl-http]')]).then(function (r) { self.state.notice = r && r.ok === false ? '设置失败：' + (r.message || '') : (r.message || '设置已保存'); return self.refresh(); });
@@ -278,7 +283,7 @@
   App.prototype.overview = function () {
     var s = this.state.status || {}, st = s.stats || {}, r = s.rules || {};
     return '<div class="fl-section-head"><div><h1>概览</h1><p>只读取引擎快照，不遍历整张连接跟踪表。</p></div>' + pill(s.online === true ? (s.mode === 'count' ? '仅计数' : '观察') : '离线', s.online === true ? 'ok' : 'warn') + '</div><div class="fl-grid metrics">' +
-      metric('已观察连接', num(st.flows), '流级快照') + metric('已判定服务', num(st.known), '含端点规则', 'good') + metric('其他 / 未识别', num(st.unknown), '可按域名/IP导出', st.unknown ? 'attention' : '') + metric('丢失 / 淘汰', num((st.dropped || 0) + (st.evicted || 0)), '观察容量') + '</div>' +
+      metric('已观察连接', num(st.flows), '流级快照') + metric('已识别连接', num(st.known), '含端点规则', 'good') + metric('其他 / 未识别', num(st.unknown), '可按域名/IP导出', st.unknown ? 'attention' : '') + metric('观察损失事件', num(st.dropped), '含采样限额，详见规则与诊断', st.dropped ? 'attention' : '') + '</div>' +
       card('运行状态', '<div class="fl-status-grid"><div><span>引擎版本</span><strong>' + esc(s.version || '—') + '</strong></div><div><span>接口</span><strong>' + esc(s.interface || '—') + '</strong></div><div><span>资源档位</span><strong>' + esc(s.profile || '—') + '</strong></div><div><span>规则版本</span><strong>' + esc(r.version == null ? '—' : r.version) + ' · ' + num(r.count) + ' 项</strong></div><div><span>明细状态</span><strong>' + (s.detail_left > 0 ? '已开启 · 剩余 ' + duration(s.detail_left) : '未开启') + '</strong></div><div><span>学习</span><strong>' + (s.learning ? '已启用' : '关闭') + '</strong></div></div>') +
       '<div class="fl-grid two">' + card('流量计数', '<div class="fl-bars"><div><span>上行</span><b>' + bytes(st.up_bytes) + '</b></div><div><span>下行</span><b>' + bytes(st.down_bytes) + '</b></div><div><span>报文</span><b>' + num(st.packets) + '</b></div></div>') + card('识别提示', this.reasons(s.reasons || [])) + '</div>';
   };
@@ -293,6 +298,18 @@
     return card('缺少证据与无端点规则的细分', this.reasons(items) +
       '<p class="fl-help">这些连接已计入未识别总数。端口只能说明流量去向，不能单独确认应用。关闭明细后仍可查看汇总。</p>');
   };
+  App.prototype.capacity = function (s) {
+    var st = s.stats, h = s.health;
+    if (!st || !h) return '';
+    var items = [
+      ['采样限额', h.limited], ['内核流表已满', h.table_full],
+      ['核心拒收', st.rejected], ['其他观察损失', M.observationLoss(st, h)],
+      ['核心流表淘汰', st.evicted], ['采样池已满', st.sample_full]
+    ];
+    return card('观察容量', '<div class="fl-status-grid">' + items.map(function (item) {
+      return '<div><span>' + item[0] + '</span><strong>' + num(item[1]) + '</strong></div>';
+    }).join('') + '</div><p class="fl-help fl-summary-note">前四项构成概览中的观察损失事件。流表淘汰和采样池已满单独统计。这些计数无法判断转发是否丢包。</p>');
+  };
   App.prototype.services = function () {
     var s = this.state.status || {}, services = s.services || [], devices = s.devices || [];
     var rows = services.length ? services.map(function (x) { return '<tr><td><strong>' + esc(x.name) + '</strong><small>#' + esc(x.id) + '</small></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无服务结果') + '</td></tr>';
@@ -302,12 +319,24 @@
   App.prototype.unknown = function () {
     var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;
     var endpoints = M.endpoints(filtered);
+    var repeats = M.repeatedUnknown(filtered);
     var summary = endpoints.length ? '<div class="fl-chip-list">' + endpoints.map(function (g) {
       var x = g.row;
       return '<span class="fl-service-chip"><b>' + esc(x.name || x.id) + '</b><small>' +
         esc(x.dst + ' · ' + String(x.proto).toUpperCase() + '/' + x.port) + ' · ' +
         num(g.count) + ' 条记录 · ' + num(g.flows) + ' 流</small></span>';
     }).join('') + '</div>' : '';
+    if (repeats.length) {
+      summary += '<p class="fl-help fl-summary-note">同一客户端重复访问的未识别目标 · 显示最频繁的 ' +
+        num(Math.min(5, repeats.length)) + ' 组，导出保留逐条明细和源端口。</p><div class="fl-chip-list">' +
+        repeats.slice(0, 5).map(function (g) {
+          var x = g.row;
+          return '<span class="fl-service-chip"><b>' + esc(x.host || x.dst) + ' · ' +
+            num(g.count) + ' 条</b><small>' + esc(x.client + ' → ' + x.dst + ' · ' +
+            String(x.proto).toUpperCase() + '/' + x.port) + '</small><small>' +
+            esc(reason(x.reason)) + ' · ' + esc(evidence(x.evidence)) + '</small></span>';
+        }).join('') + '</div>';
+    }
     var body = filtered.length ? filtered.map(function (x) { return '<tr><td>' + esc(x.client || '—') + '</td><td><strong>' + esc(x.name || x.host || x.dst || '—') + '</strong><small>' + esc([x.name && x.host, (x.name || x.host) && x.dst].filter(Boolean).join(' · ')) + '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) + ' / ' + esc(x.port == null ? '' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td><td>' + pill(reason(x.reason), x.id > 0 ? 'ok' : 'attention') + '</td><td>' + esc(evidence(x.evidence)) + '</td><td>' + num(x.flows) + '</td></tr>'; }).join('') : '<tr><td colspan="6">' + empty('当前筛选没有记录。明细默认关闭，请在采集中按时限开启。') + '</td></tr>';
     return '<div class="fl-section-head"><div><h1>其他 / 未识别</h1><p>支持域名、目标 IP、端口、协议、客户端和原因检索。腾讯云与阿里云公共 DNS 由端点规则归并。</p></div><button class="fl-button primary" data-fl-action="export">导出当前 CSV</button></div>' +
       card('记录筛选 <small data-fl-filter-count>' + num(filtered.length) + ' / ' + num(rows.length) + ' 行 · 被覆盖 ' + num(rec.evicted) + ' 行</small>', '<div class="fl-form-grid fl-record-filter"><label>范围<select data-fl-record-mode><option value="all" ' + (this.recordMode === 'all' ? 'selected' : '') + '>全部</option><option value="unknown" ' + (this.recordMode === 'unknown' ? 'selected' : '') + '>未识别</option><option value="known" ' + (this.recordMode === 'known' ? 'selected' : '') + '>已识别</option></select></label><label>关键词<input data-fl-record-search value="' + esc(this.recordSearch) + '" placeholder="域名、IP、端口、原因、客户端"></label></div><div data-fl-endpoints>' + summary + '</div><div class="fl-table-wrap" id="fl-records-table"><table><thead><tr><th>客户端</th><th>域名 / 目标</th><th>协议 / 端口</th><th>原因</th><th>证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div>');
@@ -370,7 +399,7 @@
   };
   App.prototype.rules = function () {
     var s = this.state.status || {}, c = this.state.catalog || {}, services = c.services || [], r = s.rules || {};
-    return '<div class="fl-section-head"><div><h1>规则与诊断</h1><p>规则库版本和服务目录来自本机引擎，未携带个人流量记录。</p></div></div>' + card('当前规则库', '<div class="fl-rule-hero"><div><strong>' + esc(r.version == null ? '—' : r.version) + '</strong><span>发行版本</span></div><div><strong>' + num(r.count) + '</strong><span>条目</span></div><div><strong>' + (s.capabilities && s.capabilities.policy ? '可用' : '未启用') + '</strong><span>策略模块</span></div></div>') + this.gaps(s.gaps) + card('服务目录', services.length ? '<div class="fl-chip-list">' + services.map(function (x) { return '<span class="fl-service-chip"><b>' + esc(x.name) + '</b><small>' + esc(x.category || '其他') + ' · #' + esc(x.id) + '</small></span>'; }).join('') + '</div>' : empty('目录为空'));
+    return '<div class="fl-section-head"><div><h1>规则与诊断</h1><p>规则库版本和服务目录来自本机引擎，未携带个人流量记录。</p></div></div>' + card('当前规则库', '<div class="fl-rule-hero"><div><strong>' + esc(r.version == null ? '—' : r.version) + '</strong><span>发行版本</span></div><div><strong>' + num(r.count) + '</strong><span>条目</span></div><div><strong>' + (s.capabilities && s.capabilities.policy ? '可用' : '未启用') + '</strong><span>策略模块</span></div></div>') + this.capacity(s) + this.gaps(s.gaps) + card('服务目录', services.length ? '<div class="fl-chip-list">' + services.map(function (x) { return '<span class="fl-service-chip"><b>' + esc(x.name) + '</b><small>' + esc(x.category || '其他') + ' · #' + esc(x.id) + '</small></span>'; }).join('') + '</div>' : empty('目录为空'));
   };
   App.prototype.capture = function () {
     var set = this.state.settings || {};

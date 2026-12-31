@@ -49,10 +49,10 @@ after this load. The observed high-water marks matched those RSS readings.
 
 | Profile | Guest RAM / Linux MemTotal | Final events | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tiny | 128 MiB / 94,664 KiB | 2,048 | 608 KiB | 1,544 KiB | 269,768 |
-| small | 256 MiB / 223,492 KiB | 8,192 | 1,448 KiB | 1,768 KiB | 810,440 |
-| medium | 512 MiB / 481,156 KiB | 16,384 | 2,568 KiB | 2,092 KiB | 1,531,336 |
-| large | 1 GiB / 996,484 KiB | 131,072 | 13,652 KiB | 6,576 KiB | 11,623,880 |
+| tiny | 128 MiB / 94,664 KiB | 2,048 | 608 KiB | 1,488 KiB | 269,768 |
+| small | 256 MiB / 223,496 KiB | 8,192 | 1,456 KiB | 1,784 KiB | 810,440 |
+| medium | 512 MiB / 481,160 KiB | 16,384 | 2,576 KiB | 2,052 KiB | 1,531,336 |
+| large | 1 GiB / 996,484 KiB | 131,072 | 13,684 KiB | 6,580 KiB | 11,623,880 |
 
 RSS includes shared pages. The harness sums the kernel's `memlock`
 estimates in `/proc/<pid>/fdinfo` once per distinct BPF map ID. Keep those
@@ -79,14 +79,22 @@ table's RAM settings, run one profile per corresponding guest. Without
 apply to that process alone.
 
 A separate [saturation test](../tests/observer/pressure.py) sends real UDP
-over isolated veth devices. In the two-vCPU, 320 MiB guest, all 1,363
+over isolated veth devices. In the two-vCPU, 128 MiB guest, all 1,363
 round trips succeeded. The `tiny` map admitted the first 1,024 flows and
 reported 336 full-map events. All three subsequent flows were tracked after
-idle expiry. The observer and daemon reported 1,544 KiB and 468 KiB RSS.
+idle expiry. The observer and daemon reported 1,540 KiB and 480 KiB RSS.
 This test reads every `memlock` field without filtering by map ID. Its
 file-descriptor total has a different scope from the table above.
 
 ## Choosing a profile on a router
+
+The measurements above use the core and version 2 catalogue at `b9e041b`.
+The live `stats.dropped` field counts observation events. It includes
+`health.limited`, `health.table_full`, `stats.rejected` and other observer
+losses such as ring-buffer and local delivery failures. It cannot establish
+how many network packets were lost. Flow-table evictions and sample-pool
+exhaustion are tracked separately. Check the diagnostics page for the
+breakdown before changing a profile.
 
 On a constrained 128 MiB device, start with `tiny` and check the available
 memory and CPU under normal traffic. Use `count` first if only counters are
