@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
 RULES = PROJECT / "engine" / "build" / "services.flr"
 sys.path.insert(0, str(Path(__file__).parent))
+from replay import check_accounting  # noqa: E402
 from samples import (all_samples, health, http_flow, check_reassembly,
                      SAMPLE_FLOWS, SAMPLE_KNOWN)  # noqa: E402
 
@@ -48,6 +49,59 @@ def request_detail(state: Path, seconds: int) -> None:
     pending = state / "detail.tmp"
     pending.write_text(f"{seconds}\n", encoding="ascii")
     pending.replace(state / "detail.request")
+
+
+def check_rates(state: Path, path: Path) -> None:
+    """Use actual arrival intervals for the expected B/s, not sleep durations."""
+    status = state / "status.json"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+        sender.settimeout(2)
+
+        def send(n, up, down, pid=6000):
+            row = json.loads(health(pid=pid))
+            row.update(packets=n, up_bytes=up, down_bytes=down)
+            sender.sendto(json.dumps(row).encode("ascii"), str(path))
+
+        def read(n):
+            return wait_for(status, lambda s: s["stats"]["packets"] == str(n))
+
+        send(100, 10000, 55000)
+        baseline = read(100)
+        assert baseline["online"] and baseline["rates"] == [], baseline
+        time.sleep(0.7)
+        send(101, 11000, 56000)
+        assert len(read(101)["rates"]) == 1
+        time.sleep(1.1)
+        send(102, 19000, 71000)
+        assert len(read(102)["rates"]) == 2
+        time.sleep(0.8)
+        send(103, 19000, 71000)
+        current = read(103)
+        points = current["rates"]
+        assert len(points) == 3 and points[-1] == [0, 0, 0], current
+        assert all(type(v) is int and v >= 0 for p in points for v in p), points
+        assert points[0][0] > points[1][0] > 0 and points[0][1] == points[0][2] > 0, points
+        elapsed = points[0][0] - points[1][0]
+        assert points[1][1:] == [8000000 // elapsed, 15000000 // elapsed], points
+        assert current["stats"]["accounted_up_bytes"] == baseline["stats"]["accounted_up_bytes"]
+        # Changing PID with increasing totals still starts a new baseline.
+        time.sleep(0.6)
+        send(104, 30000, 81000, pid=6001)
+        assert read(104)["rates"] == []
+        time.sleep(0.6)
+        send(105, 32000, 82000, pid=6001)
+        assert len(read(105)["rates"]) == 1
+        time.sleep(0.6)
+        send(106, 10, 83000, pid=6001)
+        assert read(106)["rates"] == []
+        time.sleep(0.6)
+        send(107, 1000, 84000, pid=6001)
+        assert len(read(107)["rates"]) == 1
+        stale = wait_for(status, lambda s: s["online"] is False)
+        assert stale["rates"] == []
+        send(108, 1000000, 5000000, pid=6001)
+        resumed = read(108)
+        assert resumed["online"] and resumed["rates"] == [], resumed
 
 
 def main() -> None:
@@ -96,9 +150,12 @@ def main() -> None:
                 send_events(sender, sock_path, [health(), *private_flow])
                 private = wait_for(
                     state / "status.json",
-                    lambda value: value["stats"]["known"] >= 1,
+                    lambda value: value["stats"]["known"] >= 1
+                    and value["stats"]["accounted_up_bytes"] == "125",
                 )
                 assert private["online"] is True, private
+                assert private["rates"] == [], private
+                check_accounting(private, [], extra_known=(125, 240))
                 private_records = wait_for(state / "records.json", lambda value: True)
                 assert private_records["rows"] == [], private_records
 
@@ -140,6 +197,8 @@ def main() -> None:
             assert status["stats"]["known"] == SAMPLE_KNOWN + 1, status
             assert status["stats"]["rejected"] == 1, status
             assert status["online"] is True, status
+            assert status["rates"] == [], status
+            check_accounting(status, records["rows"], extra_known=(125, 240))
 
             # Explicitly end the detail lease and verify that records disappear.
             request_detail(state, 0)
@@ -159,6 +218,7 @@ def main() -> None:
             assert expired["stats"]["known"] == SAMPLE_KNOWN + 2
             assert not read_json(state / "records.json")["rows"]
             assert not (state / "detail.processing").exists()
+            check_rates(state, sock_path)
         finally:
             if proc.poll() is None:
                 proc.terminate()

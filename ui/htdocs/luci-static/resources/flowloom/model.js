@@ -3,8 +3,9 @@
 (function (scope) {
   'use strict';
 
+  // Append optional fields so existing CSV column positions remain stable.
   const fields = ['client', 'dst', 'sport', 'port', 'proto', 'host', 'id', 'name',
-    'reason', 'evidence', 'flows', 'up_bytes', 'down_bytes', 'last'];
+    'reason', 'evidence', 'flows', 'up_bytes', 'down_bytes', 'last', 'gap'];
   const reasons = {
     none: '已识别', no_rule: '无匹配规则', no_evidence: '缺少证据', budget: '观察预算已用完',
     truncated: '报文不完整', malformed: '报文格式异常', ech_outer_only: 'ECH 仅外层域名',
@@ -23,6 +24,7 @@
   };
   const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
   const reason = value => own(reasons, value) ? reasons[value] : String(value || '未知原因');
+  const gapLabel = row => row.gap ? reason(row.gap) : '';
   const evidence = value => own(sources, value) ? sources[value] : String(value || '未知证据');
   const known = row => Number(row.id) > 0;
   const lower = value => String(value == null ? '' : value).toLowerCase();
@@ -32,7 +34,7 @@
     return rows.filter(row => {
       if ((mode === 'unknown' && known(row)) || (mode === 'known' && !known(row))) return false;
       const words = [row.client, row.dst, row.host, row.proto, row.port, row.sport, row.id,
-        row.name, row.reason, reason(row.reason), row.evidence, evidence(row.evidence)]
+        row.name, row.reason, reason(row.reason), row.gap, gapLabel(row), row.evidence, evidence(row.evidence)]
         .map(lower).join(' ');
       return terms.every(term => words.includes(term));
     });
@@ -60,7 +62,7 @@
     for (const row of rows) {
       if (row.id !== 0 || !row.client || !row.dst || !row.port || !row.proto) continue;
       const key = JSON.stringify([row.client, row.dst, row.proto, row.port,
-        row.host || '', row.evidence, row.reason]);
+        row.host || '', row.evidence, row.reason, row.gap || '']);
       if (!groups.has(key)) groups.set(key, { row, count: 0 });
       groups.get(key).count++;
     }
@@ -89,7 +91,9 @@
     if (type === 'ndjson') {
       return rows.map(row => {
         const record = {};
-        fields.forEach(field => { record[field] = row[field] == null ? null : row[field]; });
+        fields.forEach(field => {
+          record[field] = row[field] == null ? (field === 'gap' ? '' : null) : row[field];
+        });
         return JSON.stringify(record);
       }).join('\n') + '\n';
     }
@@ -110,8 +114,8 @@
   }
 
   function bytes(value) {
-    if (value == null || value === '' || !Number.isFinite(+value) || +value < 0) return '—';
-    let n = +value, index = 0;
+    let n = Number(value), index = 0;
+    if (value == null || value === '' || !Number.isFinite(n) || n < 0) return '—';
     const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
     while (n >= 1024 && index < units.length - 1) { n /= 1024; index++; }
     return (index === 0 ? n : n.toFixed(n >= 100 ? 0 : 1)) + ' ' + units[index];
@@ -120,6 +124,80 @@
   function integer(value) {
     if (value == null || !/^\d+$/.test(String(value))) return '—';
     return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  // Interface counters also cover packets without a final decision. An
+  // observer restart can reset them independently of the daemon totals.
+  function traffic(status, catalog, direction) {
+    const s = status || {}, st = s.stats || {};
+    const int = typeof BigInt === 'function' ? BigInt : Number;
+    const zero = int(0);
+    const read = value => {
+      if (typeof value === 'number' && !Number.isSafeInteger(value)) return null;
+      if (!/^\d{1,20}$/.test(String(value))) return null;
+      const n = int(value);
+      return int === Number && !Number.isSafeInteger(n) ? null : n;
+    };
+    const pair = (row, prefix = '') => {
+      const up = read(row[prefix + 'up_bytes']), down = read(row[prefix + 'down_bytes']);
+      if (up === null || down === null) return null;
+      return { up, down, total: up + down };
+    };
+    const visible = pair(st);
+    const byId = new Map();
+    for (const entry of (Array.isArray(catalog && catalog.services) ? catalog.services : [])) {
+      if (entry) byId.set(String(entry.id), entry);
+    }
+    const field = ['down', 'up'].includes(direction) ? direction : 'total';
+    const descending = (a, b) => a.value === b.value ? 0 : (a.value > b.value ? -1 : 1);
+    const groups = new Map(), apps = [], devices = [];
+    let knownUp = zero, knownDown = zero, complete = Array.isArray(s.services);
+    for (const row of (complete ? s.services : [])) {
+      const size = row && pair(row);
+      if (!size || !known(row)) { complete = false; continue; }
+      const entry = byId.get(String(row.id)) || {};
+      const category = String(entry.category || '未分类应用');
+      if (!groups.has(category)) groups.set(category, { name: category, value: zero });
+      groups.get(category).value += size[field];
+      apps.push({ ...size, category, value: size[field], name: row.name || entry.name || '#' + row.id,
+        id: row.id, flows: row.flows });
+      knownUp += size.up;
+      knownDown += size.down;
+    }
+    for (const row of (Array.isArray(s.devices) ? s.devices : [])) {
+      const size = row && pair(row);
+      if (size) devices.push({ ...size, value: size[field], name: row.client || '未知设备', flows: row.flows });
+    }
+    const accounted = pair(st, 'accounted_'), unknown = pair(st, 'unknown_');
+    const matched = complete && !!accounted && !!unknown &&
+      accounted.up === knownUp + unknown.up && accounted.down === knownDown + unknown.down;
+    const countOnly = s.mode === 'count';
+    const categories = countOnly ? [] : Array.from(groups.values()).filter(x => x.value > zero).sort(descending);
+    if (matched && !countOnly && unknown[field] > zero) {
+      categories.push({ name: '未识别', value: unknown[field], unknown: true });
+    }
+    const total = categories.reduce((sum, x) => sum + x.value, zero);
+    return {
+      visible, matched, countOnly, total, accounted, categories,
+      unknown: matched && !countOnly ? unknown.total : null,
+      unknownBytes: matched && !countOnly ? unknown : null,
+      coverage: matched && !countOnly && accounted.total > zero ?
+        Number(knownUp + knownDown) / Number(accounted.total) : null,
+      apps: apps.sort(descending), devices: devices.sort(descending)
+    };
+  }
+
+  function rates(status) {
+    if (!status || status.online !== true || !Array.isArray(status.rates) || Number(status.age) > 5) return [];
+    const rows = status.rates.slice(-60);
+    if (!rows.length || !rows[rows.length - 1] || rows[rows.length - 1][0] !== 0) return [];
+    let age = Infinity;
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 3 ||
+          !row.every(v => Number.isFinite(v) && v >= 0 && v <= 4e19) || row[0] >= age) return [];
+      age = row[0];
+    }
+    return rows.filter(row => row[0] <= 60000);
   }
 
   function validIPv4(value) {
@@ -215,8 +293,8 @@
     return result;
   }
 
-  const model = { fields, known, reason, evidence, matchRecords, endpoints, serialize, duration,
-    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown };
+  const model = { fields, known, reason, gapLabel, evidence, matchRecords, endpoints, serialize, duration,
+    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, traffic, rates };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);

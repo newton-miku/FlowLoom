@@ -1,8 +1,42 @@
 {
+  "admin/flowloom": {
+    "title": "应用识别",
+    "order": 30,
+    "action": { "type": "firstchild" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/dashboard": {
+    "title": "仪表盘",
+    "order": 10,
+    "action": { "type": "view", "path": "flowloom/dashboard" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/services": {
+    "title": "服务与设备",
+    "order": 20,
+    "action": { "type": "view", "path": "flowloom/services" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/unknown": {
+    "title": "其他 / 未识别",
+    "order": 30,
+    "action": { "type": "view", "path": "flowloom/unknown" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/rules": {
+    "title": "规则与诊断",
+    "order": 40,
+    "action": { "type": "view", "path": "flowloom/rules" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/capture": {
+    "title": "采集与隐私",
+    "order": 50,
+    "action": { "type": "view", "path": "flowloom/capture" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
   "admin/network/flowloom": {
-    "title": "FlowLoom",
-    "order": 45,
-    "action": { "type": "view", "path": "flowloom/index" },
+    "action": { "type": "alias", "path": "admin/flowloom/dashboard" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   }
 }

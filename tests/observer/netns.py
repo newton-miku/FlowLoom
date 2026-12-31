@@ -188,9 +188,11 @@ def tcp(as_client, port, payload, address=SERVER):
             client.settimeout(5)
             client.connect((address, port))
         server = stack.enter_context(listener.accept()[0])
+        listener.close()  # Other concurrent test flows reuse this listening port.
         server.settimeout(5)
-        exchange(client, server, payload)
-        exchange(server, client, RESPONSE if port == 80 else b"ok")
+        if payload is not None:
+            exchange(client, server, payload)
+            exchange(server, client, RESPONSE if port == 80 else b"ok")
         yield client, server
 
 
@@ -277,6 +279,54 @@ def verify_observation(state, as_client):
         print("TCX observation passed: IPv4, IPv6, HTTP, TLS, two UDP DNS endpoints, meters and restarts")
 
 
+def verify_timing(state, as_client):
+    """Use the same destination for fast, delayed and silent connections."""
+    with ExitStack() as stack:
+        daemon = start_daemon(stack, state)
+        observer = start_observer(stack, state / "events.sock")
+        ready(state, daemon, observer)
+        hello = client_hello("raw.githubusercontent.com")
+        fast = stack.enter_context(tcp(as_client, 443, client_hello("api.github.com")))
+        delayed = stack.enter_context(tcp(as_client, 443, None))
+        late = stack.enter_context(tcp(as_client, 443, None))
+        silent = stack.enter_context(tcp(as_client, 443, None))
+        time.sleep(1.4)
+        exchange(*delayed, hello[:15])
+        time.sleep(0.15)
+        exchange(*delayed, hello[15:])
+        exchange(*delayed[::-1], b"ok")
+        time.sleep(1.9)
+        exchange(*late, hello)
+        exchange(*late[::-1], b"ok")
+        records = state / "records.json"
+        rows = checked(records, lambda r: len(r["rows"]) >= 4, daemon, observer)["rows"]
+        by_port = {row["sport"]: row for row in rows}
+        assert len(by_port) == len(rows) == 4, rows
+        quick, slow, expired, idle = [by_port[c.getsockname()[1]]
+                                      for c, _ in (fast, delayed, late, silent)]
+        status = checked(state / "status.json", lambda s: s["stats"]["flows"] >= 4,
+                         daemon, observer)
+        print("TCX timing (immediate, +1.4s split, +3.45s, silent):",
+              [(r["id"], r["host"], r["reason"], r.get("gap")) for r in
+               (quick, slow, expired, idle)], status["gaps"], flush=True)
+        assert quick["id"] == 1001 and quick["host"] == "api.github.com", quick
+        assert slow["id"] == 1001 and slow["host"] == "raw.githubusercontent.com", slow
+        for row in (expired, idle):
+            assert not row["id"] and not row["host"] and row["reason"] == "no_evidence", row
+            assert row["gap"] == "no_client_data", row
+        assert status["gaps"] == [{"reason": "no_client_data", "flows": 2}], status
+        assert status["stats"]["flows"] == 4 and status["stats"]["known"] == 2, status
+        assert status["stats"]["rejected"] == status["stats"]["dropped"] == 0, status
+        # Once finalized, even a valid handshake must only advance byte totals.
+        exchange(*silent, hello)
+        checked(records, lambda r: len(r["rows"]) == 4 and any(
+            x["sport"] == idle["sport"] and x["gap"] == "no_client_data" and not x["id"]
+            and int(x["up_bytes"]) >= int(idle["up_bytes"]) + len(hello)
+            for x in r["rows"]), daemon, observer)
+        final = json.loads((state / "status.json").read_bytes())
+        assert final["stats"]["flows"] == 4 and final["stats"]["rejected"] == 0, final
+
+
 def verify_count(path, as_client):
     # Inspect the wire directly. A count-only daemon ignoring fragments would
     # not prove that payload never left the kernel in this mode.
@@ -314,6 +364,9 @@ def main():
         if not path.is_file():
             raise SystemExit(f"missing build input: {path}")
     with network(dual_stack=True) as as_client, tempfile.TemporaryDirectory(prefix="fl-tcx-") as td:
+        verify_timing(Path(td) / "timing", as_client)
+        if sys.argv[1:] == ["--timing"]:
+            return
         verify_observation(Path(td) / "state", as_client)
         verify_count(Path(td) / "count.sock", as_client)
 

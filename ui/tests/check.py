@@ -10,6 +10,7 @@ required = [
     ROOT / "htdocs/luci-static/resources/flowloom/model.js",
     ROOT / "htdocs/luci-static/resources/flowloom/render.js",
     ROOT / "htdocs/luci-static/resources/flowloom/style.css",
+    ROOT / "htdocs/luci-static/resources/flowloom/page.js",
     ROOT / "htdocs/luci-static/resources/view/flowloom/index.js",
     ROOT / "root/usr/share/luci/menu.d/luci-app-flowloom.json",
     ROOT / "root/usr/share/rpcd/acl.d/luci-app-flowloom.json",
@@ -24,7 +25,13 @@ assert contract["detail_seconds"] == {"min": 0, "max": 604800}
 
 menu = json.loads((ROOT / "root/usr/share/luci/menu.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
 acl = json.loads((ROOT / "root/usr/share/rpcd/acl.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
-assert "admin/network/flowloom" in menu
+assert menu["admin/flowloom"]["action"]["type"] == "firstchild"
+assert [menu[f"admin/flowloom/{name}"]["order"] for name in
+        ("dashboard", "services", "unknown", "rules", "capture")] == [10, 20, 30, 40, 50]
+assert menu["admin/network/flowloom"]["action"]["type"] == "alias"
+for name in ("dashboard", "services", "unknown", "rules", "capture"):
+    view = menu[f"admin/flowloom/{name}"]["action"]["path"]
+    assert (ROOT / "htdocs/luci-static/resources/view" / (view + ".js")).is_file(), view
 assert "luci-app-flowloom" in acl
 read = acl["luci-app-flowloom"]["read"]["ubus"]["flowloom"]
 write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]
@@ -36,8 +43,9 @@ for file_name, texts in {
     "model.js": ["serialize", "buildPolicy"],
     "render.js": ["FlowLoomUI", "route-plan", "data-fl-p"],
     "index.js": ["require flowloom.app as app", "L.hasViewPermission"],
+    "page.js": ["baseclass.extend", "flowloom.app as app", "L.hasViewPermission"],
 }.items():
-    text = (ROOT / ("htdocs/luci-static/resources/flowloom/" + file_name if file_name != "index.js" else "htdocs/luci-static/resources/view/flowloom/index.js")).read_text(encoding="utf-8")
+    text = (ROOT / ("htdocs/luci-static/resources/flowloom/" + file_name if file_name not in {"index.js"} else "htdocs/luci-static/resources/view/flowloom/index.js")).read_text(encoding="utf-8")
     for needle in texts:
         assert needle in text, f"missing {needle} in {file_name}"
 
@@ -47,5 +55,14 @@ for path in ROOT.rglob("*"):
     if path.suffix in {".js", ".html", ".css", ".json"}:
         text = path.read_text(encoding="utf-8", errors="ignore")
         assert not re.search(r"https?://(?!example\\.invalid)", text), f"external URL in {path}"
+
+for page in ("dashboard", "services", "unknown", "rules", "capture", "routes"):
+    path = ROOT / "htdocs/luci-static/resources/view/flowloom" / (page + ".js")
+    assert path.is_file() and "page.create(" in path.read_text(encoding="utf-8")
+
+policy_menu = ROOT.parent / "openwrt/root/usr/share/luci/menu.d/flowloom-policy.json"
+assert policy_menu.is_file()
+optional = json.loads(policy_menu.read_text(encoding="utf-8"))
+assert optional["admin/flowloom/routes"]["action"]["path"] == "flowloom/routes"
 
 print(f"ui contract ok: {len(required)} files")

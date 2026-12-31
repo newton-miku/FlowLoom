@@ -12,7 +12,7 @@ save step. Its size and SHA-256 are checked again before extraction.
 | --- | --- |
 | Recognition | Reproducible FLR, exchange format round trips, daemon replay and AF_UNIX tests, per-profile RSS limits and a separate ASan/UBSan rebuild |
 | Policy | musl build, namespace routing, rollback, WAN loss and recovery, sticky existing connections and TCX-driven learning |
-| Management | LuCI loader, permissions, pending stops, expiry, stale replies, export freshness, policy generation, rpcd with mocked and packaged jsonfilter, service lifecycle |
+| Management | LuCI loader, native first-child menu pages, permissions, pending stops, expiry, stale replies, export freshness, policy generation, rpcd with mocked and packaged jsonfilter, service lifecycle |
 | Observer | Little- and big-endian BPF builds, isolated TCX traffic, cache pressure, recovery and a memory report with TCX attached |
 | OpenWrt SDK | Selected dependencies, three IPKs, BPF sections, removal hook behavior, ARM64 daemon replay, observer help and policy validation under QEMU |
 

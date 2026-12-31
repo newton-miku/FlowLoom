@@ -4,21 +4,18 @@
 'require flowloom.app as app';
 
 // SPDX-License-Identifier: GPL-2.0-only
+// Compatibility view for bookmarks from the single-page preview. The native
+// menu uses the page-specific views next to this file.
 function method(name, params) {
-  // A rejected ubus call must not look like a successful empty snapshot.
   return rpc.declare({ object: 'flowloom', method: name, params: params || [],
     expect: { '': {} }, reject: true });
 }
 
 var api = {
-  status: method('status'),
-  catalog: method('catalog'),
-  records: method('records'),
-  settings: method('settings'),
-  policy: method('policy'),
+  status: method('status'), catalog: method('catalog'), records: method('records'),
+  settings: method('settings'), policy: method('policy'),
   configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http' ]),
-  detail: method('detail', [ 'seconds' ]),
-  route: method('route', [ 'action', 'config' ])
+  detail: method('detail', [ 'seconds' ]), route: method('route', [ 'action', 'config' ])
 };
 
 return view.extend({
@@ -29,8 +26,9 @@ return view.extend({
     this._flowloomRoot = root;
     return root;
   },
-  handleSave: null,
-  handleSaveApply: null,
-  handleReset: null,
-  remove: function () { if (this._flowloomRoot && this._flowloomRoot._flowloom) this._flowloomRoot._flowloom.destroy(); }
+  handleSave: null, handleSaveApply: null, handleReset: null,
+  remove: function () {
+    if (this._flowloomRoot && this._flowloomRoot._flowloom)
+      this._flowloomRoot._flowloom.destroy();
+  }
 });

@@ -109,7 +109,7 @@ async function main() {
     assert.equal(app.capacity({}), '');
     app.state.status.stats = { dropped: 42, rejected: 7, evicted: 11, sample_full: 13 };
     app.state.status.health = { limited: 30, table_full: 4 };
-    assert.match(app.overview(), /观察损失事件<\/div><strong>42<\/strong>/);
+    assert.match(app.overview(), /<h1>仪表盘<\/h1>/);
     assert.match(app.rules(), /其他观察损失<\/span><strong>1<\/strong>/);
     assert.match(app.rules(), /核心流表淘汰<\/span><strong>11<\/strong>/);
     app.state.status.health.table_full = 6;

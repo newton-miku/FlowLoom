@@ -2,7 +2,9 @@
 (function (scope) {
   'use strict';
   var M = scope.FlowLoomModel || {};
-  var tabs = [["overview","概览"],["services","服务与设备"],["unknown","其他 / 未识别"],["routes","线路与分流"],["rules","规则与诊断"],["capture","采集与隐私"]];
+  // Only the standalone demo needs to draw its own navigation.
+  var tabs = [["overview","仪表盘"],["services","服务与设备"],["unknown","其他 / 未识别"],["rules","规则与诊断"],["capture","采集与隐私"],["routes","线路与分流"]];
+  function privatePage(page) { return ['unknown', 'capture', 'routes'].indexOf(page) !== -1; }
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"\x27]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\x27":"&#39;"}[c]; }); };
   var num = function (v) { return v == null || !/^\d+$/.test(String(v)) ? '—' : String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
   var bytes = M.bytes || function (v) { return v == null ? '—' : String(v); };
@@ -14,6 +16,16 @@
   var empty = function (t) { return '<div class="fl-empty">' + esc(t) + '</div>'; };
   var metric = function (l, v, n, c) { return '<div class="fl-metric ' + (c || '') + '"><div class="fl-metric-label">' + esc(l) + '</div><strong>' + v + '</strong><small>' + esc(n || '') + '</small></div>'; };
   var normalize = function (v) { return v && typeof v === 'object' ? v : {}; };
+  var asNumber = function (v) {
+    var n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  var rate = function (v) { return bytes(v) + '/s'; };
+  var percentage = function (value, total) {
+    var a = asNumber(value), b = asNumber(total);
+    return b > 0 ? Math.max(0, Math.min(100, a * 100 / b)) : 0;
+  };
+  var trafficValue = function (v) { return v == null ? '—' : bytes(String(v)); };
   var lease = function (status) {
     var left = status && status.detail_left;
     return Number.isInteger(left) && left >= 0 && left <= 604800 ? left : null;
@@ -21,10 +33,11 @@
 
   function App(root, api, opts) {
     this.root = root; this.api = api || {}; this.opts = opts || {}; this.canWrite = this.opts.canWrite !== false;
-    this.dark = false; this.timer = null; this.active = true;
+    this.page = this.opts.page;
+    this.dark = null; this.timer = null; this.active = true;
     this.refreshId = 0; this.detailId = 0; this.detailPending = ''; this.stopRequested = false;
     this.expiryTimer = null; this.confirmTimer = null; this.expires = 0;
-    this.state = { tab: 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, notice: '', loading: true };
+    this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, notice: '', loading: true };
     this.draft = null; this.preview = ''; this.builderValues = {}; this.recordMode = 'all'; this.recordSearch = '';
     this._bind(); this.refresh();
   }
@@ -33,7 +46,7 @@
     this.root.classList.add('fl-root');
     this.root.addEventListener('click', function (e) {
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
-      if (t) {
+      if (t && !self.page) {
         self.state.tab = t.getAttribute('data-fl-tab');
         self.state.records = {};
         self.render();
@@ -75,24 +88,37 @@
   App.prototype.refresh = function () {
     var self = this;
     if (!this.active) return Promise.resolve();
+    if (!this.canWrite && privatePage(this.page)) {
+      this.state.loading = false;
+      this.render();
+      return Promise.resolve();
+    }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
-    var status, catalog;
-    return Promise.all([this.call('status'), this.call('catalog')]).then(function (a) {
-      status = normalize(a[0]); catalog = normalize(a[1]);
-      if (!self.active || id !== self.refreshId || !self.canWrite) return [];
-      // An optional policy package can be installed or removed while the
-      // recognition daemon remains up. Its startup snapshot can be stale.
-      var reads = [self.call('settings'), self.call('policy').catch(function () {
-        return { error: '无法读取策略状态，请检查策略服务和权限' };
-      })];
-      return Promise.all(reads);
+    var started = Date.now(), status;
+    var needsCatalog = !this.page || tab === 'overview' || tab === 'rules';
+    var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
+    var needsPolicy = this.canWrite && (!this.page || tab === 'routes' || tab === 'capture');
+    return this.call('status').then(function (snapshot) {
+      if (!self.active || id !== self.refreshId) return;
+      status = normalize(snapshot);
+      var oldRules = self.state.status.rules, rules = status.rules;
+      var cached = self.page && rules && oldRules && oldRules.version === rules.version &&
+        oldRules.count === rules.count && (self.state.catalog.services || []).length;
+      return Promise.all([
+        needsCatalog && !cached ? self.call('catalog') : self.state.catalog,
+        needsSettings ? self.call('settings') : null,
+        needsPolicy ? self.call('policy').catch(function () {
+          return { error: '无法读取策略状态，请检查策略服务和权限' };
+        }) : null
+      ]);
     }).then(function (a) {
       if (!self.active || id !== self.refreshId) return;
       if (self.detailPending || detail !== self.detailId || self.stopRequested)
         status = Object.assign({}, status, { detail_left: self.state.status.detail_left || 0 });
-      self.state.status = status; self.state.catalog = catalog;
-      if (self.canWrite && a && a.length) {
-        self.state.settings = normalize(a[0]); self.state.policy = normalize(a[1]);
+      self.state.status = status; self.state.catalog = normalize(a[0]);
+      if (needsSettings) self.state.settings = normalize(a[1]);
+      if (needsPolicy) {
+        self.state.policy = normalize(a[2]);
         if (typeof self.state.policy.installed === 'boolean') {
           var capabilities = self.state.status.capabilities || {};
           self.state.status.capabilities = Object.assign({}, capabilities, { policy: self.state.policy.installed });
@@ -100,14 +126,18 @@
       }
       var first = self.state.loading;
       self.state.loading = false;
+      if (self.failed) { self.failed = false; self.state.notice = ''; }
       if (first || self.state.tab === tab) self.render();
-      if (!self.timer) self.timer = setInterval(function () {
+      if (!self.timer && self.page !== 'routes') self.timer = setInterval(function () {
+        if (typeof document !== 'undefined' && document.hidden) return;
         if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
         else if (self.state.tab === 'unknown' || (self.state.tab === 'capture' && self.expires)) self.readDetails();
-      }, 15000);
-      if (self.state.tab === 'unknown' && detail === self.detailId) return self.readDetails();
+      }, self.page === 'overview' ? 5000 : 15000);
+      if (detail === self.detailId && (self.state.tab === 'unknown' || (self.page === 'capture' && lease(status))))
+        return self.readDetails(false, null, { status: status, started: started });
     }).catch(function (e) {
       if (!self.active || id !== self.refreshId) return;
+      self.failed = true;
       self.state.loading = false; self.state.notice = '读取失败：' + (e.message || e);
       if (detail === self.detailId) self.clearRecords();
       self.render();
@@ -115,10 +145,19 @@
   };
   App.prototype.action = function (name) {
     var self = this, s = this.state;
-    if (name === 'refresh') return s.tab === 'unknown' ? this.readDetails() : this.refresh();
-    if (name === 'theme') { this.dark = !this.dark; this.render(); return; }
-    if (!this.canWrite) return;
-    if (name === 'export') return this.readDetails(true);
+    if (name === 'refresh') return s.tab === 'unknown' && !this.failed ? this.readDetails() : this.refresh();
+    if (name === 'theme') {
+      this.dark = this.dark == null ? !(scope.matchMedia && scope.matchMedia('(prefers-color-scheme: dark)').matches) : !this.dark;
+      this.render(); return;
+    }
+    if (!this.canWrite || this.failed) return;
+    if (this.page) {
+      if (name.indexOf('route-') === 0 || name === 'policy-build') {
+        if (this.page !== 'routes' || s.policy.installed !== true) return;
+      } else if (name.indexOf('export') === 0 ? this.page !== 'unknown' : this.page !== 'capture') return;
+    }
+    if (name === 'export') return this.readDetails('csv');
+    if (name === 'export-ndjson') return this.readDetails('ndjson');
     if (name === 'capture-start' || name === 'capture-stop') return this.setDetail(name === 'capture-start');
     if (name === 'configure') return this.saveSettings();
     if (name === 'policy-build') {
@@ -194,11 +233,12 @@
       if (self.active && id === self.detailId) self.detailFailure('明细操作失败：' + (e.message || e));
     });
   };
-  App.prototype.readDetails = function (download, retries) {
+  App.prototype.readDetails = function (download, retries, initial) {
     if (!this.active || !this.canWrite || (this.detailPending && retries == null)) return;
-    var self = this, id = ++this.detailId, started = Date.now();
+    var self = this, id = ++this.detailId, started = initial ? initial.started : Date.now();
     var current = function () { return self.active && self.detailId === id; };
-    return this.call('status').then(function (status) {
+    var snapshot = initial ? Promise.resolve(initial.status) : this.call('status');
+    return snapshot.then(function (status) {
       if (!current()) return;
       var left = lease(status);
       if (self.detailPending && (left == null || (left > 0) !== (self.detailPending === 'start'))) {
@@ -235,7 +275,7 @@
         }, delay);
         if (self.state.tab === 'unknown') {
           self.state.records = normalize(records);
-          if (download) self.exportRows();
+          if (download) self.exportRows(download);
         }
         self.paintDetails();
       });
@@ -252,24 +292,62 @@
     var learn = this.root.querySelector('[data-fl-learning]');
     return this.call('configure', [c('[data-fl-enabled]'), q('[data-fl-interface]') || 'br-lan', q('[data-fl-profile]') || 'small', q('[data-fl-mode]') || 'observe', learn ? learn.checked : !!this.state.settings.learning, c('[data-fl-http]')]).then(function (r) { self.state.notice = r && r.ok === false ? '设置失败：' + (r.message || '') : (r.message || '设置已保存'); return self.refresh(); });
   };
-  App.prototype.exportRows = function () {
+  App.prototype.exportRows = function (format) {
     if (!this.active || !this.canWrite || this.detailPending || this.stopRequested || Date.now() >= this.expires) return;
     var rows = M.matchRecords ? M.matchRecords((this.state.records || {}).rows || [], this.recordMode, this.recordSearch) : ((this.state.records || {}).rows || []);
     if (!rows.length) { this.state.notice = '当前筛选没有可导出的记录。'; return; }
-    var data = M.serialize ? M.serialize(rows, 'csv') : '';
-    var blob = new Blob([data], {type: 'text/csv;charset=utf-8'}), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'flowloom-records.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    var extension = format === 'ndjson' ? 'ndjson' : 'csv';
+    var mime = extension === 'ndjson' ? 'application/x-ndjson' : 'text/csv';
+    var blob = new Blob([M.serialize(rows, extension)], { type: mime + ';charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'flowloom-records.' + extension;
+    a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  };
+  App.prototype.refreshButton = function () {
+    return '<button class="fl-icon-button" data-fl-action="refresh" aria-label="刷新" title="刷新">↻</button>';
+  };
+  App.prototype.heading = function (title, description, actions) {
+    return '<div class="fl-section-head"><div><h1>' + esc(title) + '</h1><p>' + esc(description) + '</p></div>' +
+      '<div class="fl-actions">' + (actions || '') + (this.page ? this.refreshButton() : '') + '</div></div>';
+  };
+  App.prototype.link = function (target, label) {
+    if (!this.canWrite && privatePage(target)) return '';
+    var attr = this.page ? 'href="' + esc(this.opts.url(target)) + '"' : 'data-fl-tab="' + target + '"';
+    var tag = this.page ? 'a' : 'button';
+    return '<' + tag + ' class="fl-link" ' + attr + '>' + esc(label) + '</' + tag + '>';
   };
   App.prototype.render = function () {
     var self = this, s = this.state.status || {}, readonly = !this.canWrite;
     var policyEnabled = s.capabilities && s.capabilities.policy === true;
-    var shown = tabs.filter(function (t) { return t[0] !== 'routes' || (!readonly && policyEnabled); });
-    if (readonly) shown = shown.filter(function (t) { return t[0] === 'overview' || t[0] === 'services' || t[0] === 'rules'; });
-    if (shown.every(function (t) { return t[0] !== self.state.tab; })) this.state.tab = 'overview';
-    var nav = shown.map(function (t) { return '<button class="fl-tab ' + (self.state.tab === t[0] ? 'active' : '') + '" data-fl-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
-    var body = this.state.loading ? '<div class="fl-loading">正在读取快照…</div>' : this.renderTab();
-    var perm = readonly ? '<div class="fl-notice warn">当前会话只有只读权限，逐条记录、策略和采集设置不会请求。</div>' : '';
-    this.root.innerHTML = '<div class="fl-shell' + (this.dark ? ' fl-dark' : '') + '"><header class="fl-header"><div><div class="fl-brand"><span class="fl-logo">F</span>' + esc(this.opts.title || 'FlowLoom') + '</div><div class="fl-subtitle">应用识别 · 连接级多 WAN 选路</div></div><div class="fl-header-actions">' + pill(s.online === true ? '运行中' : '离线', s.online === true ? 'ok' : 'warn') + '<button class="fl-icon-button" data-fl-action="theme" aria-label="切换主题">◐</button><button class="fl-icon-button" data-fl-action="refresh" aria-label="刷新">↻</button></div></header><nav class="fl-tabs">' + nav + '</nav><main class="fl-main">' + perm + '<div class="fl-notice" data-fl-notice role="status"' + (this.state.notice ? '' : ' hidden') + '>' + esc(this.state.notice) + '</div>' + body + '</main><footer class="fl-footer">FlowLoom 0.1 · 本地快照 · 明细默认关闭 · 快照年龄 ' + esc(duration(s.age)) + '</footer></div>';
+    var nav = '', header = '', reason = '';
+    if (!this.page) {
+      var shown = tabs.filter(function (t) {
+        return (!readonly || !privatePage(t[0])) && (t[0] !== 'routes' || policyEnabled);
+      });
+      if (shown.every(function (t) { return t[0] !== self.state.tab; })) this.state.tab = 'overview';
+      nav = '<nav class="fl-tabs" aria-label="演示页面">' + shown.map(function (t) {
+        var selected = self.state.tab === t[0];
+        return '<button class="fl-tab' + (selected ? ' active' : '') + '" data-fl-tab="' + t[0] + '"' +
+          (selected ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
+      }).join('') + '</nav>';
+      header = '<header class="fl-header"><div class="fl-brand"><span class="fl-logo">F</span>' +
+        esc(this.opts.title || 'FlowLoom') + (this.opts.demo ? pill('离线演示', 'demo') : '') +
+        '</div><div class="fl-header-actions"><button class="fl-icon-button" data-fl-action="theme" aria-label="切换主题">◐</button>' +
+        this.refreshButton() + '</div></header>';
+    } else if (readonly && privatePage(this.page)) {
+      reason = '此页面需要应用识别管理权限。';
+    } else if (!this.state.loading && this.page === 'routes' && this.state.policy.installed !== true) {
+      reason = this.state.policy.error || '未检测到可选分流模块。请安装 flowloom-policy 后刷新。';
+    }
+    var body;
+    if (this.state.loading) body = '<div class="fl-loading">正在读取快照…</div>';
+    else if (reason || (this.page && this.failed)) body = empty(reason || '暂时无法读取本机数据。') + this.refreshButton();
+    else body = this.renderTab();
+    var theme = this.dark == null ? '' : this.dark ? ' fl-dark' : ' fl-force-light';
+    this.root.innerHTML = '<div class="fl-shell' + (this.page ? ' fl-native' : '') + theme + '">' + header + nav +
+      '<div class="fl-main"><div class="fl-notice" data-fl-notice role="status"' + (this.state.notice ? '' : ' hidden') + '>' +
+      esc(this.state.notice) + '</div>' + body + '</div><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
+      (readonly ? '只读会话' : '明细默认关闭') + ' · 快照年龄 ' + esc(duration(s.age)) + '</div></div>';
     if (this.state.tab === 'routes') {
       this.root.querySelectorAll('[data-fl-p]').forEach(function (el) {
         var key = el.getAttribute('data-fl-p');
@@ -280,12 +358,95 @@
     }
   };
   App.prototype.renderTab = function () { switch (this.state.tab) { case 'services': return this.services(); case 'unknown': return this.unknown(); case 'routes': return this.routes(); case 'rules': return this.rules(); case 'capture': return this.capture(); default: return this.overview(); } };
+  App.prototype.trafficChart = function (s) {
+    var points = M.rates ? M.rates(s) : [];
+    if (!points.length) return card('实时流量', empty(s.online === true ? '等待连续速率数据' : '引擎离线，暂无实时速率'));
+    var width = 760, height = 212, pad = 24, max = 1;
+    points.forEach(function (p) { max = Math.max(max, asNumber(p[1]), asNumber(p[2])); });
+    var path = function (column) {
+      return points.map(function (p, i) {
+        var x = pad + (width - pad * 2) * (i / Math.max(1, points.length - 1));
+        var y = height - pad - (height - pad * 2) * asNumber(p[column]) / max;
+        return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }).join(' ');
+    };
+    var grid = [0.25, 0.5, 0.75].map(function (part) {
+      var y = (height - pad) - (height - pad * 2) * part;
+      return '<line x1="' + pad + '" y1="' + y.toFixed(1) + '" x2="' + (width - pad) +
+        '" y2="' + y.toFixed(1) + '" class="fl-chart-grid"></line>';
+    }).join('');
+    var latest = points[points.length - 1];
+    var svg = '<svg class="fl-chart" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="实时上传下载速率">' +
+      '<defs><linearGradient id="fl-download-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3767ee" stop-opacity=".24"></stop><stop offset="1" stop-color="#3767ee" stop-opacity="0"></stop></linearGradient><linearGradient id="fl-upload-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#16b9a3" stop-opacity=".2"></stop><stop offset="1" stop-color="#16b9a3" stop-opacity="0"></stop></linearGradient></defs>' +
+      grid + '<path d="' + path(2) + ' L' + (width - pad) + ' ' + (height - pad) + ' L' + pad + ' ' + (height - pad) + ' Z" fill="url(#fl-download-fill)"></path>' +
+      '<path d="' + path(1) + ' L' + (width - pad) + ' ' + (height - pad) + ' L' + pad + ' ' + (height - pad) + ' Z" fill="url(#fl-upload-fill)"></path>' +
+      '<path d="' + path(2) + '" class="fl-chart-line download"></path><path d="' + path(1) + '" class="fl-chart-line upload"></path>' +
+      '</svg>';
+    return card('实时流量 <small>最近 ' + num(Math.round((points[0][0] || 0) / 1000)) + ' 秒 · 当前下载 ' + esc(rate(latest[2])) + ' · 上传 ' + esc(rate(latest[1])) + '</small>',
+      '<div class="fl-chart-legend"><span class="fl-chart-key download">下载</span><span class="fl-chart-key upload">上传</span><span class="fl-chart-scale">单位 B/s</span></div>' + svg);
+  };
+  App.prototype.categoryBars = function (traffic) {
+    if (!traffic || !traffic.matched) return card('流量分类', empty('核心还没有提供可核对的应用账目'));
+    if (traffic.countOnly) return card('流量分类', empty('当前为仅计数模式，不采集应用分类'));
+    if (!traffic.categories.length) return card('流量分类', empty('暂无已分类流量'));
+    var colors = ['#3767ee', '#16b9a3', '#f59e0b', '#a855f7', '#ef6474', '#0ea5e9', '#84cc16', '#f97316'];
+    var total = traffic.total;
+    var rows = traffic.categories.slice(0, 10).map(function (x, i) {
+      var pct = percentage(x.value, total);
+      return '<div class="fl-category-row"><div class="fl-category-head"><span>' + esc(x.name) +
+        '</span><b>' + esc(trafficValue(x.value)) + ' <small>' + pct.toFixed(1) + '%</small></b></div>' +
+        '<div class="fl-category-track"><i style="--fl-bar:' + colors[i % colors.length] + ';width:' + pct.toFixed(2) + '%"></i></div></div>';
+    }).join('');
+    return card('流量分类 <small>按应用目录归类，未识别单独列出</small>', rows +
+      (traffic.categories.length > 10 ? '<p class="fl-help">还有 ' + num(traffic.categories.length - 10) + ' 个分类未展开</p>' : ''));
+  };
+  App.prototype.ranking = function (title, rows, device) {
+    if (!rows || !rows.length) return card(title, empty('暂无流量排行'));
+    var body = rows.slice(0, 8).map(function (x, i) {
+      var subtitle = device ? (num(x.flows) + ' 条连接') : (x.category + ' · ' + num(x.flows) + ' 条连接');
+      return '<div class="fl-rank-row"><span class="fl-rank-index">' + (i + 1) + '</span><div class="fl-rank-name"><b>' +
+        esc(x.name) + '</b><small>' + esc(subtitle) + '</small></div><strong>' + esc(trafficValue(x.value)) + '</strong></div>';
+    }).join('');
+    return card(title + ' <small>按总字节</small>', body);
+  };
+  App.prototype.dashboardStatus = function (s, traffic) {
+    var st = s.stats || {}, accounted = traffic && traffic.accounted;
+    var rows = [
+      ['观察接口', s.interface || '—'],
+      ['资源档位', s.profile || '—'],
+      ['工作模式', s.mode === 'count' ? '仅计数' : '应用观察'],
+      ['规则库', (s.rules && s.rules.version != null ? 'v' + s.rules.version : '—') + ' · ' + num(s.rules && s.rules.count) + ' 项'],
+      ['接口可见', traffic && traffic.visible ? trafficValue(traffic.visible.total) : trafficValue(asNumber(st.up_bytes) + asNumber(st.down_bytes))],
+      ['已计量', accounted ? trafficValue(accounted.total) : '等待账目']
+    ];
+    return card('运行状态', '<div class="fl-dashboard-status">' + rows.map(function (x) {
+      return '<div><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>';
+    }).join('') + '</div>');
+  };
   App.prototype.overview = function () {
     var s = this.state.status || {}, st = s.stats || {}, r = s.rules || {};
-    return '<div class="fl-section-head"><div><h1>概览</h1><p>只读取引擎快照，不遍历整张连接跟踪表。</p></div>' + pill(s.online === true ? (s.mode === 'count' ? '仅计数' : '观察') : '离线', s.online === true ? 'ok' : 'warn') + '</div><div class="fl-grid metrics">' +
-      metric('已观察连接', num(st.flows), '流级快照') + metric('已识别连接', num(st.known), '含端点规则', 'good') + metric('其他 / 未识别', num(st.unknown), '可按域名/IP导出', st.unknown ? 'attention' : '') + metric('观察损失事件', num(st.dropped), '含采样限额，详见规则与诊断', st.dropped ? 'attention' : '') + '</div>' +
-      card('运行状态', '<div class="fl-status-grid"><div><span>引擎版本</span><strong>' + esc(s.version || '—') + '</strong></div><div><span>接口</span><strong>' + esc(s.interface || '—') + '</strong></div><div><span>资源档位</span><strong>' + esc(s.profile || '—') + '</strong></div><div><span>规则版本</span><strong>' + esc(r.version == null ? '—' : r.version) + ' · ' + num(r.count) + ' 项</strong></div><div><span>明细状态</span><strong>' + (s.detail_left > 0 ? '已开启 · 剩余 ' + duration(s.detail_left) : '未开启') + '</strong></div><div><span>学习</span><strong>' + (s.learning ? '已启用' : '关闭') + '</strong></div></div>') +
-      '<div class="fl-grid two">' + card('流量计数', '<div class="fl-bars"><div><span>上行</span><b>' + bytes(st.up_bytes) + '</b></div><div><span>下行</span><b>' + bytes(st.down_bytes) + '</b></div><div><span>报文</span><b>' + num(st.packets) + '</b></div></div>') + card('识别提示', this.reasons(s.reasons || [])) + '</div>';
+    var traffic = M.traffic ? M.traffic(s, this.state.catalog) : null;
+    var accounted = traffic && traffic.matched ? traffic.accounted : null;
+    var visible = traffic && traffic.visible;
+    var total = accounted ? accounted.total : visible && visible.total;
+    var up = accounted ? accounted.up : visible && visible.up;
+    var down = accounted ? accounted.down : visible && visible.down;
+    var coverage = traffic && traffic.coverage != null ? (traffic.coverage * 100).toFixed(1) + '%' : '—';
+    var unknownBytes = traffic && traffic.unknown != null ? trafficValue(traffic.unknown) : '—';
+    var live = s.online === true;
+    var mode = live ? (s.mode === 'count' ? '仅计数' : '运行中') : '离线';
+    return this.heading('仪表盘', '仅统计观察接口可见的流量，硬件加速可能绕过观察点。',
+      (!live ? this.link('capture', '采集设置') : '') + pill(mode, live ? 'ok' : 'warn')) +
+      '<div class="fl-grid metrics dashboard-metrics">' +
+      metric('已计量总流量', trafficValue(total), accounted ? '已完成连接账目' : '等待核心账目', 'primary') +
+      metric('下载', trafficValue(down), '累计接收字节', 'download') +
+      metric('上传', trafficValue(up), '累计发送字节', 'upload') +
+      metric('识别覆盖率', coverage, '未识别字节 ' + unknownBytes, traffic && traffic.matched ? 'good' : 'attention') + '</div>' +
+      '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + this.categoryBars(traffic) + '</div><div>' +
+      this.dashboardStatus(s, traffic) + card('连接概况', '<div class="fl-dashboard-counts"><div><b>' + num(st.flows) + '</b><span>已判定连接</span></div><div><b>' + num(st.known) + '</b><span>已识别</span></div><div><b>' + num(st.unknown) + '</b><span>未识别</span></div><div><b>' + num(st.packets) + '</b><span>可见报文</span></div></div>') +
+      card('识别提示', this.reasons(s.reasons || [])) + '</div></div>' +
+      '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('应用流量排行', traffic && traffic.apps) + '</div><div>' +
+      this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div></div>';
   };
   App.prototype.reasons = function (rs) {
     if (!Array.isArray(rs) || !rs.length) return empty('当前没有异常原因');
@@ -314,12 +475,16 @@
     var s = this.state.status || {}, services = s.services || [], devices = s.devices || [];
     var rows = services.length ? services.map(function (x) { return '<tr><td><strong>' + esc(x.name) + '</strong><small>#' + esc(x.id) + '</small></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无服务结果') + '</td></tr>';
     var drows = devices.length ? devices.map(function (x) { return '<tr><td><strong>' + esc(x.client || '未知设备') + '</strong></td><td>' + num(x.flows) + '</td><td>' + bytes(x.up_bytes) + '</td><td>' + bytes(x.down_bytes) + '</td></tr>'; }).join('') : '<tr><td colspan="4">' + empty('暂无设备摘要') + '</td></tr>';
-    return '<div class="fl-section-head"><div><h1>服务与设备</h1><p>服务端点和客户端分别统计，避免把域名误显示成应用。</p></div></div>' + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + card('设备摘要', '<div class="fl-table-wrap"><table><thead><tr><th>客户端</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + drows + '</tbody></table></div>');
+    return this.heading('服务与设备', '服务按目标端点归类，设备按客户端地址统计。') + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + card('设备摘要', '<div class="fl-table-wrap"><table><thead><tr><th>客户端</th><th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + drows + '</tbody></table></div>');
   };
   App.prototype.unknown = function () {
     var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;
     var endpoints = M.endpoints(filtered);
     var repeats = M.repeatedUnknown(filtered);
+    function gapLine(row) {
+      var label = M.gapLabel(row);
+      return label ? '<small>' + esc(label) + '</small>' : '';
+    }
     var summary = endpoints.length ? '<div class="fl-chip-list">' + endpoints.map(function (g) {
       var x = g.row;
       return '<span class="fl-service-chip"><b>' + esc(x.name || x.id) + '</b><small>' +
@@ -334,11 +499,21 @@
           return '<span class="fl-service-chip"><b>' + esc(x.host || x.dst) + ' · ' +
             num(g.count) + ' 条</b><small>' + esc(x.client + ' → ' + x.dst + ' · ' +
             String(x.proto).toUpperCase() + '/' + x.port) + '</small><small>' +
-            esc(reason(x.reason)) + ' · ' + esc(evidence(x.evidence)) + '</small></span>';
+            esc(reason(x.reason)) + ' · ' + esc(evidence(x.evidence)) + '</small>' +
+            gapLine(x) + '</span>';
         }).join('') + '</div>';
     }
-    var body = filtered.length ? filtered.map(function (x) { return '<tr><td>' + esc(x.client || '—') + '</td><td><strong>' + esc(x.name || x.host || x.dst || '—') + '</strong><small>' + esc([x.name && x.host, (x.name || x.host) && x.dst].filter(Boolean).join(' · ')) + '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) + ' / ' + esc(x.port == null ? '' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td><td>' + pill(reason(x.reason), x.id > 0 ? 'ok' : 'attention') + '</td><td>' + esc(evidence(x.evidence)) + '</td><td>' + num(x.flows) + '</td></tr>'; }).join('') : '<tr><td colspan="6">' + empty('当前筛选没有记录。明细默认关闭，请在采集中按时限开启。') + '</td></tr>';
-    return '<div class="fl-section-head"><div><h1>其他 / 未识别</h1><p>支持域名、目标 IP、端口、协议、客户端和原因检索。腾讯云与阿里云公共 DNS 由端点规则归并。</p></div><button class="fl-button primary" data-fl-action="export">导出当前 CSV</button></div>' +
+    var body = filtered.length ? filtered.map(function (x) {
+      return '<tr><td>' + esc(x.client || '—') + '</td><td><strong>' + esc(x.name || x.host || x.dst || '—') +
+        '</strong><small>' + esc([x.name && x.host, (x.name || x.host) && x.dst].filter(Boolean).join(' · ')) +
+        '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) + ' / ' + esc(x.port == null ? '' : x.port) +
+        '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td><td>' +
+        pill(reason(x.reason), x.id > 0 ? 'ok' : 'attention') + gapLine(x) + '</td><td>' +
+        esc(evidence(x.evidence)) + '</td><td>' + num(x.flows) + '</td></tr>';
+    }).join('') : '<tr><td colspan="6">' + empty('当前筛选没有记录。明细默认关闭，请在采集中按时限开启。') + '</td></tr>';
+    return this.heading('其他 / 未识别', '可按域名、目标 IP、端口、协议、客户端和原因检索。细分原因支持中文或代码。',
+      this.link('capture', '采集设置') + '<button class="fl-button primary" data-fl-action="export">导出当前 CSV</button>' +
+      '<button class="fl-button" data-fl-action="export-ndjson">导出 NDJSON</button>') +
       card('记录筛选 <small data-fl-filter-count>' + num(filtered.length) + ' / ' + num(rows.length) + ' 行 · 被覆盖 ' + num(rec.evicted) + ' 行</small>', '<div class="fl-form-grid fl-record-filter"><label>范围<select data-fl-record-mode><option value="all" ' + (this.recordMode === 'all' ? 'selected' : '') + '>全部</option><option value="unknown" ' + (this.recordMode === 'unknown' ? 'selected' : '') + '>未识别</option><option value="known" ' + (this.recordMode === 'known' ? 'selected' : '') + '>已识别</option></select></label><label>关键词<input data-fl-record-search value="' + esc(this.recordSearch) + '" placeholder="域名、IP、端口、原因、客户端"></label></div><div data-fl-endpoints>' + summary + '</div><div class="fl-table-wrap" id="fl-records-table"><table><thead><tr><th>客户端</th><th>域名 / 目标</th><th>协议 / 端口</th><th>原因</th><th>证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div>');
   };
   App.prototype.renderRecordsBody = function () {
@@ -395,18 +570,18 @@
       '<label class="fl-switch"><input type="checkbox" data-fl-p="fallback" checked><span></span>加入兜底规则</label></div></div>' +
       '<button class="fl-button primary" data-fl-action="policy-build">生成策略文本</button></div>';
     var preview = this.preview ? '<div data-fl-preview>' + card('策略预览', '<pre class="fl-preview">' + esc(this.preview) + '</pre>') + '</div>' : '';
-    return warning + '<div class="fl-section-head"><div><h1>线路与分流</h1><p>新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover + '</p></div><div class="fl-actions"><button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button></div></div>' + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
+    return warning + this.heading('线路与分流', '新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover, '<button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button>') + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
   };
   App.prototype.rules = function () {
     var s = this.state.status || {}, c = this.state.catalog || {}, services = c.services || [], r = s.rules || {};
-    return '<div class="fl-section-head"><div><h1>规则与诊断</h1><p>规则库版本和服务目录来自本机引擎，未携带个人流量记录。</p></div></div>' + card('当前规则库', '<div class="fl-rule-hero"><div><strong>' + esc(r.version == null ? '—' : r.version) + '</strong><span>发行版本</span></div><div><strong>' + num(r.count) + '</strong><span>条目</span></div><div><strong>' + (s.capabilities && s.capabilities.policy ? '可用' : '未启用') + '</strong><span>策略模块</span></div></div>') + this.capacity(s) + this.gaps(s.gaps) + card('服务目录', services.length ? '<div class="fl-chip-list">' + services.map(function (x) { return '<span class="fl-service-chip"><b>' + esc(x.name) + '</b><small>' + esc(x.category || '其他') + ' · #' + esc(x.id) + '</small></span>'; }).join('') + '</div>' : empty('目录为空'));
+    return this.heading('规则与诊断', '查看本机规则目录、观察损失和未识别原因。') + card('当前规则库', '<div class="fl-rule-hero"><div><strong>' + esc(r.version == null ? '—' : r.version) + '</strong><span>发行版本</span></div><div><strong>' + num(r.count) + '</strong><span>条目</span></div><div><strong>' + (s.capabilities && s.capabilities.policy ? '可用' : '未启用') + '</strong><span>策略模块</span></div></div>') + this.capacity(s) + this.gaps(s.gaps) + card('服务目录', services.length ? '<div class="fl-chip-list">' + services.map(function (x) { return '<span class="fl-service-chip"><b>' + esc(x.name) + '</b><small>' + esc(x.category || '其他') + ' · #' + esc(x.id) + '</small></span>'; }).join('') + '</div>' : empty('目录为空'));
   };
   App.prototype.capture = function () {
     var set = this.state.settings || {};
     var learning = this.state.status.capabilities && this.state.status.capabilities.policy === true;
-    return '<div class="fl-section-head"><div><h1>采集与隐私</h1><p>新安装默认关闭识别观察。勾选“开启识别观察”并保存后会立即启动核心服务，取消勾选并保存会立即停止。明细仅在本机保留最近 256 条，达到上限后覆盖旧记录。到期或重启清空，默认关闭。</p></div></div>' + card('基础设置', '<div class="fl-form-grid"><label class="fl-switch"><input type="checkbox" data-fl-enabled ' + (set.enabled ? 'checked' : '') + '><span></span>开启识别观察</label><label>观察接口<input data-fl-interface value="' + esc(set.interface || 'br-lan') + '"></label><label>资源档位<select data-fl-profile><option value="tiny" ' + (set.profile === 'tiny' ? 'selected' : '') + '>tiny · 1,024 流</option><option value="small" ' + (set.profile === 'small' ? 'selected' : '') + '>small · 4,096 流</option><option value="medium" ' + (set.profile === 'medium' ? 'selected' : '') + '>medium · 8,192 流</option><option value="large" ' + (set.profile === 'large' ? 'selected' : '') + '>large · 65,536 流</option></select></label><label>模式<select data-fl-mode><option value="observe" ' + (set.mode === 'observe' ? 'selected' : '') + '>观察</option><option value="count" ' + (set.mode === 'count' ? 'selected' : '') + '>仅计数</option></select></label>' + (learning ? '<label class="fl-switch"><input type="checkbox" data-fl-learning ' + (set.learning ? 'checked' : '') + '><span></span>后续连接允许学习</label>' : '') + '<label class="fl-switch"><input type="checkbox" data-fl-http ' + (set.http ? 'checked' : '') + '><span></span>允许明文 HTTP Host</label></div><button class="fl-button primary" data-fl-action="configure">保存并应用</button>') +
+    return this.heading('采集与隐私', '识别观察默认关闭。保存后立即重启或停止核心服务，已有明细会清空。') + card('基础设置', '<div class="fl-form-grid"><label class="fl-switch"><input type="checkbox" data-fl-enabled ' + (set.enabled ? 'checked' : '') + '><span></span>开启识别观察</label><label>观察接口<input data-fl-interface value="' + esc(set.interface || 'br-lan') + '"></label><label>资源档位<select data-fl-profile><option value="tiny" ' + (set.profile === 'tiny' ? 'selected' : '') + '>tiny · 1,024 流</option><option value="small" ' + (set.profile === 'small' ? 'selected' : '') + '>small · 4,096 流</option><option value="medium" ' + (set.profile === 'medium' ? 'selected' : '') + '>medium · 8,192 流</option><option value="large" ' + (set.profile === 'large' ? 'selected' : '') + '>large · 65,536 流</option></select></label><label>模式<select data-fl-mode><option value="observe" ' + (set.mode === 'observe' ? 'selected' : '') + '>观察</option><option value="count" ' + (set.mode === 'count' ? 'selected' : '') + '>仅计数</option></select></label>' + (learning ? '<label class="fl-switch"><input type="checkbox" data-fl-learning ' + (set.learning ? 'checked' : '') + '><span></span>后续连接允许学习</label>' : '') + '<label class="fl-switch"><input type="checkbox" data-fl-http ' + (set.http ? 'checked' : '') + '><span></span>允许明文 HTTP Host</label></div><button class="fl-button primary" data-fl-action="configure">保存并应用</button>') +
       card('明细留存', '<div data-fl-detail>' + this.detailPanel() + '</div>' +
-        '<p class="fl-help">可导出域名、目标 IP、源端口、目标端口、协议、客户端、证据和原因。核心关闭时不会采集明细。不会上传远程服务。</p>');
+        '<p class="fl-help">默认关闭，最多保留最近 256 条，满后覆盖旧记录。到期或重启清空。可在“其他 / 未识别”导出域名、目标 IP、端口和识别证据。</p>');
   };
   App.prototype.detailPanel = function () {
     var left = this.state.status.detail_left || 0, busy = this.detailPending;
@@ -423,6 +598,3 @@
   };
   scope.FlowLoomUI = { mount: function (root, api, opts) { var app = new App(root, api, opts); root._flowloom = app; return root; } };
 })(window);
-
-
-

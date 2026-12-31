@@ -7,13 +7,18 @@ typedef unsigned char fl_u8;
 typedef unsigned short fl_u16;
 typedef unsigned int fl_u32;
 typedef unsigned long long fl_u64;
-#define FL_OBS_ABI 1u
+#define FL_OBS_ABI 2u
 #define FL_PREFIX 4096u
 /* Permit one full retransmit inside the same prefix. Physical bytes still
  * consume the per-CPU copy allowance, and ordinals are independently capped. */
 #define FL_COPY_LIMIT (2u * FL_PREFIX)
 #define FL_FRAGMENTS 12u
-#define FL_WINDOW_NS 1000000000ull
+#define FL_SECOND_NS 1000000000ull
+/* The sampling horizon is independent of rate buckets and idle timers. */
+#define FL_BASE_NS FL_SECOND_NS
+#define FL_ASSEMBLY_NS (750ull * 1000000)
+#define FL_MAX_SAMPLE_NS (3ull * FL_SECOND_NS)
+#define FL_GRACE_NS (100ull * 1000000)
 #define FL_UNTAGGED 65535u
 
 struct fl_key {
@@ -32,12 +37,51 @@ enum fl_flags {
 };
 struct fl_meter {
     struct bpf_spin_lock lock;
-    fl_u32 flags;
+    fl_u8 flags, issued;
+    fl_u16 copied;
     fl_u64 cookie, born, last, up_bytes, down_bytes;
     fl_u32 client_seq, server_seq;
-    fl_u16 copied, issued;
+    fl_u32 sample_end_ns; /* relative to born, fixed by the first reservation */
     fl_u32 server_end;
 };
+_Static_assert(FL_MAX_SAMPLE_NS <= 0xffffffffu && FL_MAX_SAMPLE_NS >= FL_BASE_NS,
+               "sample horizon must fit the relative timestamp");
+_Static_assert(FL_FRAGMENTS <= 255 && FL_COPY_LIMIT <= 65535, "meter counter widths");
+
+static inline __attribute__((always_inline)) int fl_may_sample(const struct fl_meter *m)
+{
+    return (m->flags & (FL_SAMPLE | FL_CLOSED | FL_LOST | FL_LIMIT |
+                        FL_EXHAUSTED | FL_NO_COPY | FL_MIDSTREAM)) == FL_SAMPLE;
+}
+
+/* A silent candidate owns no daemon sample slot. Once the first fragment is
+ * issued, neither retransmissions, FIN nor later ACKs may move the deadline. */
+static inline __attribute__((always_inline)) fl_u64 fl_cutoff_ns(const struct fl_meter *m)
+{
+    if (m->issued) return m->sample_end_ns;
+    return fl_may_sample(m) ? FL_MAX_SAMPLE_NS : FL_BASE_NS;
+}
+
+static inline __attribute__((always_inline)) int
+fl_sample_open(const struct fl_meter *m, fl_u64 now)
+{
+    return fl_may_sample(m) && now >= m->born && now - m->born < fl_cutoff_ns(m);
+}
+
+static inline __attribute__((always_inline)) void
+fl_set_sample_end(struct fl_meter *m, fl_u64 now)
+{
+    if (m->issued != 1 || m->sample_end_ns) return;
+    fl_u64 end = now - m->born + FL_ASSEMBLY_NS;
+    if (end < FL_BASE_NS) end = FL_BASE_NS;
+    if (end > FL_MAX_SAMPLE_NS) end = FL_MAX_SAMPLE_NS;
+    m->sample_end_ns = (fl_u32)end;
+}
+
+static inline int fl_final_due(const struct fl_meter *m, fl_u64 now)
+{
+    return m->cookie && now >= m->born && now - m->born >= fl_cutoff_ns(m) + FL_GRACE_NS;
+}
 
 /* Once one client fragment has been issued, later client ACKs may advance as
  * the server sends data.  The first sample still has to match the SYN-ACK

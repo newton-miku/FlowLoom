@@ -1,33 +1,180 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlowLoom</title><link rel="stylesheet" href="htdocs/luci-static/resources/flowloom/style.css"></head><body><div id="app"></div><script src="htdocs/luci-static/resources/flowloom/model.js"></script><script src="htdocs/luci-static/resources/flowloom/render.js"></script><script>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FlowLoom · 离线演示</title>
+  <link rel="stylesheet" href="htdocs/luci-static/resources/flowloom/style.css">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="htdocs/luci-static/resources/flowloom/model.js"></script>
+<script src="htdocs/luci-static/resources/flowloom/render.js"></script>
+<script>
 (function () {
-  var data = {
-    status: { online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small', age: 7, detail_left: 0, learning: false, capabilities: { policy: true }, rules: { version: 2, count: 12 }, stats: { up_bytes: '87341', down_bytes: '9321841', packets: '17260', flows: 42, known: 31, unknown: 11, dropped: 3, evicted: 0, rejected: 0, sample_full: 0 }, services: [{ id: 1001, name: 'GitHub', flows: 8, up_bytes: '14200', down_bytes: '1200411' }, { id: 1002, name: '飞书', flows: 7, up_bytes: '19881', down_bytes: '821120' }, { id: 2001, name: '腾讯云 DNSPod', flows: 9, up_bytes: '2540', down_bytes: '3440' }], devices: [{ client: '卧室电脑', flows: 24, up_bytes: '50020', down_bytes: '5700011' }, { client: '客厅手机', flows: 18, up_bytes: '37321', down_bytes: '3621830' }], reasons: [{ reason: 'no_rule', flows: 5 }, { reason: 'no_endpoint_rule', flows: 3 }, { reason: 'no_evidence', flows: 1 }, { reason: 'budget', flows: 2 }], health: { limited: 2, table_full: 0 }, gaps: [{ reason: 'midstream', flows: 1 }, { reason: 'udp_443', flows: 3 }] },
-    records: { evicted: 0, rows: [{ client: '卧室电脑', dst: '203.0.113.48', sport: 50002, port: 443, proto: 'tcp', host: 'assets.example.net', id: 0, name: '', reason: 'no_rule', evidence: 'tls_sni', flows: 1, up_bytes: '381', down_bytes: '10482', last: 0 }, { client: '客厅手机', dst: '119.29.29.29', sport: 61000, port: 53, proto: 'udp', host: '', id: 2001, name: '腾讯云 DNSPod', reason: 'none', evidence: 'endpoint', flows: 9, up_bytes: '2540', down_bytes: '3440', last: 1798642190 }] },
-    policy: { config: '# 示例配置\nlan br-lan 192.0.2.0/24\nbypass 10.0.0.0/8\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 10 1\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 10 1\ngroup dual balanced random 1:10:1 2:10:1\ndefault dual', state: { rules_version: 1, rules_count: 3, lines: [{ id: 1, dev: 'wan0', health: 'up', connections: '27', tx_bytes: '4002000', rx_bytes: '5230191' }, { id: 2, dev: 'wan1', health: 'up', connections: '15', tx_bytes: '47112', rx_bytes: '4091650' }] } },
-    settings: { enabled: true, interface: 'br-lan', profile: 'small', mode: 'observe', learning: false, http: false, detail_left: 0 },
-    catalog: { services: [{ id: 1001, name: 'GitHub', category: '开发工具' }, { id: 1002, name: '飞书', category: '协作' }, { id: 2001, name: '腾讯云 DNSPod', category: 'DNS' }] }
+  'use strict';
+  // Synthetic traffic only. Keep the sample self-contained for direct local use.
+  var bytes = function (mib) { return Math.round(mib * 1048576); };
+  var catalog = [], services = [];
+  function service(id, name, category, learnable, flows, up, down) {
+    catalog.push({ id: id, name: name, category: category, learnable: learnable });
+    services.push({ id: id, name: name, flows: flows,
+      up_bytes: String(bytes(up)), down_bytes: String(bytes(down)) });
+  }
+  // Public catalog subset, flows and MiB in each direction.
+  service(1001, 'GitHub', '开发者', true, 1983, 482.56, 3451.78);
+  service(1002, '飞书', '办公', true, 1108, 496.07, 1140.68);
+  service(1003, '豆包', 'AI', true, 876, 179.73, 665.53);
+  service(1012, '微信', '社交', false, 1240, 382.18, 614.41);
+  service(1014, '腾讯视频', '视频', false, 524, 82.96, 2071.57);
+  service(1015, '哔哩哔哩', '视频', true, 1127, 204.81, 5146.23);
+  service(1018, '网易云音乐', '音乐', false, 409, 22.15, 817.40);
+  service(1027, 'OneDrive', '存储', false, 478, 2089.17, 600.29);
+  service(1039, 'Steam', '游戏', true, 717, 155.47, 3964.15);
+  service(1061, '腾讯会议', '会议', false, 307, 532.33, 930.60);
+  service(1101, '地下城与勇士', '游戏', false, 106, 36.74, 397.89);
+  service(1102, '英雄联盟', '游戏', false, 277, 94.69, 414.28);
+  service(1103, '三角洲行动', '游戏', false, 222, 75.24, 651.30);
+  service(2001, '腾讯云 DNSPod', 'DNS', false, 2308, 0.25, 0.65);
+  service(2002, '阿里云公共 DNS', 'DNS', false, 1216, 0.12, 0.42);
+
+  var reasons = [
+    { reason: 'no_rule', flows: 1191 }, { reason: 'no_endpoint_rule', flows: 731 },
+    { reason: 'no_evidence', flows: 292 }, { reason: 'budget', flows: 94 }
+  ];
+  var gaps = [
+    { reason: 'udp_443', flows: 557 }, { reason: 'udp_53', flows: 28 },
+    { reason: 'udp_other', flows: 121 }, { reason: 'tcp_other', flows: 25 },
+    { reason: 'midstream', flows: 92 }, { reason: 'seq_unverified', flows: 17 },
+    { reason: 'http_disabled', flows: 104 }, { reason: 'no_syn_ack', flows: 21 },
+    { reason: 'no_client_data', flows: 29 }, { reason: 'no_host', flows: 29 }
+  ];
+  function sum(rows, field) {
+    return rows.reduce(function (total, row) { return total + Number(row[field]); }, 0);
+  }
+  var unknownUp = bytes(900.59), unknownDown = bytes(3640.92);
+  var up = sum(services, 'up_bytes') + unknownUp;
+  var down = sum(services, 'down_bytes') + unknownDown;
+  var known = sum(services, 'flows'), unknown = sum(reasons, 'flows');
+  var stats = {
+    up_bytes: String(up + bytes(6.17)), down_bytes: String(down + bytes(28.25)),
+    accounted_up_bytes: String(up), accounted_down_bytes: String(down),
+    unknown_up_bytes: String(unknownUp), unknown_down_bytes: String(unknownDown),
+    packets: '31328416', flows: known + unknown, known: known, unknown: unknown,
+    dropped: 3, evicted: 0, rejected: 0, orphaned: 0, sample_full: 0
   };
-  var api = {}; Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
-  data.records.rows.push(Object.assign({}, data.records.rows[0], { sport: 50003 }));
-  var samples = data.records.rows.slice(), until = Date.now() + 3600 * 1000;
+
+  // Divide cumulative totals at rounded boundaries to avoid lost bytes.
+  var previous = [0, 0, 0];
+  var devices = [
+    ['卧室电脑', 25, 19, 32], ['客厅手机', 48, 30, 49],
+    ['办公笔记本', 67, 50, 62], ['客厅电视', 70, 52, 78],
+    ['家庭云盘', 76, 89, 82], ['游戏主机', 85, 94, 93],
+    ['平板电脑', 96, 98, 98], ['阅读器', 100, 100, 100]
+  ].map(function (item) {
+    var totals = [stats.flows, up, down].map(function (n, i) {
+      return Math.round(n * item[i + 1] / 100);
+    });
+    var device = { client: item[0], flows: totals[0] - previous[0],
+      up_bytes: String(totals[1] - previous[1]), down_bytes: String(totals[2] - previous[2]) };
+    previous = totals;
+    return device;
+  });
+
+  // One-minute sample, oldest first. Each pair contains up/down MiB per second.
+  var rates = [
+    [1.7,8.4], [1.8,8.8], [2.0,9.6], [2.4,11.2], [2.8,11.1], [2.6,10.6], [2.2,10.4], [2.4,11.3], [2.8,13.8], [3.6,16.4],
+    [4.0,17.6], [3.9,16.9], [3.2,14.4], [3.1,13.5], [3.4,13.8], [3.3,12.3], [3.8,10.0], [3.5,8.1], [2.7,7.4], [2.3,7.6],
+    [2.0,6.3], [1.4,4.2], [1.2,3.8], [1.4,5.7], [1.9,7.0], [2.5,8.9], [3.0,9.8], [3.6,9.4], [3.5,8.9], [3.2,10.3],
+    [3.6,11.6], [4.4,14.9], [5.1,15.7], [5.6,15.1], [5.2,13.8], [4.6,12.0], [4.5,11.4], [4.0,12.7], [3.7,13.0], [3.9,12.5],
+    [3.4,10.3], [2.9,9.4], [2.2,8.6], [1.8,6.2], [1.5,6.0], [1.7,7.6], [1.9,10.4], [2.3,12.1], [2.8,12.5], [3.7,11.7],
+    [4.1,11.4], [4.8,12.8], [4.7,15.7], [4.2,17.9], [3.8,17.2], [3.2,15.5], [3.0,13.3], [2.9,12.9], [3.3,13.4], [3.6,14.8]
+  ].map(function (pair, i) { return [(59 - i) * 1000, bytes(pair[0]), bytes(pair[1])]; });
+
+  var data = {
+    status: {
+      online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small',
+      uptime: 7463, age: 1, learning: false, capabilities: { policy: true },
+      rules: { version: 2, count: 102 }, health: { limited: 2, table_full: 0 },
+      stats: stats, rates: rates, services: services, devices: devices, reasons: reasons, gaps: gaps
+    },
+    settings: { enabled: true, interface: 'br-lan', profile: 'small', mode: 'observe',
+      learning: false, http: false },
+    catalog: { services: catalog },
+    policy: {
+      config: '# 示例配置\nlan br-lan 192.0.2.0/24\nbypass 10.0.0.0/8\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 10 1\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 10 1\ngroup dual balanced random 1:10:1 2:10:1\ndefault dual',
+      state: { rules_version: 1, rules_count: 3, lines: [
+        { id: 1, dev: 'wan0', health: 'up', connections: '8378', tx_bytes: '3400018199', rx_bytes: '13872412104' },
+        { id: 2, dev: 'wan1', health: 'up', connections: '6828', tx_bytes: '2620097789', rx_bytes: '11855815632' }
+      ] }
+    }
+  };
+  var samples = [
+    { client: '卧室电脑', dst: '203.0.113.48', sport: 50002, port: 443, proto: 'tcp',
+      host: 'assets.example.net', id: 0, name: '', reason: 'no_rule', gap: '', evidence: 'tls_sni',
+      flows: 1, up_bytes: '381', down_bytes: '10482', last: 0 },
+    { client: '客厅手机', dst: '119.29.29.29', sport: 61000, port: 53, proto: 'udp',
+      host: '', id: 2001, name: '腾讯云 DNSPod', reason: 'none', gap: '', evidence: 'endpoint',
+      flows: 1, up_bytes: '94', down_bytes: '212', last: 1798642190 }
+  ];
+  samples.push(Object.assign({}, samples[0], { sport: 50003 }));
+  var unclassified = { client: '客厅手机', dst: '203.0.113.60', port: 443, proto: 'udp', host: '',
+    id: 0, name: '', reason: 'no_endpoint_rule', gap: 'udp_443', evidence: 'none', flows: 1,
+    up_bytes: '1240', down_bytes: '1390', last: 1798642210 };
+  [51001, 51002, 51003].forEach(function (sport) {
+    samples.push(Object.assign({}, unclassified, { sport: sport }));
+  });
+  samples.push(Object.assign({}, unclassified, {
+    sport: 51004, proto: 'tcp', reason: 'no_evidence', gap: 'midstream'
+  }));
+
+  var api = {}, until = Date.now() + 3600 * 1000;
+  function detailLeft() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
+  Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
   api.status = function () {
-    var left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-    return Promise.resolve(Object.assign({}, data.status, { detail_left: left }));
+    var status = Object.assign({}, data.status, { detail_left: detailLeft() });
+    if (status.mode === 'count') {
+      status.services = [];
+      status.gaps = [];
+      status.reasons = [{ reason: 'count_only', flows: stats.flows }];
+      status.stats = Object.assign({}, stats, { known: 0, unknown: stats.flows,
+        unknown_up_bytes: stats.accounted_up_bytes, unknown_down_bytes: stats.accounted_down_bytes });
+    }
+    return Promise.resolve(status);
+  };
+  api.records = function () {
+    var rows = detailLeft() ? samples.slice() : [];
+    if (data.status.mode === 'count') {
+      rows = rows.map(function (row) {
+        return Object.assign({}, row, { host: '', id: 0, name: '', reason: 'count_only', gap: '', evidence: 'none' });
+      });
+    }
+    return Promise.resolve({ evicted: 0, rows: rows });
   };
   api.detail = function (seconds) {
+    if (seconds && !data.settings.enabled) return Promise.resolve({ ok: false, message: '请先启动核心服务' });
     until = Date.now() + seconds * 1000;
-    data.records.rows = seconds ? samples.slice() : [];
-    return Promise.resolve({ ok: true, message: seconds ? '已开启 7 天明细' : '已停止并清空明细' });
+    return Promise.resolve({ ok: true, message: seconds ? '已开启明细' : '已停止并清空明细' });
   };
   api.configure = function (enabled, iface, profile, mode, learning, http) {
-    Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile, mode: mode, learning: learning, http: http });
+    Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile,
+      mode: mode, learning: learning, http: http });
+    Object.assign(data.status, { online: enabled, interface: iface, profile: profile,
+      mode: mode, learning: enabled && mode === 'observe' && learning });
     until = 0;
-    data.records.rows = [];
-    data.status.online = enabled;
-    return Promise.resolve({ ok: true, message: enabled ? '设置已保存，核心服务已启动' : '设置已保存，核心服务已停止' });
+    return Promise.resolve({ ok: true, message: enabled ? '已应用演示设置' : '已停止演示采集' });
   };
-  api.route = function (action, config) { if (action === 'apply') data.policy.config = config; if (action !== 'plan') data.policy.state.active = action === 'apply'; return Promise.resolve({ ok: true, preview: action === 'plan' ? '离线演示，仅显示原文，未调用策略编译器。\n' + config : '', message: action === 'plan' ? '策略预览完成（演示数据，未写入系统）' : action === 'apply' ? '演示模式未写入系统' : '已停止接管' }); };
-  window.FlowLoomUI.mount(document.getElementById('app'), api, { title: 'FlowLoom · 离线演示', canWrite: true });
+  api.route = function (action, config) {
+    if (action === 'apply') data.policy.config = config;
+    if (action !== 'plan') data.policy.state.active = action === 'apply';
+    return Promise.resolve({ ok: true,
+      preview: action === 'plan' ? '离线演示，仅显示原文，未调用策略编译器。\n' + config : '',
+      message: action === 'plan' ? '策略预览完成（演示数据，未写入系统）' :
+        action === 'apply' ? '演示模式未写入系统' : '已停止接管' });
+  };
+  window.FlowLoomUI.mount(document.getElementById('app'), api, { demo: true, canWrite: true });
 }());
-</script></body></html>
+</script>
+</body>
+</html>

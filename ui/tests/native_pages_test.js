@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Check each native LuCI view through a small module loader harness.
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const resources = path.join(root, 'htdocs/luci-static/resources');
+const requested = [];
+const calls = [];
+const roots = [];
+const baseclass = { extend(obj) { return obj; } };
+const view = { extend(obj) { return obj; } };
+const rpc = { declare(def) {
+  assert.equal(def.object, 'flowloom');
+  assert.equal(def.reject, true);
+  calls.push({ method: def.method, params: def.params || [] });
+  return function () {};
+} };
+const app = {
+  load() { return Promise.resolve(); },
+  mount(rootNode, api, options) {
+    roots.push({ root: rootNode, api, options });
+    rootNode._flowloom = { destroy() { rootNode.innerHTML = ''; } };
+    return rootNode;
+  }
+};
+const L = {
+  hasViewPermission() { return true; },
+  url(...parts) { return '/cgi-bin/luci/' + parts.join('/'); }
+};
+const document = { createElement() { return { innerHTML: '' }; } };
+const context = vm.createContext({ baseclass, view, rpc, app, L, document });
+
+function read(file) { return fs.readFileSync(path.join(resources, file), 'utf8'); }
+function load(file, vars = {}) {
+  Object.assign(context, vars);
+  return vm.runInContext('(function () {\n' + read(file) + '\n})()', context, { filename: file });
+}
+
+const page = load('flowloom/page.js');
+const names = ['dashboard', 'services', 'unknown', 'rules', 'capture', 'routes'];
+for (const name of names) {
+  const module = load('view/flowloom/' + name + '.js', { page });
+  assert.equal(typeof module.load, 'function', name);
+  assert.equal(typeof module.render, 'function', name);
+  assert.equal(module.load() instanceof Promise, true, name);
+  const node = module.render();
+  assert.equal(node, roots.at(-1).root, name);
+  assert.equal(roots.at(-1).options.page, name === 'dashboard' ? 'overview' : name, name);
+  assert.equal(roots.at(-1).options.canWrite, true, name);
+  module.remove();
+}
+
+assert.deepEqual(calls.map(x => x.method),
+  ['status', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
+console.log('Native LuCI page factory and six view entry points passed');

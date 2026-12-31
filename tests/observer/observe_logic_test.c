@@ -3,6 +3,58 @@
 #include <stdio.h>
 #include "../../observer/abi.h"
 
+static void deadlines_and_grace(void)
+{
+    const fl_u64 start = 9000000000ull, ms = 1000000ull;
+    struct fl_meter m = {.cookie=1, .born=start, .flags=FL_SAMPLE};
+    assert(!fl_sample_open(&m, start - 1));
+    assert(!fl_final_due(&m, start - 1));
+    assert(fl_sample_open(&m, start + 3000 * ms - 1));
+    assert(!fl_sample_open(&m, start + 3000 * ms));
+    assert(!fl_final_due(&m, start + 3100 * ms - 1));
+    assert(fl_final_due(&m, start + 3100 * ms));
+    m.flags |= FL_ACKED;
+    assert(fl_sample_open(&m, start + 2999 * ms));
+    assert(!fl_final_due(&m, start + 1100 * ms));
+    const unsigned terminal[] = {0, FL_MIDSTREAM, FL_LIMIT, FL_SAMPLE | FL_NO_COPY,
+        FL_SAMPLE | FL_CLOSED, FL_SAMPLE | FL_LOST, FL_SAMPLE | FL_EXHAUSTED};
+    for (unsigned i = 0; i < sizeof(terminal) / sizeof(terminal[0]); ++i) {
+        m.flags = (fl_u8)terminal[i];
+        assert(!fl_sample_open(&m, start));
+        assert(!fl_final_due(&m, start + 1100 * ms - 1));
+        assert(fl_final_due(&m, start + 1100 * ms));
+    }
+    m.cookie = 0;
+    assert(!fl_final_due(&m, start + 4000 * ms));
+}
+
+static void first_sample_fixes_deadline(void)
+{
+    const fl_u64 start = 5000000000ull, ms = 1000000ull;
+    const struct { fl_u64 first, end; } cases[] = {
+        {0, 1000 * ms}, {250 * ms, 1000 * ms}, {250 * ms + 1, 1000 * ms + 1},
+        {1000 * ms - 1, 1750 * ms - 1}, {1000 * ms, 1750 * ms},
+        {1400 * ms, 2150 * ms}, {2900 * ms, 3000 * ms}, {3000 * ms - 1, 3000 * ms}
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        struct fl_meter m = {.cookie=1, .born=start, .flags=FL_SAMPLE | FL_ACKED};
+        struct fl_health h = {0};
+        fl_u64 first = start + cases[i].first, last = start + cases[i].end;
+        assert(fl_sample_open(&m, first));
+        assert(fl_reserve_prefix(&m, &h, 0, 8, 100) == 8);
+        fl_set_sample_end(&m, first);
+        assert(fl_cutoff_ns(&m) == cases[i].end);
+        assert(fl_sample_open(&m, last - 1));
+        assert(fl_reserve_prefix(&m, &h, 0, 8, 100) == 8);
+        fl_set_sample_end(&m, last - 1);
+        assert(!fl_sample_open(&m, last));
+        m.last = last + 1;
+        m.flags |= FL_CLOSED;
+        assert(!fl_final_due(&m, last + 100 * ms - 1));
+        assert(fl_final_due(&m, last + 100 * ms));
+    }
+}
+
 static void first_fragment_requires_server_ack(void)
 {
     struct fl_meter m = {0};
@@ -69,10 +121,12 @@ static void prefix_limits_and_reordering(void)
 
 int main(void)
 {
+    deadlines_and_grace();
+    first_sample_fixes_deadline();
     first_fragment_requires_server_ack();
     later_ack_advance_keeps_sample_valid();
     ack_wraps_inside_server_window();
     prefix_limits_and_reordering();
-    puts("observer ACK and prefix sampling logic passed");
+    puts("observer deadlines, ACK and prefix sampling logic passed");
     return 0;
 }

@@ -100,7 +100,7 @@ learning=0
 http=0
 ```
 
-Edit the plain `key=value` file directly or use **Network → FlowLoom** in
+Edit the plain `key=value` file directly or use **应用识别 → 采集与隐私** in
 [LuCI](../ui/README.md). The file has no UCI sections. Choose a LAN Ethernet
 device that sees both directions. `observe` samples eligible new TCP 443 and
 853 handshakes. Enabling `http=1` also samples TCP 80 prefixes, which can

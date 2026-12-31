@@ -5,7 +5,8 @@
 #define INLINE static __attribute__((always_inline)) inline
 #define TCX_NEXT (-1)
 #define MAP(t,k,v,n) struct { int (*type)[t]; k *key; v *value; int (*max_entries)[n]; }
-MAP(1, struct fl_key, struct fl_meter, 1024) meters SEC(".maps");
+/* A different name prevents mixing v1 loaders with the new 64-byte layout. */
+MAP(1, struct fl_key, struct fl_meter, 1024) meters_v2 SEC(".maps");
 MAP(2, fl_u32, struct fl_options, 1) settings SEC(".maps");
 MAP(6, fl_u32, struct fl_health, 1) health SEC(".maps");
 MAP(6, fl_u32, struct fl_fragment, 1) scratch SEC(".maps");
@@ -112,20 +113,20 @@ INLINE int observe(struct __sk_buff *s, int down)
     if (down) h->down_bytes += len;
     else h->up_bytes += len;
 
-    struct fl_meter *m = lookup(&meters,&pkt.k);
+    struct fl_meter *m = lookup(&meters_v2,&pkt.k);
     if (!m) {
         // Only clients initiate an observation. A reply alone cannot create one.
         if (down) return TCX_NEXT;
         struct fl_meter empty = {};
-        put(&meters,&pkt.k,&empty,1); // BPF_NOEXIST
-        m = lookup(&meters,&pkt.k);
+        put(&meters_v2,&pkt.k,&empty,1); // BPF_NOEXIST
+        m = lookup(&meters_v2,&pkt.k);
         if (!m) { h->table_full++; return TCX_NEXT; }
     }
     fl_u64 now = ktime();
     struct fl_options *opt = lookup(&settings,&zero);
     if (!opt) return TCX_NEXT;
     fl_u32 core = cpu();
-    fl_u64 sec = now / FL_WINDOW_NS;
+    fl_u64 sec = now / FL_SECOND_NS;
     if (sec != h->second) {
         h->second = sec;
         h->bytes = h->starts = 0;
@@ -137,13 +138,14 @@ INLINE int observe(struct __sk_buff *s, int down)
     lock(&m->lock);
     if (!down && (!m->cookie ||
         (syn && ((m->flags & (FL_MIDSTREAM|FL_CLOSED)) || m->client_seq!=pkt.seq+1)) ||
-        (pkt.k.proto==17 && now>m->last+30*FL_WINDOW_NS))) {
+        (pkt.k.proto==17 && now>m->last+30*FL_SECOND_NS))) {
         if (m->cookie) h->replaced++;
         if (h->serial < 0xffffffffffffull && core < 65536) {
             m->cookie = (++h->serial << 16) | core;
             m->born = now;
             m->flags = 0;
             m->issued = m->copied = 0;
+            m->sample_end_ns = 0;
             m->up_bytes = m->down_bytes = 0;
             m->client_seq = pkt.seq + 1;
             m->server_seq = 0;
@@ -162,8 +164,7 @@ INLINE int observe(struct __sk_buff *s, int down)
     if (now > m->last) m->last = now;
     if (down) m->down_bytes += len;
     else m->up_bytes += len;
-    if ((m->flags & (FL_SAMPLE|FL_CLOSED|FL_LOST|FL_LIMIT|FL_EXHAUSTED)) == FL_SAMPLE &&
-        now >= m->born && now-m->born < FL_WINDOW_NS) {
+    if (fl_sample_open(m, now)) {
         if (down && (pkt.flags & (SYN|ACK|FIN|RST)) == (SYN|ACK)) {
             if (pkt.ack!=m->client_seq || pkt.size ||
                 ((m->flags & FL_ACKED) && m->server_seq!=pkt.seq+1)) m->flags |= FL_LOST;
@@ -188,6 +189,7 @@ INLINE int observe(struct __sk_buff *s, int down)
                      !fl_sample_ack_matches(m, pkt.ack)) m->flags |= FL_NO_COPY;
             else {
                 take = fl_reserve_prefix(m, h, offset, pkt.size, opt->bytes_per_cpu);
+                if (take) fl_set_sample_end(m, now);
                 order = m->issued;
                 cookie = m->cookie;
                 born = m->born;

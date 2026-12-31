@@ -63,10 +63,16 @@ for exe in core/usr/sbin/flowloomd core/usr/sbin/flowloom-observer core/etc/init
     test -x "$exe"
 done
 for data in dev/usr/lib/libflowloom-engine.a dev/usr/include/flowloom/flowloom_engine.h \
-        ui/www/luci-static/resources/view/flowloom/index.js ui/www/luci-static/resources/flowloom/model.js \
+        policy/usr/share/luci/menu.d/flowloom-policy.json \
+        ui/www/luci-static/resources/flowloom/page.js ui/www/luci-static/resources/flowloom/model.js \
         ui/usr/share/rpcd/acl.d/luci-app-flowloom.json ui/usr/share/luci/menu.d/luci-app-flowloom.json; do
     test -s "$data"
 done
+for page in dashboard services unknown rules capture routes; do
+    test -s "ui/www/luci-static/resources/view/flowloom/$page.js"
+done
+[ ! -e ui/usr/share/luci/menu.d/flowloom-policy.json ]
+[ ! -e "$T/big/ui/usr/share/luci/menu.d/flowloom-policy.json" ]
 [ ! -e core/usr/sbin/flowloom-policy ]
 [ ! -e core/usr/libexec/rpcd/flowloom ]
 [ ! -e core/usr/include ]

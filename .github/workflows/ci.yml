@@ -107,6 +107,8 @@ jobs:
           python3 -B ui/tests/check.py
           node ui/tests/loader_test.js
           node ui/tests/detail_test.js
+          node ui/tests/dashboard_test.js
+          node ui/tests/native_pages_test.js
           node ui/tests/policy_builder.js
       - name: Exercise rpcd and OpenWrt service lifecycles in temporary directories
         run: |

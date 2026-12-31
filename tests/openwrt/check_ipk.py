@@ -30,7 +30,7 @@ POLICY_CONFIG = "etc/config/flowloom.policy"
 FILES = {
     "flowloom-core": {BPF, FLR, CORE_CONFIG, "usr/sbin/flowloomd",
                       "usr/sbin/flowloom-observer", "etc/init.d/flowloom"},
-    "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy",
+    "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy", "usr/share/luci/menu.d/flowloom-policy.json",
                         "etc/init.d/flowloom-policy", "usr/libexec/flowloom/monitor"},
     "luci-app-flowloom": {"usr/libexec/rpcd/flowloom"},
 }

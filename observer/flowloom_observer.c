@@ -19,8 +19,7 @@
 #include "delivery.h"
 
 #define BATCH 64u
-#define TICK_NS FL_WINDOW_NS
-#define HORIZON_NS (FL_WINDOW_NS + FL_WINDOW_NS / 10)
+#define TICK_NS FL_SECOND_NS
 #define DRAIN_NS (TICK_NS / 40)
 #define SOCKET_WAIT_NS (10 * TICK_NS)
 #define SOCKET_RETRY_NS (50 * 1000000ull)
@@ -51,7 +50,7 @@ static fl_u64 mono_ns(void)
 {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) { perror("clock_gettime"); exit(1); }
-    return (fl_u64)ts.tv_sec * FL_WINDOW_NS + (fl_u64)ts.tv_nsec;
+    return (fl_u64)ts.tv_sec * FL_SECOND_NS + (fl_u64)ts.tv_nsec;
 }
 
 static int reconnect(struct observer *o)
@@ -226,7 +225,7 @@ static int send_meter(struct observer *o, const struct fl_key *k,
 static void publish_one(struct observer *o, const struct fl_key *k,
                         const struct fl_meter *m, fl_u64 now)
 {
-    if (!m->cookie || now < m->born || now - m->born < HORIZON_NS) return;
+    if (!fl_final_due(m, now)) return;
     struct delivery *d = delivery_slot(o->sent, o->profile->slots, m);
     int known = d->cookie == m->cookie && d->born == m->born;
     if (known) d->seen = now;
@@ -316,7 +315,7 @@ static int attach(struct observer *o, const char *object, int ifindex, int http)
                                            sizeof(fl_u32), sizeof(struct fl_options));
     struct bpf_map *health = checked_map(o->obj, "health", BPF_MAP_TYPE_PERCPU_ARRAY,
                                          sizeof(fl_u32), sizeof(struct fl_health));
-    struct bpf_map *meters = checked_map(o->obj, "meters", BPF_MAP_TYPE_HASH,
+    struct bpf_map *meters = checked_map(o->obj, "meters_v2", BPF_MAP_TYPE_HASH,
                                          sizeof(struct fl_key), sizeof(struct fl_meter));
     struct bpf_map *events = checked_map(o->obj, "events", BPF_MAP_TYPE_RINGBUF, 0, 0);
     struct bpf_program *in = bpf_object__find_program_by_name(o->obj, "lan_in");

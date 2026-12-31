@@ -1,0 +1,14 @@
+{
+  "admin/flowloom/routes": {
+    "title": "线路与分流",
+    "order": 60,
+    "action": { "type": "view", "path": "flowloom/routes" },
+    "depends": {
+      "acl": [ "luci-app-flowloom", "luci-app-flowloom-admin" ],
+      "fs": {
+        "/www/luci-static/resources/view/flowloom/routes.js": "file",
+        "/usr/sbin/flowloom-policy": "executable"
+      }
+    }
+  }
+}

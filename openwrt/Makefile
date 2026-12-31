@@ -6,13 +6,13 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
 	$(FLOWLOOM_ROOT)/engine/build/services.flr \
 	$(wildcard $(FLOWLOOM_ROOT)/observer/*.[ch] $(FLOWLOOM_ROOT)/policy/*.[ch]) \
-	$(FLOWLOOM_ROOT)/ui/htdocs $(FLOWLOOM_ROOT)/ui/root
+	$(FLOWLOOM_ROOT)/ui/htdocs $(FLOWLOOM_ROOT)/ui/root $(FLOWLOOM_PACKAGE_DIR)/root
 PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_flowloom-policy
 
 include $(INCLUDE_DIR)/package.mk
@@ -118,6 +118,10 @@ endef
 
 define Package/flowloom-policy/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/libexec/flowloom $(1)/etc/init.d $(1)/etc/config
+	# Install a separate menu fragment so adding/removing this optional package
+	# invalidates LuCI's menu file list even when the UI was installed first.
+	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
+	$(INSTALL_DATA) $(FLOWLOOM_PACKAGE_DIR)/root/usr/share/luci/menu.d/flowloom-policy.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloom-policy $(1)/usr/sbin/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/monitor $(1)/usr/libexec/flowloom/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom-policy $(1)/etc/init.d/

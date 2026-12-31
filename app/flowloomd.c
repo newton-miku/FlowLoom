@@ -26,6 +26,8 @@
 #define MAX_LINE FLOWLOOM_EVENT_MAX_LINE
 #define MAX_DETAIL 604800u
 #define LEASE_SECONDS 60u
+#define RATE_POINTS 60u
+#define HEALTH_TIMEOUT 5u
 #define DEFAULT_RULES "/usr/share/flowloom/services.flr"
 #define DEFAULT_STATE "/var/run/flowloom"
 #define VERSION "0.1.0"
@@ -39,10 +41,15 @@ static const struct profile profiles[] = {
     {"medium", 8192, 256, 4}, {"large", 65536, 1024, 12}
 };
 struct tally { u64 flows, up, down; };
+struct rate_point { u64 end_ms, up, down; };
+struct rate_history {
+    struct rate_point points[RATE_POINTS];
+    u64 last_ms;
+    unsigned next, count;
+};
 struct device { struct tally t; unsigned char addr[16], family; };
 struct reason { u64 flows; char text[32]; };
-/* Aggregate subcounts for two broad unknown reasons. Keep the vocabulary
- * bounded and avoid any address, hostname or per-flow storage. */
+/* Anonymous subcounts remain available when individual records are off. */
 enum gap {
     UDP_443, UDP_53, UDP_OTHER, TCP_OTHER, MIDSTREAM, SEQ_UNVERIFIED,
     HTTP_DISABLED, NO_SYN_ACK, NO_CLIENT_DATA, NO_HOST, GAP_COUNT
@@ -64,6 +71,7 @@ struct flow {
 };
 struct detail {
     struct fl_key key;
+    enum gap gap;
     u64 up, down, last, cookie, born;
     struct fl_result result;
 };
@@ -79,6 +87,8 @@ struct state {
     struct flow *flows;
     struct sample *samples;
     struct tally *services, total;
+    u64 unknown_up, unknown_down;
+    struct rate_history rates;
     struct device devices[MAX_DEVICES];
     struct reason reasons[MAX_REASON];
     u64 gaps[GAP_COUNT];
@@ -88,17 +98,52 @@ struct state {
 };
 static volatile sig_atomic_t stopping;
 static void interrupted(int sig) { (void)sig; stopping = 1; }
-static u64 now_sec(void)
+static u64 now_ms(void)
 {
 #ifdef _WIN32
-    return GetTickCount64() / 1000u;
+    return GetTickCount64();
 #else
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t)) abort();
-    return (u64)t.tv_sec;
+    return (u64)t.tv_sec * 1000u + (u64)t.tv_nsec / 1000000u;
 #endif
 }
+static u64 now_sec(void) { return now_ms() / 1000u; }
 static u64 add(u64 a, u64 b) { return UINT64_MAX - a < b ? UINT64_MAX : a + b; }
+
+/* The interval is bounded below and above by record_rates. Split the
+ * product so a 64-bit byte delta never wraps during unit conversion. */
+static u64 bytes_per_second(u64 delta, u64 ms)
+{
+    u64 whole = delta / ms;
+    if (whole > UINT64_MAX / 1000u) return UINT64_MAX;
+    return add(whole * 1000u, (delta % ms) * 1000u / ms);
+}
+
+/* Health counters cover all visible traffic. Never infer their timing from
+ * replay speed, flow finalization, or wall-clock timestamps. A burst of
+ * queued heartbeats can otherwise look like a spike on a one-second feed. */
+static void record_rates(struct state *s, const u64 *current, u64 ms)
+{
+    struct rate_history *r = &s->rates;
+    const u64 *last = s->health;
+    u64 elapsed = ms > r->last_ms ? ms - r->last_ms : 0;
+    if (!s->healthy || current[E_PID] != last[E_PID] ||
+        elapsed < 500u || elapsed > HEALTH_TIMEOUT * 1000u ||
+        current[E_UP] < last[E_UP] || current[E_DOWN] < last[E_DOWN] ||
+        current[E_PACKETS] < last[E_PACKETS]) {
+        r->next = r->count = 0;
+    } else {
+        struct rate_point *p = &r->points[r->next];
+        p->end_ms = ms;
+        p->up = bytes_per_second(current[E_UP] - last[E_UP], elapsed);
+        p->down = bytes_per_second(current[E_DOWN] - last[E_DOWN], elapsed);
+        r->next = (r->next + 1u) % RATE_POINTS;
+        if (r->count < RATE_POINTS) ++r->count;
+    }
+    r->last_ms = ms;
+}
+
 static unsigned remaining(const struct state *s)
 { return s->detail_end > s->now ? (unsigned)(s->detail_end - s->now) : 0; }
 
@@ -194,7 +239,7 @@ static void fragment(struct state *s, struct flow *f, const struct ev_event *e)
 }
 
 static const char *classify(struct state *s, struct flow *f, const struct ev_event *e,
-                            struct fl_result *r)
+                            struct fl_result *r, enum gap *gap)
 {
     if (!s->observe) return "count_only";
     if (!s->rules.archive) return "no_rule";
@@ -203,7 +248,7 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (flags & (FL_LIMIT | FL_EXHAUSTED)) return "budget";
     if (flags & FL_LOST) return "truncated";
     if (flags & (FL_MIDSTREAM | FL_NO_COPY)) {
-        ++s->gaps[flags & FL_MIDSTREAM ? MIDSTREAM : SEQ_UNVERIFIED];
+        *gap = flags & FL_MIDSTREAM ? MIDSTREAM : SEQ_UNVERIFIED;
         return "no_evidence";
     }
     if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) return "missing_fragment";
@@ -217,13 +262,13 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
         enum gap g = TCP_OTHER;
         if (k->proto == 17)
             g = k->port == 443 ? UDP_443 : k->port == 53 ? UDP_53 : UDP_OTHER;
-        ++s->gaps[g];
+        *gap = g;
         return "no_endpoint_rule";
     }
     if ((k->port == 80 && !s->http) || !f->slot ||
         (flags & (FL_SAMPLE | FL_ACKED)) != (FL_SAMPLE | FL_ACKED)) {
-        ++s->gaps[k->port == 80 && !s->http ? HTTP_DISABLED :
-                  !(flags & FL_ACKED) ? NO_SYN_ACK : NO_CLIENT_DATA];
+        *gap = k->port == 80 && !s->http ? HTTP_DISABLED :
+               !(flags & FL_ACKED) ? NO_SYN_ACK : NO_CLIENT_DATA;
         return "no_evidence";
     }
     /* A valid prefix is provisional until the final ordinal check above.
@@ -232,7 +277,7 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (rc == FL_HIT && r->service_id) return NULL;
     if (rc < 0) return "malformed";
     if (!r->reason[0] || !strcmp(r->reason, "no_evidence")) {
-        ++s->gaps[NO_HOST];
+        *gap = NO_HOST;
         return "no_evidence";
     }
     return r->reason;
@@ -289,7 +334,9 @@ static unsigned service_index(const struct state *s, unsigned id)
 static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
 {
     struct fl_result result = {0};
-    const char *reason = classify(s, f, e, &result);
+    enum gap gap = GAP_COUNT;
+    const char *reason = classify(s, f, e, &result, &gap);
+    if (gap < GAP_COUNT) ++s->gaps[gap];
     release_sample(s, f);
     if (!reason && result.status == FL_HIT)
         f->service = service_index(s, result.service_id);
@@ -323,6 +370,7 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
         f->record = idx + 1;
         struct detail *d = &s->rows[idx];
         d->key = f->key;
+        d->gap = gap;
         d->cookie = f->cookie;
         d->born = f->born;
         d->result = result;
@@ -337,6 +385,7 @@ static void ingest(struct state *s, const char *buf, size_t len)
     struct ev_event e;
     if (!ev_parse_event(buf, len, &e)) { ++s->rejected; return; }
     if (e.kind == E_HEALTH) {
+        if (!s->input) record_rates(s, e.value, now_ms());
         if (s->healthy && s->health[E_PID] != e.value[E_PID]) {
             memset(s->leases, 0, sizeof(s->leases));
             for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
@@ -368,6 +417,10 @@ static void ingest(struct state *s, const char *buf, size_t len)
     increment(&s->total, up, down);
     if (f->device) increment(&s->devices[f->device - 1].t, up, down);
     if (f->service) increment(&s->services[f->service - 1], up, down);
+    else {
+        s->unknown_up = add(s->unknown_up, up);
+        s->unknown_down = add(s->unknown_down, down);
+    }
     f->up = e.value[E_UP];
     f->down = e.value[E_DOWN];
     if (f->record && remaining(s) && f->generation == s->generation) {
@@ -409,6 +462,7 @@ static void records(FILE *out, const struct state *s)
         fprintf(out, ",\"id\":%u,\"name\":", r->service_id);
         json(out, r->service);
         fprintf(out, ",\"reason\":"); json(out, r->reason);
+        fprintf(out, ",\"gap\":"); json(out, d->gap < GAP_COUNT ? gap_names[d->gap] : "");
         fprintf(out, ",\"evidence\":"); json(out, *r->evidence ? r->evidence : "none");
         fprintf(out, ",\"flows\":1,\"up_bytes\":\"%llu\",\"down_bytes\":\"%llu\","
                      "\"last\":%llu}", d->up, d->down, d->last);
@@ -430,7 +484,20 @@ static void catalog(FILE *out, const struct state *s)
     fprintf(out, "]}\n");
 }
 static int online(const struct state *s)
-{ return !stopping && s->healthy && s->now - s->heartbeat <= 5; }
+{ return !s->input && !stopping && s->healthy && s->now - s->heartbeat <= HEALTH_TIMEOUT; }
+
+static void rates(FILE *out, const struct state *s)
+{
+    const struct rate_history *r = &s->rates;
+    unsigned count = online(s) ? r->count : 0;
+    fprintf(out, "\"rates\":[");
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned idx = (r->next + RATE_POINTS - count + i) % RATE_POINTS;
+        const struct rate_point *p = &r->points[idx];
+        fprintf(out, "%s[%llu,%llu,%llu]", i ? "," : "", r->last_ms - p->end_ms, p->up, p->down);
+    }
+    fprintf(out, "],");
+}
 static void leases(FILE *out, const struct state *s)
 {
     if ((!s->input && !online(s)) || !s->learning || stopping) return;
@@ -460,11 +527,15 @@ static void status(FILE *out, const struct state *s)
             s->profile->name, s->now - s->started, s->healthy ? s->now - s->heartbeat : 0,
             remaining(s), BOOL(s->learning && s->observe), BOOL(s->policy),
             s->rules.version, s->rules.rule_count);
+    rates(out, s);
     fprintf(out, "\"stats\":{\"up_bytes\":\"%llu\",\"down_bytes\":\"%llu\","
+                 "\"accounted_up_bytes\":\"%llu\",\"accounted_down_bytes\":\"%llu\","
+                 "\"unknown_up_bytes\":\"%llu\",\"unknown_down_bytes\":\"%llu\","
                  "\"packets\":\"%llu\",\"flows\":%llu,\"known\":%llu,\"unknown\":%llu,"
                  "\"dropped\":%llu,\"evicted\":%llu,\"rejected\":%llu,"
                  "\"orphaned\":%llu,\"sample_full\":%llu},\"health\":{",
             s->healthy ? h[E_UP] : s->total.up, s->healthy ? h[E_DOWN] : s->total.down,
+            s->total.up, s->total.down, s->unknown_up, s->unknown_down,
             h[E_PACKETS], s->total.flows, s->known, s->total.flows - s->known,
             add(h[E_DROPPED], s->rejected), s->evicted, s->rejected, s->orphaned, s->busy);
     for (unsigned i = E_TABLE_FULL; i < E_FIELDS; ++i)

@@ -17,7 +17,7 @@ function deferred() {
 
 function harness() {
   let now = 0, next = 0, scheduled, renders = 0, blob;
-  const timers = new Map(), downloads = [], listeners = {};
+  const timers = new Map(), downloads = [], filenames = [], listeners = {};
   const capture = {}, notice = {}, rendered = {};
   const root = {
     classList: { add() {} },
@@ -39,7 +39,7 @@ function harness() {
     URL: { createObjectURL(data) { blob = data; return 'blob:local'; }, revokeObjectURL() {} },
     document: {
       createElement(tag) {
-        if (tag === 'a') return { click() { downloads.push(blob); } };
+        if (tag === 'a') return { click() { downloads.push(blob); filenames.push(this.download); } };
         return { querySelector() { return { markup: this.innerHTML }; } };
       }
     }
@@ -72,11 +72,86 @@ function harness() {
     listeners.click({ target: { closest: () => ({ getAttribute: () => name }) } });
     await flush();
   }
-  return { api, app, capture, notice, rendered, downloads, tab, advance, timers,
+  return { api, app, capture, notice, rendered, downloads, filenames, tab, advance, timers,
     repaintCount: () => renders, poll: async () => { scheduled(); await flush(); } };
 }
 
+async function checkGaps() {
+  const legacy = { client: '192.0.2.20', dst: '203.0.113.25', proto: 'tcp', port: 443,
+    sport: 50000, id: 0, reason: 'no_evidence', evidence: 'none', host: '', flows: 1 };
+  const blank = { ...legacy, sport: 50001, gap: '' };
+  const handshake = { ...legacy, sport: 50002, gap: 'no_syn_ack' };
+  const again = { ...handshake, sport: 50003 };
+  const midstream = { ...legacy, sport: 50004, gap: 'midstream' };
+  const rows = [legacy, blank, handshake, midstream, again];
+  for (const gap of ['udp_443', 'udp_53', 'udp_other', 'tcp_other', 'midstream',
+    'seq_unverified', 'http_disabled', 'no_syn_ack', 'no_client_data', 'no_host']) {
+    const entry = { ...legacy, gap };
+    const label = model.gapLabel(entry);
+    assert.match(label, /[\u4e00-\u9fff]/);
+    for (const query of [gap.toUpperCase(), label]) {
+      assert.deepEqual(model.matchRecords([legacy, entry], 'unknown', query), [entry]);
+    }
+  }
+  assert.equal(model.gapLabel(legacy), '');
+  assert.equal(model.gapLabel(blank), '');
+  assert.deepEqual(model.matchRecords(rows, 'unknown', '未知原因'), []);
+  assert.deepEqual(model.matchRecords(rows, 'unknown', '缺少证据 203.0.113.25 SYN-ACK'), [handshake, again]);
+  assert.deepEqual(model.matchRecords(rows, 'known', 'no_syn_ack'), []);
+  // Old and empty gap fields can be grouped, but different details cannot.
+  assert.deepEqual(model.repeatedUnknown(rows),
+    [{ row: legacy, count: 2 }, { row: handshake, count: 2 }]);
+  assert.deepEqual(model.repeatedUnknown([handshake, midstream]), []);
+  assert.deepEqual(model.serialize([legacy, blank], 'ndjson').trim().split('\n')
+    .map(line => JSON.parse(line).gap), ['', '']);
+  assert.ok(model.serialize([legacy, blank], 'csv').trim().split('\r\n').slice(1)
+    .every(line => line.endsWith(',""')));
+  assert.match(model.serialize([{ ...legacy, gap: '=1+1' }], 'csv'), /"'=1\+1"/);
+
+  const { api, app, tab, downloads, filenames } = harness();
+  await flush();
+  api.remaining = 30;
+  api.rows = [...rows, { ...legacy, gap: '<future>' }];
+  await tab('unknown');
+  const page = app.unknown();
+  assert.match(page, /data-fl-action="export-ndjson"/);
+  const [summary, table] = page.split('id="fl-records-table"');
+  for (const section of [summary, table]) {
+    assert.match(section, /缺少证据/);
+    assert.match(section, /采样期间未见有效 SYN-ACK/);
+    assert.doesNotMatch(section, /未知原因/);
+  }
+  assert.doesNotMatch(summary, /从连接中途/);
+  assert.match(table, /从连接中途/);
+  assert.match(table, /&lt;future&gt;/);
+  assert.doesNotMatch(page, /<future>/);
+  app.recordMode = 'unknown';
+  app.recordSearch = 'no_syn_ack';
+  await app.action('export');
+  const csv = (await downloads[0].text()).trim().split('\r\n');
+  assert.equal(csv[0], 'client,dst,sport,port,proto,host,id,name,reason,evidence,flows,up_bytes,down_bytes,last,gap');
+  assert.equal(csv.length, 3);
+  assert.match(csv[1], /"50002".*"no_evidence".*"no_syn_ack"$/);
+  assert.match(csv[2], /"50003".*"no_evidence".*"no_syn_ack"$/);
+  api.rows = [midstream, { ...handshake, sport: 50123 }];
+  app.recordSearch = '采样期间未见有效';
+  await app.action('export-ndjson');
+  assert.deepEqual(filenames, ['flowloom-records.csv', 'flowloom-records.ndjson']);
+  assert.equal(downloads[1].type, 'application/x-ndjson;charset=utf-8');
+  const entry = JSON.parse(await downloads[1].text());
+  assert.deepEqual(Object.keys(entry), model.fields);
+  assert.equal(entry.sport, 50123);
+  assert.equal(entry.reason, 'no_evidence');
+  assert.equal(entry.gap, 'no_syn_ack');
+  api.remaining = 0;
+  await app.action('export-ndjson');
+  assert.equal(downloads.length, 2);
+  assert.ok(!app.state.records.rows);
+  app.destroy();
+}
+
 async function main() {
+  await checkGaps();
   for (const code of ['no_endpoint_rule', 'missing_fragment', 'duplicate_ordinal', 'count_only'])
     assert.match(model.reason(code), /[\u4e00-\u9fff]/);
   const h = harness();
@@ -195,7 +270,7 @@ async function main() {
   assert.ok(h.timers.size);
   app.destroy();
   assert.equal(h.timers.size, 0);
-  console.log('Delayed detail start/stop, expiry, export freshness, stale replies and form isolation passed');
+  console.log('Gap grouping, CSV/NDJSON, start/stop, expiry, export freshness, stale replies and form isolation passed');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,48 @@
+'use strict';
+'require baseclass';
+'require view';
+'require rpc';
+'require flowloom.app as app';
+
+// SPDX-License-Identifier: GPL-2.0-only
+function method(name, params) {
+  // A rejected ubus call must not look like a successful empty snapshot.
+  return rpc.declare({ object: 'flowloom', method: name, params: params || [],
+    expect: { '': {} }, reject: true });
+}
+
+var api = {
+  status: method('status'),
+  catalog: method('catalog'),
+  records: method('records'),
+  settings: method('settings'),
+  policy: method('policy'),
+  configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http' ]),
+  detail: method('detail', [ 'seconds' ]),
+  route: method('route', [ 'action', 'config' ])
+};
+
+return baseclass.extend({
+  create: function (page) {
+    return view.extend({
+      load: function () { return app.load(); },
+      render: function () {
+        this.remove();
+        var root = this._flowloomRoot = document.createElement('div');
+        return app.mount(root, api, {
+          page: page,
+          canWrite: L.hasViewPermission() === true,
+          url: function (target) { return L.url('admin', 'flowloom', target); }
+        });
+      },
+      handleSave: null,
+      handleSaveApply: null,
+      handleReset: null,
+      remove: function () {
+        var root = this._flowloomRoot;
+        if (root && root._flowloom) root._flowloom.destroy();
+        this._flowloomRoot = null;
+      }
+    });
+  }
+});
