@@ -87,7 +87,32 @@ int fl_emit_nft(const FlConfig*c,FILE*out){
     fprintf(out,"add table inet flowloom\nadd chain inet flowloom prerouting { type filter hook prerouting priority -150; policy accept; }\n");
     fprintf(out,"add rule inet flowloom prerouting ct mark & 0x%X != 0 meta mark set meta mark & 0x%X | ct mark & 0x%X\n",c->mask,markclear(c),c->mask);
     for(size_t i=0;i<c->nbypass;i++)fprintf(out,"add rule inet flowloom prerouting ip daddr %s return\n",c->bypass[i]);
-    for(size_t g=0;g<c->ngroups;g++){const FlGroup*gr=&c->groups[g];int min=INT_MAX,total=0;for(int i=0;i<gr->count;i++)if(healthy(gr->members[i].id)&&gr->members[i].metric<min)min=gr->members[i].metric;if(min==INT_MAX){fprintf(out,"add chain inet flowloom g_%s\nadd rule inet flowloom g_%s return\n",gr->name,gr->name);continue;}for(int i=0;i<gr->count;i++)if(healthy(gr->members[i].id)&&gr->members[i].metric==min)total+=gr->members[i].weight;if(!total)total=1;fprintf(out,"add chain inet flowloom g_%s\n",gr->name);if(!strcmp(gr->mode,"block")){fprintf(out,"add rule inet flowloom g_%s return\n",gr->name);continue;}if(!strcmp(gr->mode,"main")){for(int i=0;i<gr->count;i++)if(healthy(gr->members[i].id)&&gr->members[i].metric==min){fprintf(out,"add rule inet flowloom g_%s jump set_%s_%d\n",gr->name,gr->name,gr->members[i].id);break;}}else{fprintf(out,"add rule inet flowloom g_%s numgen random mod %d vmap { ",gr->name,total);int k=0,first=1;for(int i=0;i<gr->count;i++)if(healthy(gr->members[i].id)&&gr->members[i].metric==min)for(int j=0;j<gr->members[i].weight;j++){if(!first)fputs(", ",out);fprintf(out,"%d : jump set_%s_%d",k++,gr->name,gr->members[i].id);first=0;}fputs(" }\n",out);}for(int i=0;i<gr->count;i++)if(healthy(gr->members[i].id)&&gr->members[i].metric==min){fprintf(out,"add chain inet flowloom set_%s_%d\nadd rule inet flowloom set_%s_%d ct mark set ct mark & 0x%X | 0x%X meta mark set meta mark & 0x%X | 0x%X return\n",gr->name,gr->members[i].id,gr->name,gr->members[i].id,markclear(c),markval(c,gr->members[i].id),markclear(c),markval(c,gr->members[i].id));}}
+    for(size_t g=0;g<c->ngroups;g++){
+        const FlGroup*gr=&c->groups[g]; int min=INT_MAX,total=0;
+        for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric<min) min=gr->members[i].metric;
+        fprintf(out,"add chain inet flowloom g_%s\n",gr->name);
+        if(min==INT_MAX){ fprintf(out,"add rule inet flowloom g_%s return\n",gr->name); continue; }
+        for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min) total+=gr->members[i].weight;
+        if(!total) total=1;
+        if(strcmp(gr->mode,"block")) {
+            /* Declare all target chains before any jump/vmap references. */
+            for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min)
+                fprintf(out,"add chain inet flowloom set_%s_%d\n",gr->name,gr->members[i].id);
+            if(!strcmp(gr->mode,"main")) {
+                for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min){
+                    fprintf(out,"add rule inet flowloom g_%s jump set_%s_%d\n",gr->name,gr->name,gr->members[i].id); break;
+                }
+            } else {
+                fprintf(out,"add rule inet flowloom g_%s numgen random mod %d vmap { ",gr->name,total);
+                int k=0,first=1;
+                for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min)
+                    for(int j=0;j<gr->members[i].weight;j++) { if(!first) fputs(", ",out); fprintf(out,"%d : jump set_%s_%d",k++,gr->name,gr->members[i].id); first=0; }
+                fputs(" }\n",out);
+            }
+            for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min)
+                fprintf(out,"add rule inet flowloom set_%s_%d ct mark set ct mark & 0x%X | 0x%X meta mark set meta mark & 0x%X | 0x%X return\n",gr->name,gr->members[i].id,markclear(c),markval(c,gr->members[i].id),markclear(c),markval(c,gr->members[i].id));
+        } else fprintf(out,"add rule inet flowloom g_%s return\n",gr->name);
+    }
     emit_leases(c,out);
     for(int pass=0;pass<2;pass++)for(size_t r=0;r<c->nrules;r++){const FlRule*x=&c->rules[r];if((pass==0&&x->fallback)||(pass==1&&!x->fallback))continue;fprintf(out,"add rule inet flowloom prerouting iifname \"%s\" ",c->lan_if);emit_match(out,x);fprintf(out,"ct state new ct mark & 0x%X == 0 jump g_%s\n",c->mask,x->group);}
     fprintf(out,"add rule inet flowloom prerouting iifname \"%s\" ct state new ct mark & 0x%X == 0 jump g_%s\n",c->lan_if,c->mask,c->default_group);return 0;
