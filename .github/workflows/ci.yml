@@ -6,7 +6,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux integration tools
         run: sudo apt-get update && sudo apt-get install -y nftables iproute2 iputils-ping conntrack clang libbpf-dev libelf-dev zlib1g-dev
       - name: Install rule compiler dependencies
@@ -17,6 +17,10 @@ jobs:
         run: sudo sh tests/policy/netns.sh
       - name: Validate UI contract
         run: python3 ui/tests/check.py
+      - name: Validate rpcd backend with isolated fixtures
+        run: python3 ui/tests/rpc_backend_run.py
+      - name: Validate shell entrypoints
+        run: sh -n openwrt/root/etc/init.d/flowloom openwrt/root/etc/init.d/flowloom-policy openwrt/root/usr/libexec/rpcd/flowloom
       - name: Compile synthetic rules
         run: python3 engine/tools/compile_rules.py engine/rules/example.json /tmp/flowloom-rules
       - name: Check observer source
@@ -29,3 +33,5 @@ jobs:
         run: make -C policy portable
       - name: Check catalogue ownership
         run: python3 -B -S engine/tests/catalog_test.py
+      - name: Check OpenWrt package inputs
+        run: test -f openwrt/root/etc/config/flowloom.settings && test -f openwrt/root/etc/init.d/flowloom && grep -F -- '--state-dir /var/run/flowloom' openwrt/root/etc/init.d/flowloom

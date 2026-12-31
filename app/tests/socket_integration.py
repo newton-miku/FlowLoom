@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Linux AF_UNIX integration test for flowloomd with synthetic events only."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT.parent
+RULES = PROJECT / "engine" / "build" / "services.flr"
+sys.path.insert(0, str(Path(__file__).parent))
+from samples import all_samples, health, http_flow  # noqa: E402
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def wait_for(path: Path, predicate, timeout: float = 8.0):
+    end = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < end:
+        if path.exists():
+            try:
+                last = read_json(path)
+                if predicate(last):
+                    return last
+            except (OSError, json.JSONDecodeError):
+                pass
+        time.sleep(0.1)
+    raise AssertionError(f"timed out waiting for {path}: {last}")
+
+
+def send_events(sock: socket.socket, path: Path, rows: list[str]) -> None:
+    for row in rows:
+        sock.sendto(row.encode("ascii"), str(path))
+
+
+def request_detail(state: Path, seconds: int) -> None:
+    # Publish the complete request atomically, just like the rpcd backend.
+    pending = state / "detail.tmp"
+    pending.write_text(f"{seconds}\n", encoding="ascii")
+    pending.replace(state / "detail.request")
+
+
+def main() -> None:
+    if os.name == "nt":
+        print("socket integration skipped on Windows")
+        return
+    binary = (Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "flowloomd").resolve()
+    if not binary.exists():
+        subprocess.run(["make", "-C", str(ROOT), "all"], check=True)
+    if not RULES.exists():
+        subprocess.run(
+            [sys.executable, "-B", "tools/rulec.py", "rules/services.json", "build/services.flr"],
+            cwd=PROJECT / "engine",
+            check=True,
+        )
+
+    # Use a short path even in a deep CI checkout (sockaddr_un.sun_path).
+    with tempfile.TemporaryDirectory(prefix="fl-") as td:
+        state = Path(td) / "state"
+        sock_path = state / "events.sock"
+        proc = subprocess.Popen(
+            [
+                str(binary),
+                "--state-dir",
+                str(state),
+                "--socket",
+                str(sock_path),
+                "--rules",
+                str(RULES),
+                "--http",
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            wait_for(state / "catalog.json", lambda value: len(value["services"]) >= 100)
+            # The daemon binds and chmods this socket before publishing its catalog.
+            assert sock_path.is_socket() and sock_path.stat().st_mode & 0o777 == 0o600
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                sender.settimeout(2)
+                # Details are private by default. A completed flow is counted
+                # while records.json remains empty until the owner requests it.
+                private_flow = http_flow("api.github.com", cookie=99, born=99, sport=50099)
+                send_events(sender, sock_path, [health(), *private_flow])
+                private = wait_for(
+                    state / "status.json",
+                    lambda value: value["stats"]["known"] >= 1,
+                )
+                assert private["online"] is True, private
+                private_records = wait_for(state / "records.json", lambda value: True)
+                assert private_records["rows"] == [], private_records
+
+                # The request is owner-only and consumed by flowloomd. Details
+                # become visible for this short-lived lease.
+                request_detail(state, 600)
+                # The daemon handles requests on its 200 ms poll tick. The
+                # monotonic second can advance before the first status write.
+                wait_for(state / "status.json",
+                         lambda value: 0 < value["detail_left"] <= 600)
+                send_events(sender, sock_path, all_samples())
+                # A malformed datagram must be rejected and must not create a row.
+                sender.sendto(b'{"abi":1,"event":"bogus"}', str(sock_path))
+                # A restarted observer changes its PID and must refresh health
+                # without invalidating already-finalized records.
+                sender.sendto(health(pid=4343).encode("ascii"), str(sock_path))
+
+            status = wait_for(
+                state / "status.json",
+                lambda value: value["stats"]["flows"] >= 10 and value["stats"]["rejected"] >= 1,
+            )
+            records = read_json(state / "records.json")
+            assert len(records["rows"]) == 9, records
+            assert all(row["sport"] != 50099 for row in records["rows"]), records
+            names = {row["name"] for row in records["rows"]}
+            assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= names, records
+            reasons = {row["reason"] for row in records["rows"] if not row["name"]}
+            assert reasons == {"no_rule", "duplicate_ordinal"}, records
+            assert any(row["host"] == "subdomain.github.com" and row["reason"] == "no_rule"
+                       for row in records["rows"]), records
+            assert any(row["dst"] == "223.5.5.5" and row["name"] == "阿里云公共 DNS"
+                       for row in records["rows"]), records
+            assert status["stats"]["packets"] == "12", status
+            assert status["health"]["observer_pid"] == 4343, status
+            assert status["stats"]["flows"] == 10 and status["stats"]["known"] == 7, status
+            assert status["stats"]["rejected"] == 1, status
+            assert status["online"] is True, status
+
+            # Explicitly end the detail lease and verify that records disappear.
+            request_detail(state, 0)
+            wait_for(state / "status.json", lambda value: value["detail_left"] == 0)
+            wait_for(state / "records.json", lambda value: value["rows"] == [])
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=4)
+            if proc.returncode not in (0, -15):
+                stderr = proc.stderr.read() if proc.stderr else ""
+                raise AssertionError(f"flowloomd exited {proc.returncode}: {stderr}")
+    print("app Linux socket integration passed")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Synthetic event samples shared by offline and Linux socket tests."""
+from __future__ import annotations
+
+import json
+
+
+def event(**fields):
+    return json.dumps(fields, separators=(",", ":"))
+
+
+def health(pid: int = 4242) -> str:
+    return event(
+        abi=1,
+        event="health",
+        dropped=0,
+        packets=12,
+        up_bytes=900,
+        down_bytes=1800,
+        table_full=0,
+        limited=0,
+        unsupported=0,
+        truncated=0,
+        fragmented=0,
+        started=6,
+        observer_pid=pid,
+        replaced=0,
+    )
+
+
+def http_flow(
+    host: str,
+    *,
+    cookie: int,
+    born: int,
+    client: str = "192.0.2.10",
+    dst: str = "198.51.100.20",
+    sport: int = 50000,
+    up_bytes: int = 100,
+    down_bytes: int = 200,
+    conflict: bool = False,
+) -> list[str]:
+    request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode()
+    base = {
+        "abi": 1,
+        "client": client,
+        "dst": dst,
+        "proto": "tcp",
+        "sport": sport,
+        "port": 80,
+        "cookie": cookie,
+        "born": born,
+        "offset": 0,
+        "ordinal": 1,
+    }
+    first = dict(base, event="fragment", fragment=request.hex())
+    rows = [event(**first)]
+    if conflict:
+        altered = bytearray(request)
+        altered[-3] = ord("x")
+        rows.append(event(**dict(base, event="fragment", fragment=bytes(altered).hex())))
+    rows.append(
+        event(
+            abi=1,
+            event="final",
+            client=client,
+            dst=dst,
+            proto="tcp",
+            sport=sport,
+            port=80,
+            cookie=cookie,
+            born=born,
+            up_bytes=up_bytes,
+            down_bytes=down_bytes,
+            issued=1,
+            flags=3,
+        )
+    )
+    rows.append(
+        event(
+            abi=1,
+            event="meter",
+            client=client,
+            dst=dst,
+            proto="tcp",
+            sport=sport,
+            port=80,
+            cookie=cookie,
+            born=born,
+            up_bytes=up_bytes + 25,
+            down_bytes=down_bytes + 40,
+            issued=1,
+            flags=3,
+        )
+    )
+    return rows
+
+
+def http_flow_reordered(
+    host: str,
+    *,
+    cookie: int,
+    born: int,
+    sport: int = 50100,
+) -> list[str]:
+    """Two non-overlapping fragments delivered in reverse order."""
+    request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode()
+    split = len(request) // 2
+    base = {
+        "abi": 1,
+        "client": "192.0.2.10",
+        "dst": "198.51.100.20",
+        "proto": "tcp",
+        "sport": sport,
+        "port": 80,
+        "cookie": cookie,
+        "born": born,
+    }
+    rows = [
+        event(**dict(base, event="fragment", offset=split, ordinal=2,
+                     fragment=request[split:].hex())),
+        event(**dict(base, event="fragment", offset=0, ordinal=1,
+                     fragment=request[:split].hex())),
+        event(**dict(base, event="final", up_bytes=100, down_bytes=200,
+                     issued=2, flags=3)),
+        event(**dict(base, event="meter", up_bytes=125, down_bytes=240,
+                     issued=2, flags=3)),
+    ]
+    return rows
+
+
+def dns_flow(*, cookie: int = 30, born: int = 30,
+             dst: str = "119.29.29.29", sport: int = 53000) -> list[str]:
+    return [
+        event(
+            abi=1,
+            event="final",
+            client="192.0.2.10",
+            dst=dst,
+            proto="udp",
+            sport=sport,
+            port=53,
+            cookie=cookie,
+            born=born,
+            up_bytes=64,
+            down_bytes=128,
+            issued=0,
+            flags=0,
+        )
+    ]
+
+
+def all_samples() -> list[str]:
+    rows = [health()]
+    rows += http_flow("api.github.com", cookie=1, born=1)
+    rows += http_flow("feishu.cn", cookie=2, born=2, sport=50001)
+    rows += http_flow("doubao.com", cookie=3, born=3, sport=50002)
+    rows += dns_flow()
+    rows += dns_flow(cookie=31, born=31, dst="223.5.5.5", sport=53001)
+    rows += http_flow("unknown.example", cookie=40, born=40, sport=50003)
+    # Exact host matching must not treat a subdomain as the registered host.
+    rows += http_flow("subdomain.github.com", cookie=41, born=41, sport=50005)
+    rows += http_flow("api.github.com", cookie=50, born=50, sport=50004, conflict=True)
+    rows += http_flow_reordered("api.github.com", cookie=60, born=60)
+    return rows

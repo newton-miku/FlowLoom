@@ -38,6 +38,20 @@ static int find_wan(const FlConfig*c,int id){for(size_t i=0;i<c->nwans;i++)if(c-
 static int find_group(const FlConfig*c,const char*n){for(size_t i=0;i<c->ngroups;i++)if(!strcmp(c->groups[i].name,n))return (int)i;return -1;}
 static unsigned markval(const FlConfig*c,int id){return ((unsigned)id<<c->shift)&c->mask;}
 static unsigned markclear(const FlConfig*c){return ~c->mask;}
+#ifndef _WIN32
+static uint32_t topology_hash(const FlConfig*c){
+    uint32_t h=2166136261u;
+    #define HASH_BYTE(x) do{h^=(uint32_t)(unsigned char)(x);h*=16777619u;}while(0)
+    #define HASH_TEXT(x) do{const char*_s=(x);while(*_s)HASH_BYTE(*_s++);HASH_BYTE(0);}while(0)
+    #define HASH_U32(x) do{uint32_t _v=(uint32_t)(x);for(int _i=0;_i<4;_i++)HASH_BYTE((_v>>(_i*8))&0xffu);}while(0)
+    HASH_U32(c->shift);HASH_U32(c->mask);HASH_U32(c->table_base);HASH_U32(c->rule_base);HASH_U32(c->nwans);
+    for(size_t i=0;i<c->nwans;i++){const FlWan*w=&c->wans[i];HASH_U32(w->id);HASH_U32(w->family);HASH_U32(w->table);HASH_TEXT(w->ifname);HASH_TEXT(w->gateway);HASH_TEXT(w->local);HASH_TEXT(w->source);}
+    #undef HASH_U32
+    #undef HASH_TEXT
+    #undef HASH_BYTE
+    return h;
+}
+#endif
 
 int fl_load(const char*path,FlConfig*c,char*err,size_t en){
     FILE*f;char line[1024],*v[40];unsigned ln=0;memset(c,0,sizeof(*c));c->shift=FL_SHIFT_DEFAULT;c->mask=0x0F000000u;c->table_base=1000;c->rule_base=11000;
@@ -68,20 +82,23 @@ int fl_validate(const FlConfig*c,char*err,size_t en){
     for(size_t i=0;i<c->nwans;i++){const FlWan*w=&c->wans[i];if(find_wan(c,w->id)!=(int)i||!safe_name(w->ifname,sizeof w->ifname)||!w->local[0]||!safe_atom(w->local,FL_STR)||!safe_atom(w->source,FL_STR)){msg(err,en,"invalid or duplicate wan %d",w->id);return -1;}if(w->gateway[0]&&strcmp(w->gateway,"-")&&!safe_atom(w->gateway,FL_STR)){msg(err,en,"invalid wan gateway");return -1;}for(size_t j=i+1;j<c->nwans;j++)if(c->wans[j].id==w->id){msg(err,en,"duplicate wan id");return -1;}}
     for(size_t i=0;i<c->ngroups;i++){const FlGroup*g=&c->groups[i];if(!safe_name(g->name,sizeof g->name)||(strcmp(g->mode,"balanced")&&strcmp(g->mode,"main")&&strcmp(g->mode,"block"))||(strcmp(g->select,"random")&&strcmp(g->select,"sticky"))||!g->count){msg(err,en,"invalid group %s",g->name);return -1;}for(int j=0;j<g->count;j++)if(find_wan(c,g->members[j].id)<0){msg(err,en,"group %s unknown wan",g->name);return -1;}}
     for(size_t i=0;i<c->ngroups;i++)for(size_t j=i+1;j<c->ngroups;j++)if(!strcmp(c->groups[i].name,c->groups[j].name)){msg(err,en,"duplicate group");return -1;}
-    for(size_t i=0;i<c->nrules;i++){if(find_group(c,c->rules[i].group)<0||!safe_match(c->rules[i].src,FL_STR)||!safe_match(c->rules[i].dst,FL_STR)||!safe_match(c->rules[i].proto,8)){msg(err,en,"rule references invalid group or match");return -1;}if(strcmp(c->rules[i].proto,"*")&&strcmp(c->rules[i].proto,"tcp")&&strcmp(c->rules[i].proto,"udp")&&strcmp(c->rules[i].proto,"icmp")&&strcmp(c->rules[i].proto,"icmpv6")){msg(err,en,"invalid rule protocol");return -1;}}
+    for(size_t i=0;i<c->nrules;i++){if(find_group(c,c->rules[i].group)<0||!safe_match(c->rules[i].src,FL_STR)||!safe_match(c->rules[i].dst,FL_STR)||!safe_match(c->rules[i].proto,8)){msg(err,en,"rule references invalid group or match");return -1;}if(strcmp(c->rules[i].proto,"*")&&strcmp(c->rules[i].proto,"tcp")&&strcmp(c->rules[i].proto,"udp")&&strcmp(c->rules[i].proto,"icmp")&&strcmp(c->rules[i].proto,"icmpv6")){msg(err,en,"invalid rule protocol");return -1;}if(c->rules[i].dport&&(strcmp(c->rules[i].proto,"tcp")&&strcmp(c->rules[i].proto,"udp"))){msg(err,en,"dport requires tcp or udp");return -1;}if(!strcmp(c->rules[i].proto,"*")&&c->rules[i].dport){msg(err,en,"wildcard protocol cannot specify dport");return -1;}}
     for(size_t i=0;i<c->nservices;i++){if(find_group(c,c->services[i].group)<0){msg(err,en,"service references unknown group");return -1;}for(size_t j=i+1;j<c->nservices;j++)if(c->services[i].id==c->services[j].id){msg(err,en,"duplicate service id");return -1;}}
     return 0;
 }
 
 static void emit_match(FILE*out,const FlRule*r){
     if(r->family==4)fputs("meta nfproto ipv4 ",out);else if(r->family==6)fputs("meta nfproto ipv6 ",out);
-    if(strcmp(r->src,"*"))fprintf(out,"%s saddr %s ",r->family==6?"ip6":"ip",r->src);
-    if(strcmp(r->dst,"*"))fprintf(out,"%s daddr %s ",r->family==6?"ip6":"ip",r->dst);
+    if(strcmp(r->src,"*")){int v6=r->family==6||strchr(r->src,':');fprintf(out,"%s saddr %s ",v6?"ip6":"ip",r->src);}
+    if(strcmp(r->dst,"*")){int v6=r->family==6||strchr(r->dst,':');fprintf(out,"%s daddr %s ",v6?"ip6":"ip",r->dst);}
     if(strcmp(r->proto,"*"))fprintf(out,"%s ",r->proto);
     if(r->dport)fprintf(out,"dport %d ",r->dport);
 }
 static int healthy(int id){FILE*f=fopen(HEALTH_FILE,"r");char l[64];int x=1;if(!f)return 1;while(fgets(l,sizeof l,f)){int i,h;if(sscanf(l,"%d %d",&i,&h)==2&&i==id){x=h;break;}}fclose(f);return x;}
 static int active_state(void){FILE*f=fopen(STATE_FILE,"r");char l[64];int x=0;if(!f)return 0;while(fgets(l,sizeof l,f))if(!strncmp(l,"active=",7)){x=atoi(l+7);break;}fclose(f);return x;}
+#ifndef _WIN32
+static int state_topology_hash(uint32_t*out){FILE*f=fopen(STATE_FILE,"r");char l[96],*e;unsigned long v;if(!f)return -1;while(fgets(l,sizeof l,f))if(!strncmp(l,"topology_hash=",14)){errno=0;v=strtoul(l+14,&e,16);fclose(f);if(errno||(*e&&*e!='\n')||v>UINT32_MAX)return -1;*out=(uint32_t)v;return 0;}fclose(f);return -1;}
+#endif
 static void emit_leases(const FlConfig*c,FILE*out){FILE*f=fopen(LEARN_FILE,"r");char l[512],a[FL_STR],b[FL_STR],proto[8],svc[64];unsigned port,ttl;long long now=(long long)time(NULL);if(!f)return;while(fgets(l,sizeof l,f)){long long ts;unsigned long id;if(sscanf(l,"%63s %63s %7s %u %63s %u %lld",a,b,proto,&port,svc,&ttl,&ts)!=7)continue;if(now-ts>(long long)ttl)continue;char*e;id=strtoul(svc,&e,10);if(*e)continue;for(size_t i=0;i<c->nservices;i++)if(c->services[i].id==id&&safe_atom(a,FL_STR)&&safe_atom(b,FL_STR)){const char *af=strchr(a,':')?"ip6":"ip", *bf=strchr(b,':')?"ip6":"ip";fprintf(out,"add rule inet flowloom prerouting iifname \"%s\" %s saddr %s %s daddr %s %s dport %u ct state new ct mark & 0x%X == 0 jump g_%s\n",c->lan_if,af,a,bf,b,proto,port,c->mask,c->services[i].group);break;}}fclose(f);}
 int fl_emit_nft(const FlConfig*c,FILE*out){
     fprintf(out,"add table inet flowloom\nadd chain inet flowloom prerouting { type filter hook prerouting priority -150; policy accept; }\n");
@@ -91,7 +108,7 @@ int fl_emit_nft(const FlConfig*c,FILE*out){
         const FlGroup*gr=&c->groups[g]; int min=INT_MAX,total=0;
         for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric<min) min=gr->members[i].metric;
         fprintf(out,"add chain inet flowloom g_%s\n",gr->name);
-        if(min==INT_MAX){ fprintf(out,"add rule inet flowloom g_%s return\n",gr->name); continue; }
+        if(min==INT_MAX){ fprintf(out,"add rule inet flowloom g_%s %s\n",gr->name,!strcmp(gr->mode,"block")?"drop":"return"); continue; }
         for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min) total+=gr->members[i].weight;
         if(!total) total=1;
         if(strcmp(gr->mode,"block")) {
@@ -111,46 +128,69 @@ int fl_emit_nft(const FlConfig*c,FILE*out){
             }
             for(int i=0;i<gr->count;i++) if(healthy(gr->members[i].id)&&gr->members[i].metric==min)
                 fprintf(out,"add rule inet flowloom set_%s_%d ct mark set ct mark & 0x%X | 0x%X meta mark set meta mark & 0x%X | 0x%X return\n",gr->name,gr->members[i].id,markclear(c),markval(c,gr->members[i].id),markclear(c),markval(c,gr->members[i].id));
-        } else fprintf(out,"add rule inet flowloom g_%s return\n",gr->name);
+        } else fprintf(out,"add rule inet flowloom g_%s drop\n",gr->name);
     }
     emit_leases(c,out);
     for(int pass=0;pass<2;pass++)for(size_t r=0;r<c->nrules;r++){const FlRule*x=&c->rules[r];if((pass==0&&x->fallback)||(pass==1&&!x->fallback))continue;fprintf(out,"add rule inet flowloom prerouting iifname \"%s\" ",c->lan_if);emit_match(out,x);fprintf(out,"ct state new ct mark & 0x%X == 0 jump g_%s\n",c->mask,x->group);}
     fprintf(out,"add rule inet flowloom prerouting iifname \"%s\" ct state new ct mark & 0x%X == 0 jump g_%s\n",c->lan_if,c->mask,c->default_group);return 0;
 }
-int fl_emit_ip(const FlConfig*c,FILE*out){for(size_t i=0;i<c->nwans;i++){const FlWan*w=&c->wans[i];if(w->gateway[0]&&strcmp(w->gateway,"-"))fprintf(out,"ip route replace default via %s dev %s table %d\n",w->gateway,w->ifname,w->table);else fprintf(out,"ip route replace default dev %s table %d\n",w->ifname,w->table);if(strcmp(w->source,"-")&&strcmp(w->source,"0.0.0.0/0")&&strcmp(w->source,"::/0"))fprintf(out,"ip route replace %s dev %s table %d\n",w->source,w->ifname,w->table);fprintf(out,"ip rule add fwmark 0x%X/0x%X table %d priority %u\n",markval(c,w->id),c->mask,w->table,c->rule_base+(unsigned)w->id);}return 0;}
+int fl_emit_ip(const FlConfig*c,FILE*out){for(size_t i=0;i<c->nwans;i++){const FlWan*w=&c->wans[i];if(w->gateway[0]&&strcmp(w->gateway,"-"))fprintf(out,"ip route replace default via %s dev %s onlink table %d\n",w->gateway,w->ifname,w->table);else fprintf(out,"ip route replace default dev %s table %d\n",w->ifname,w->table);if(strcmp(w->source,"-")&&strcmp(w->source,"0.0.0.0/0")&&strcmp(w->source,"::/0"))fprintf(out,"ip route replace %s dev %s table %d\n",w->source,w->ifname,w->table);fprintf(out,"ip rule add fwmark 0x%X/0x%X table %d priority %u\n",markval(c,w->id),c->mask,w->table,c->rule_base+(unsigned)w->id);}return 0;}
 #ifndef _WIN32
 static int execv_wait(char *const a[]){pid_t p=fork();if(p<0)return -1;if(!p){execvp(a[0],a);_exit(127);}int st;while(waitpid(p,&st,0)<0&&errno==EINTR){}return WIFEXITED(st)?WEXITSTATUS(st):-1;}
 static int nft_run(const char*path,int check){char *a[5]={(char*)"nft",check?(char*)"-c":(char*)"-f",(char*)path,NULL};if(check){a[1]=(char*)"-c";a[2]=(char*)"-f";a[3]=(char*)path;}return execv_wait(a);}
+static int nft_table_exists(void){char *a[]={(char*)"nft",(char*)"list",(char*)"table",(char*)"inet",(char*)"flowloom",NULL};return execv_wait(a)==0;}
+static void ip_remove_one(const FlConfig*c,const FlWan*w);
+static void rollback_policy(const FlConfig*c,size_t applied){
+    /* The nft batch is transactional, but route/rule commands are not.  If a
+       later commit step fails, remove everything this invocation installed so
+       the kernel is not left with an active policy that has no state file. */
+    char p[PATH_MAX];
+    snprintf(p,sizeof p,"%s/rollback.%ld.nft",RUNDIR,(long)getpid());
+    FILE*f=fopen(p,"w");
+    if(f){fputs("destroy table inet flowloom\n",f);fclose(f);(void)nft_run(p,0);unlink(p);}
+    for(size_t i=0;i<applied;i++)ip_remove_one(c,&c->wans[i]);
+    unlink(STATE_FILE);
+}
 static int write_file(const char*path, const FlConfig*c,int destroy){FILE*f=fopen(path,"w");if(!f)return -1;if(destroy)fputs("destroy table inet flowloom\n",f);if(fl_emit_nft(c,f)!=0){fclose(f);return -1;}return fclose(f);}
-static void ensure_dir(void){mkdir(RUNDIR,0755);}
+static void ensure_dir(void){if(mkdir(RUNDIR,0700)&&errno!=EEXIST)return;chmod(RUNDIR,0700);}
 static int ip_apply_one(const FlConfig*c,const FlWan*w){
     char table[16],prio[16],mark[40];
     snprintf(table,sizeof table,"%d",w->table);snprintf(prio,sizeof prio,"%u",c->rule_base+(unsigned)w->id);
     char *family=(w->family==6)?(char*)"-6":(char*)"-4";
     char *r[16];int n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"route";r[n++]=(char*)"replace";r[n++]=(char*)"default";
-    if(w->gateway[0]&&strcmp(w->gateway,"-")){r[n++]=(char*)"via";r[n++]=(char*)w->gateway;}r[n++]=(char*)"dev";r[n++]=(char*)w->ifname;r[n++]=(char*)"table";r[n++]=table;r[n]=NULL;
+    if(w->gateway[0]&&strcmp(w->gateway,"-")){r[n++]=(char*)"via";r[n++]=(char*)w->gateway;}r[n++]=(char*)"dev";r[n++]=(char*)w->ifname;if(w->gateway[0]&&strcmp(w->gateway,"-"))r[n++]=(char*)"onlink";r[n++]=(char*)"table";r[n++]=table;r[n]=NULL;
     if(execv_wait(r)!=0)return -1;
     if(strcmp(w->source,"-")&&strcmp(w->source,"0.0.0.0/0")&&strcmp(w->source,"::/0")){n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"route";r[n++]=(char*)"replace";r[n++]=(char*)w->source;r[n++]=(char*)"dev";r[n++]=(char*)w->ifname;r[n++]=(char*)"table";r[n++]=table;r[n]=NULL;if(execv_wait(r)!=0)return -1;}
-    n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"rule";r[n++]=(char*)"del";r[n++]=(char*)"priority";r[n++]=prio;r[n]=NULL;(void)execv_wait(r);n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"rule";r[n++]=(char*)"add";r[n++]=(char*)"fwmark";snprintf(mark,sizeof mark,"0x%X/0x%X",markval(c,w->id),c->mask);r[n++]=mark;r[n++]=(char*)"table";r[n++]=table;r[n++]=(char*)"priority";r[n++]=prio;r[n]=NULL;
+    n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"rule";r[n++]=(char*)"del";r[n++]=(char*)"fwmark";snprintf(mark,sizeof mark,"0x%X/0x%X",markval(c,w->id),c->mask);r[n++]=mark;r[n++]=(char*)"table";r[n++]=table;r[n++]=(char*)"priority";r[n++]=prio;r[n]=NULL;(void)execv_wait(r);n=0;r[n++]=(char*)"ip";r[n++]=family;r[n++]=(char*)"rule";r[n++]=(char*)"add";r[n++]=(char*)"fwmark";r[n++]=mark;r[n++]=(char*)"table";r[n++]=table;r[n++]=(char*)"priority";r[n]=NULL;
     return execv_wait(r);
 }
 static void ip_remove_one(const FlConfig*c,const FlWan*w){
     char prio[16],table[16];snprintf(prio,sizeof prio,"%u",c->rule_base+(unsigned)w->id);snprintf(table,sizeof table,"%d",w->table);
     char *family=(w->family==6)?(char*)"-6":(char*)"-4";
-    char *a[]={(char*)"ip",family,(char*)"rule",(char*)"del",(char*)"priority",prio,NULL};(void)execv_wait(a);
-    char *b[]={(char*)"ip",family,(char*)"route",(char*)"flush",(char*)"table",table,NULL};(void)execv_wait(b);
+    char mark[40];snprintf(mark,sizeof mark,"0x%X/0x%X",markval(c,w->id),c->mask);
+    char *a[]={(char*)"ip",family,(char*)"rule",(char*)"del",(char*)"fwmark",mark,(char*)"table",table,(char*)"priority",prio,NULL};(void)execv_wait(a);
+    char *b[16];int n=0;b[n++]=(char*)"ip";b[n++]=family;b[n++]=(char*)"route";b[n++]=(char*)"del";b[n++]=(char*)"default";
+    if(w->gateway[0]&&strcmp(w->gateway,"-")){b[n++]=(char*)"via";b[n++]=(char*)w->gateway;}
+    b[n++]=(char*)"dev";b[n++]=(char*)w->ifname;if(w->gateway[0]&&strcmp(w->gateway,"-"))b[n++]=(char*)"onlink";b[n++]=(char*)"table";b[n++]=table;b[n]=NULL;(void)execv_wait(b);
+    if(strcmp(w->source,"-")&&strcmp(w->source,"0.0.0.0/0")&&strcmp(w->source,"::/0")){
+        n=0;b[n++]=(char*)"ip";b[n++]=family;b[n++]=(char*)"route";b[n++]=(char*)"del";b[n++]=(char*)w->source;b[n++]=(char*)"dev";b[n++]=(char*)w->ifname;b[n++]=(char*)"table";b[n++]=table;b[n]=NULL;(void)execv_wait(b);
+    }
 }
 #endif
 int fl_apply(const FlConfig*c,int reload,char*err,size_t en){
 #ifdef _WIN32
 (void)c;(void)reload;msg(err,en,"apply unsupported on Windows build");return -1;
 #else
-(void)reload;ensure_dir();char path[PATH_MAX];snprintf(path,sizeof path,"%s/candidate.%ld.nft",RUNDIR,(long)getpid());if(write_file(path,c,1)){msg(err,en,"cannot write nft candidate");return -1;}if(nft_run(path,1)){unlink(path);msg(err,en,"nft syntax check failed");return -1;}/* nft applies a single -f batch transactionally. The destroy/add sequence
+ensure_dir();
+if(reload&&active_state()){uint32_t saved;if(state_topology_hash(&saved)||saved!=topology_hash(c)){msg(err,en,"reload changes routing topology; stop then apply is required");return -1;}}
+char path[PATH_MAX];snprintf(path,sizeof path,"%s/candidate.%ld.nft",RUNDIR,(long)getpid());if(write_file(path,c,1)){msg(err,en,"cannot write nft candidate");return -1;}if(nft_run(path,1)){unlink(path);msg(err,en,"nft syntax check failed");return -1;}/* nft applies a single -f batch transactionally. The destroy/add sequence
   therefore leaves the old table in place if any rule fails in the kernel. */
 size_t applied=0;
-for(size_t i=0;i<c->nwans;i++){if(ip_apply_one(c,&c->wans[i])){for(size_t j=0;j<applied;j++)ip_remove_one(c,&c->wans[j]);unlink(path);msg(err,en,"ip route/rule apply failed for wan %d",c->wans[i].id);return -1;}applied++;}
+/* A reload only replaces nftables classification.  Route tables and rules
+   are topology state and remain untouched after the topology hash check. */
+if(!reload) for(size_t i=0;i<c->nwans;i++){if(ip_apply_one(c,&c->wans[i])){for(size_t j=0;j<applied;j++)ip_remove_one(c,&c->wans[j]);unlink(path);msg(err,en,"ip route/rule apply failed for wan %d",c->wans[i].id);return -1;}applied++;}
 if(nft_run(path,0)){for(size_t j=0;j<applied;j++)ip_remove_one(c,&c->wans[j]);unlink(path);msg(err,en,"nft apply failed, existing table was retained and route changes were rolled back");return -1;}
-unlink(path);FILE*s=fopen(STATE_FILE,"w");if(s){fprintf(s,"active=1\ntime=%lld\n",(long long)time(NULL));fclose(s);}return 0;
+unlink(path);FILE*s=fopen(STATE_FILE,"w");if(!s){rollback_policy(c,applied);msg(err,en,"cannot write policy state; policy was rolled back");return -1;}fprintf(s,"active=1\ntime=%lld\ntopology_hash=%08X\n",(long long)time(NULL),topology_hash(c));if(fclose(s)){rollback_policy(c,applied);msg(err,en,"cannot commit policy state; policy was rolled back");return -1;}return 0;
 #endif
 }
 int fl_stop(char*err,size_t en){
@@ -158,7 +198,7 @@ int fl_stop(char*err,size_t en){
 #ifdef _WIN32
 return -1;
 #else
- ensure_dir();char p[PATH_MAX];snprintf(p,sizeof p,"%s/stop.%ld.nft",RUNDIR,(long)getpid());FILE*f=fopen(p,"w");if(!f)return -1;fputs("destroy table inet flowloom\n",f);fclose(f);(void)nft_run(p,0);unlink(p);unlink(STATE_FILE);return 0;
+ ensure_dir();char p[PATH_MAX];snprintf(p,sizeof p,"%s/stop.%ld.nft",RUNDIR,(long)getpid());FILE*f=fopen(p,"w");if(!f)return -1;fputs("destroy table inet flowloom\n",f);fclose(f);int rc=nft_run(p,0);unlink(p);if(rc&&nft_table_exists()){msg(err,en,"nft stop failed");return -1;}unlink(STATE_FILE);return 0;
 #endif
 }
 int fl_stop_config(const FlConfig*c,char*err,size_t en){
@@ -172,17 +212,18 @@ int fl_stop_config(const FlConfig*c,char*err,size_t en){
 }
 #ifndef _WIN32
 static int probe(const FlWan*w,const char*dst){char *a[]={(char*)"ping",(char*)"-I",(char*)w->ifname,(char*)"-c",(char*)"1",(char*)"-W",(char*)"1",(char*)dst,NULL};return execv_wait(a)==0;}
+static int prune_leases(void){FILE*in=fopen(LEARN_FILE,"r");if(!in)return 0;char tmp[PATH_MAX];snprintf(tmp,sizeof tmp,"%s/prune.%ld",RUNDIR,(long)getpid());FILE*out=fopen(tmp,"w");if(!out){fclose(in);return -1;}char l[512],a[FL_STR],b[FL_STR],proto[8],svc[64];unsigned port,ttl;long long ts,now=(long long)time(NULL);int changed=0;while(fgets(l,sizeof l,in)){if(sscanf(l,"%63s %63s %7s %u %63s %u %lld",a,b,proto,&port,svc,&ttl,&ts)!=7||ts<0||now-ts>(long long)ttl){changed=1;continue;}fputs(l,out);}fclose(in);if(fclose(out)||rename(tmp,LEARN_FILE)){unlink(tmp);return -1;}return changed;}
 #endif
 int fl_tick(const FlConfig*c,char*err,size_t en){
 #ifdef _WIN32
 (void)c;msg(err,en,"tick unsupported on Windows build");return -1;
 #else
-ensure_dir();char tmp[PATH_MAX];snprintf(tmp,sizeof tmp,"%s/health.tmp.%ld",RUNDIR,(long)getpid());FILE*f=fopen(tmp,"w");if(!f){msg(err,en,"health: %s",strerror(errno));return -1;}for(size_t i=0;i<c->nwans;i++){int ok=1;if(c->wans[i].nprobes){ok=0;for(int j=0;j<c->wans[i].nprobes;j++)if(probe(&c->wans[i],c->wans[i].probe[j])){ok=1;break;}}fprintf(f,"%d %d\n",c->wans[i].id,ok);}if(fclose(f)||rename(tmp,HEALTH_FILE)){unlink(tmp);msg(err,en,"health write failed");return -1;}FILE*s=fopen(STATE_FILE,"a");if(s){fprintf(s,"tick=%lld\n",(long long)time(NULL));fclose(s);}return 0;
+ensure_dir();int changed=0,health[FL_MAX_WANS];for(size_t i=0;i<c->nwans;i++){int ok=1;if(c->wans[i].nprobes){ok=0;for(int j=0;j<c->wans[i].nprobes;j++)if(probe(&c->wans[i],c->wans[i].probe[j])){ok=1;break;}}health[i]=ok;if(healthy(c->wans[i].id)!=ok)changed=1;}char tmp[PATH_MAX];snprintf(tmp,sizeof tmp,"%s/health.tmp.%ld",RUNDIR,(long)getpid());FILE*f=fopen(tmp,"w");if(!f){msg(err,en,"health: %s",strerror(errno));return -1;}for(size_t i=0;i<c->nwans;i++)fprintf(f,"%d %d\n",c->wans[i].id,health[i]);if(fclose(f)||rename(tmp,HEALTH_FILE)){unlink(tmp);msg(err,en,"health write failed");return -1;}int pr=prune_leases();if(pr<0){msg(err,en,"learn prune failed");return -1;}changed|=pr;FILE*s=fopen(STATE_FILE,"a");if(s){fprintf(s,"tick=%lld\n",(long long)time(NULL));fclose(s);}if(changed&&active_state()){char apply_err[256]={0};if(fl_apply(c,1,apply_err,sizeof apply_err)){msg(err,en,"tick policy refresh failed: %s",apply_err);return -1;}}return 0;
 #endif
 }
 int fl_learn(const FlConfig*c,FILE*in,char*err,size_t en){
 #ifndef _WIN32
-ensure_dir();char tmp[PATH_MAX];snprintf(tmp,sizeof tmp,"%s/learn.tmp.%ld",RUNDIR,(long)getpid());FILE*f=fopen(tmp,"w");if(!f){msg(err,en,"learn: %s",strerror(errno));return -1;}char l[512],a[FL_STR],b[FL_STR],proto[8],svc[64];unsigned port,ttl;size_t n=0;while(fgets(l,sizeof l,in)&&n<FL_MAX_LEASES){if(sscanf(l,"%63s %63s %7s %u %63s %u",a,b,proto,&port,svc,&ttl)!=6)continue;if((strcmp(proto,"tcp")&&strcmp(proto,"udp"))||port>65535||ttl<1||ttl>120)continue;char*e;unsigned long id=strtoul(svc,&e,10);if(*e||!id||id>UINT_MAX)continue;int ok=0;for(size_t i=0;i<c->nservices;i++)if(c->services[i].id==id){ok=1;break;}if(!ok)continue;fprintf(f,"%s %s %s %u %lu %u %lld\n",a,b,proto,port,id,ttl,(long long)time(NULL));n++;}if(fclose(f)||rename(tmp,LEARN_FILE)){unlink(tmp);msg(err,en,"learn rename failed");return -1;}return 0;
+ensure_dir();char tmp[PATH_MAX];snprintf(tmp,sizeof tmp,"%s/learn.tmp.%ld",RUNDIR,(long)getpid());FILE*f=fopen(tmp,"w");if(!f){msg(err,en,"learn: %s",strerror(errno));return -1;}char l[512],a[FL_STR],b[FL_STR],proto[8],svc[64];unsigned port,ttl;size_t n=0;while(fgets(l,sizeof l,in)&&n<FL_MAX_LEASES){if(sscanf(l,"%63s %63s %7s %u %63s %u",a,b,proto,&port,svc,&ttl)!=6)continue;if((strcmp(proto,"tcp")&&strcmp(proto,"udp"))||port>65535||ttl<1||ttl>120)continue;char*e;unsigned long id=strtoul(svc,&e,10);if(*e||!id||id>UINT_MAX)continue;int ok=0;for(size_t i=0;i<c->nservices;i++)if(c->services[i].id==id){ok=1;break;}if(!ok)continue;fprintf(f,"%s %s %s %u %lu %u %lld\n",a,b,proto,port,id,ttl,(long long)time(NULL));n++;}if(fclose(f)||rename(tmp,LEARN_FILE)){unlink(tmp);msg(err,en,"learn rename failed");return -1;}if(active_state()){char apply_err[256]={0};if(fl_apply(c,1,apply_err,sizeof apply_err)){msg(err,en,"learn policy refresh failed: %s",apply_err);return -1;}}return 0;
 #else
 (void)c;(void)in;msg(err,en,"learn unsupported on Windows build");return -1;
 #endif

@@ -12,5 +12,5 @@ start_service() {
     procd_close_instance
 }
 stop_service() {
-    [ -x /usr/sbin/flowloom-policy ] && /usr/sbin/flowloom-policy stop >/dev/null 2>&1 || true
+    [ -x /usr/sbin/flowloom-policy ] && /usr/sbin/flowloom-policy stop /etc/config/flowloom.policy >/dev/null 2>&1 || true
 }
