@@ -89,7 +89,12 @@ def measure(profile, observer):
             stack.callback(stop, loader)
             procs.append(loader)
             wait_for(state, procs, lambda s: s["online"] and s["health"]["observer_pid"] == loader.pid)
-        (state / "detail.request").write_bytes(b"600\n")
+        # The daemon consumes and unlinks requests on its next poll tick.
+        # Publish in a single rename so it never reads an empty file.
+        request = state / "detail.tmp"
+        request.write_bytes(b"600\n")
+        request.chmod(0o600)
+        request.replace(state / "detail.request")
         wait_for(state, procs, lambda s: s["detail_left"] > 0)
         idle = counters(daemon.pid)
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
@@ -120,13 +125,34 @@ def measure(profile, observer):
         print(json.dumps(result, sort_keys=True), flush=True)
 
 
+def summary(path):
+    """Format complete observer measurements from this run for the CI summary."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    if [r["profile"] for r in rows] != list(PROFILES):
+        raise SystemExit("expected one observer measurement per profile in order")
+    print("### Memory with TCX attached")
+    print("\nLinux runner with synthetic daemon input and an idle observer. "
+          "RSS includes shared pages. Map estimates are separate.\n")
+    print("| Profile | Final events | Daemon RSS (KiB) | Observer RSS (KiB) | BPF memlock (bytes) |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for r in rows:
+        print("| {profile} | {finals:,} | {loaded_rss_kib:,} | {observer_rss_kib:,} | "
+              "{map_bytes:,} |".format(**r))
+
+
 def main():
     if not __debug__ or sys.platform != "linux":
         raise SystemExit("run with Python assertions on Linux")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--observer", action="store_true", help="attach real TCX in a fresh namespace")
     parser.add_argument("--profile", choices=PROFILES, action="append")
+    parser.add_argument("--summary", type=Path, help="format a complete --observer JSONL report")
     args = parser.parse_args()
+    if args.summary:
+        if args.observer or args.profile:
+            parser.error("--summary only reads a saved report")
+        summary(args.summary)
+        return
     if args.observer:
         if os.geteuid() or not hasattr(os, "unshare"):
             raise SystemExit("--observer requires root and Python 3.12+")

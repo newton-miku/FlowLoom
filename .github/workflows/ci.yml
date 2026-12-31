@@ -29,21 +29,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install offline rule compiler dependencies
+      - name: Verify shipped catalogue with the Python standard library before make
+        run: |
+          python3 -B -S engine/tests/catalog_test.py
+          python3 -B -S engine/tools/rulec.py engine/rules/services.json "$RUNNER_TEMP/services.flr"
+          cmp engine/build/services.flr "$RUNNER_TEMP/services.flr"
+      - name: Install offline rule exchange dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check -r tools/requirements-build.txt
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-      - name: Rebuild and compare shipped rules before invoking make
-        run: |
-          python3 -B -S engine/tests/catalog_test.py
-          python3 -B engine/tools/rulec.py engine/rules/services.json "$RUNNER_TEMP/services.flr"
-          cmp engine/build/services.flr "$RUNNER_TEMP/services.flr"
-          python3 -B engine/tools/compile_rules.py engine/rules/example.json "$RUNNER_TEMP/exchange"
+      - name: Round-trip JSON, protobuf and DIDX rules with IDNA normalization
+        run: python3 -B engine/tests/exchange_test.py
       - name: Test parser, replay and Linux datagram service
         run: make test-core
-      - name: Exercise all four memory profiles
+      - name: Check daemon RSS limits on all four profiles
         run: python3 -B app/tests/memory.py
+      - name: Rebuild and rerun core tests under ASan and UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          # Keep instrumented binaries out of the RSS tests and the SDK.
+          make clean
+          flags="-std=c11 -O1 -g -Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer"
+          flags="$flags -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie"
+          make test-core CC=gcc CFLAGS="$flags"
+          make -C observer test-cache CC=gcc CFLAGS="$flags"
 
   policy:
     name: Optional multi-WAN policy
@@ -53,21 +65,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install network namespace and musl tools
+      - name: Install policy, namespace, musl and TCX tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping conntrack musl-tools clang llvm libbpf-dev libelf-dev zlib1g-dev
+          sudo -n apt-get -o Acquire::Retries=3 update
+          sudo -n apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            build-essential musl-tools iproute2 iputils-ping nftables mount util-linux \
+            clang libbpf-dev libelf-dev zlib1g-dev
       - name: Check examples and compile for musl
         run: |
           make -C app all
           make test-policy
           make -C policy portable CC=musl-gcc
+          make -C tests/policy all
       - name: Verify routing, failover and rollback in isolated namespaces
-        run: sudo sh tests/policy/netns.sh
+        timeout-minutes: 3
+        run: sudo -n sh tests/policy/netns.sh
       - name: Verify TCX observer to learned multi-WAN policy path
+        timeout-minutes: 3
         run: |
           make -C observer all bpf BPF_CLANG=/usr/bin/clang
-          sudo sh tests/policy/netns.sh --tcx
+          sudo -n sh tests/policy/netns.sh --tcx
 
   management:
     name: LuCI, rpcd and service lifecycle
@@ -80,7 +97,7 @@ jobs:
       - name: Check every shell entry point individually
         run: |
           for script in openwrt/root/etc/init.d/* openwrt/root/usr/libexec/rpcd/* \
-                        openwrt/root/usr/libexec/flowloom/* tests/*/*.sh ui/tests/*.sh; do
+                        openwrt/root/usr/libexec/flowloom/* tests/*/*.sh tests/openwrt/sdk.env ui/tests/*.sh; do
             echo "Checking $script"
             sh -n "$script"
           done
@@ -88,6 +105,7 @@ jobs:
         run: |
           make policy
           python3 -B ui/tests/check.py
+          node ui/tests/loader_test.js
           node ui/tests/policy_builder.js
       - name: Exercise rpcd and OpenWrt service lifecycles in temporary directories
         run: |
@@ -96,8 +114,8 @@ jobs:
           sh tests/openwrt/init.sh
       - name: Repeat rpcd tests with the OpenWrt jsonfilter binary
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl
+          sudo -n apt-get -o Acquire::Retries=3 update
+          sudo -n apt-get -o Acquire::Retries=3 install -y --no-install-recommends musl curl
           sh tests/openwrt/jsonfilter.sh
 
   observer:
@@ -110,20 +128,27 @@ jobs:
           persist-credentials: false
       - name: Install BPF tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang llvm libbpf-dev libelf-dev zlib1g-dev iproute2
+          sudo -n apt-get -o Acquire::Retries=3 update
+          sudo -n apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            build-essential clang llvm libbpf-dev libelf-dev zlib1g-dev iproute2
       - name: Build Linux binaries and both BPF byte orders
         run: |
           make -C app all
           make -C observer check all bpf test-cache BPF_CLANG=/usr/bin/clang
           sh tests/openwrt/stage.sh
       - name: Attach TCX and check live events in isolated namespaces
-        run: sudo python3 -B tests/observer/netns.py
+        run: sudo -n python3 -B tests/observer/netns.py
       - name: Verify traffic, bounded maps and recovery under pressure
-        run: sudo python3 -B tests/observer/pressure.py
+        run: sudo -n python3 -B tests/observer/pressure.py
+      - name: Measure all profiles with TCX attached in a private namespace
+        run: |
+          sudo -n python3 -B app/tests/memory.py --observer | tee "$RUNNER_TEMP/profiles.jsonl"
+          python3 -B app/tests/memory.py --summary "$RUNNER_TEMP/profiles.jsonl" >> "$GITHUB_STEP_SUMMARY"
 
   openwrt-sdk:
     name: OpenWrt Filogic SDK packages
+    # Only produce installable artifacts for a revision that passed the stack.
+    needs: [recognition, policy, management, observer]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -132,8 +157,8 @@ jobs:
           persist-credentials: false
       - name: Install SDK build prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo -n apt-get -o Acquire::Retries=3 update
+          sudo -n apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
             bash bc bison build-essential clang curl file flex gawk git \
             libncurses-dev libssl-dev llvm patch perl python3 python3-setuptools \
             qemu-user rsync tar unzip xsltproc gettext libelf-dev swig \
@@ -162,7 +187,20 @@ jobs:
           export FLOWLOOM_SDK_ARCHIVE="$RUNNER_TEMP/openwrt-sdk.tar.zst"
           sh tests/openwrt/sdk.sh --build "$RUNNER_TEMP/flowloom-sdk"
       - name: Inspect IPKs and exercise the packaged ARM64 binaries in QEMU
-        run: sh tests/openwrt/sdk.sh --verify "$RUNNER_TEMP/flowloom-sdk" "$RUNNER_TEMP/flowloom-ipks"
+        run: |
+          sh tests/openwrt/sdk.sh --verify "$RUNNER_TEMP/flowloom-sdk" "$RUNNER_TEMP/flowloom-ipks"
+          cd "$RUNNER_TEMP/flowloom-ipks"
+          grep -Fx "SOURCE_COMMIT=$GITHUB_SHA" BUILDINFO
+          {
+            echo '### OpenWrt Filogic · aarch64_cortex-a53'
+            echo
+            echo 'Verified the package contents, BPF sections, removal hook and ARM64 user-space replay.'
+            echo 'TCX ran separately on the Linux runner. Router hardware offload and WAN throughput remain unmeasured.'
+            echo
+            echo '```text'
+            cat BUILDINFO SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload target packages and build manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
