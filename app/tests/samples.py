@@ -9,6 +9,16 @@ def event(**fields):
     return json.dumps(fields, separators=(",", ":"))
 
 
+def client_hello(host: str) -> bytes:
+    """Synthetic TLS ClientHello carrying one server_name extension."""
+    def vector(data, width=2):
+        return len(data).to_bytes(width, "big") + data
+    names = vector(b"\x00" + vector(host.encode("ascii")))
+    extensions = vector(b"\x00\x00" + vector(names))
+    hello = b"\x03\x03" + bytes(32) + b"\x00\x00\x02\xc0\x2f\x01\x00" + extensions
+    return b"\x16\x03\x01" + vector(b"\x01" + vector(hello, 3))
+
+
 def health(pid: int = 4242) -> str:
     return event(
         abi=1,

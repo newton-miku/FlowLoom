@@ -128,6 +128,7 @@ def execute(sdk, root):
 
     sys.path.insert(0, str(ROOT / "app/tests"))
     from samples import all_samples
+    from catalog_replay import replay_catalog
     state = root / "state"
     run("flowloomd", "--rules", root / FLR, "--input", "-", "--http",
         "--detail-seconds", "60", "--state-dir", state, input="\n".join(all_samples()) + "\n")
@@ -135,6 +136,7 @@ def execute(sdk, root):
     rows = json.loads((state / "records.json").read_bytes())["rows"]
     assert stats["flows"] == 9 and stats["known"] == 6, stats
     assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= {r["name"] for r in rows}
+    replay_catalog(lambda *args, **opts: run("flowloomd", *args, **opts), root / FLR)
     run("flowloom-observer", "--help")
     run("flowloom-policy", "check", root / POLICY_CONFIG)
     print("ARM64/musl: packaged daemon replay, observer startup and policy check passed")

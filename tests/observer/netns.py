@@ -16,6 +16,9 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "app/tests"))
+from samples import client_hello
+
 OBSERVER = ROOT / "observer/flowloom-observer"
 OBJECT = ROOT / "observer/observe.bpf.o"
 DAEMON = ROOT / "app/flowloomd"
@@ -204,16 +207,6 @@ def udp(as_client, addr):
             assert data == query and source[0] == CLIENT
             server.sendto(reply, source)
             assert client.recvfrom(512) == (reply, (addr, 53))
-
-
-def client_hello(host):
-    """Synthetic TLS ClientHello carrying one server_name extension."""
-    def vector(data, width=2):
-        return len(data).to_bytes(width, "big") + data
-    names = vector(b"\x00" + vector(host.encode("ascii")))
-    extensions = vector(b"\x00\x00" + vector(names))
-    hello = b"\x03\x03" + bytes(32) + b"\x00\x00\x02\xc0\x2f\x01\x00" + extensions
-    return b"\x16\x03\x01" + vector(b"\x01" + vector(hello, 3))
 
 
 def verify_observation(state, as_client):
