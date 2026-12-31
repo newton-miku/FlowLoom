@@ -3,7 +3,7 @@
 # a dedicated network namespace. Runtime files are hidden by a mount namespace.
 set -eu
 [ "$(id -u)" -eq 0 ] || { echo "policy netns test requires root" >&2; exit 77; }
-for command_name in ip nft unshare mount grep; do
+for command_name in ip nft unshare mount grep cc; do
     command -v "$command_name" >/dev/null 2>&1 || { echo "missing test dependency: $command_name" >&2; exit 77; }
 done
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)

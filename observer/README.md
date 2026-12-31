@@ -118,3 +118,16 @@ The test checks real ingress and egress, HTTP Host, a synthetic TLS
 ClientHello, UDP port 53 endpoints, subsequent bytes on an open connection,
 independent daemon and observer restarts and the absence of payload events
 in count mode. Missing kernel capabilities fail the test.
+
+For a bounded saturation and recovery check, run
+
+```sh
+sudo python3 -B tests/observer/pressure.py
+```
+
+It sends 1,363 isolated UDP round trips against the `tiny` profile. The
+expected result is 1,024 tracked flows, a positive `table_full` count, no
+orphaned or rejected events and successful tracking of new tuples after
+idle entries expire. It also prints the observer and daemon RSS. This is a
+functional pressure test, not a promise that every flow is retained when a
+router exceeds its selected profile.
