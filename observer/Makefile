@@ -43,6 +43,7 @@ $(OBSERVE_TEST): ../tests/observer/observe_logic_test.c abi.h
 test-cache: $(CACHE_TEST) $(OBSERVE_TEST)
 	./$(CACHE_TEST)
 	./$(OBSERVE_TEST)
+	$(PYTHON) -B ../tests/observer/startup_wait.py
 
 test-netns: all bpf
 	$(MAKE) -C ../app all

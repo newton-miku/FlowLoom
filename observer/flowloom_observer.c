@@ -22,6 +22,8 @@
 #define TICK_NS FL_WINDOW_NS
 #define HORIZON_NS (FL_WINDOW_NS + FL_WINDOW_NS / 10)
 #define DRAIN_NS (TICK_NS / 40)
+#define SOCKET_WAIT_NS (10 * TICK_NS)
+#define SOCKET_RETRY_NS (50 * 1000000ull)
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 
 static volatile sig_atomic_t stop;
@@ -71,6 +73,32 @@ static int reconnect(struct observer *o)
     // A new consumer cannot accept meter updates before its first final.
     memset(o->sent, 0, sizeof(*o->sent) * o->profile->slots * 2u);
     return 0;
+}
+
+static int transient_socket_error(int error)
+{
+    return error == ENOENT || error == ECONNREFUSED || error == ECONNRESET ||
+           error == ENOTCONN;
+}
+
+static int reconnect_wait(struct observer *o, fl_u64 timeout)
+{
+    fl_u64 deadline = mono_ns() + timeout;
+    int error = ENOENT;
+    for (;;) {
+        if (!reconnect(o)) return 0;
+        error = errno;
+        if (stop || !transient_socket_error(error)) break;
+        fl_u64 now = mono_ns();
+        if (now >= deadline) break;
+        fl_u64 remain = deadline - now;
+        int wait_ms = (int)((remain + 999999ull) / 1000000ull);
+        int retry_ms = (int)(SOCKET_RETRY_NS / 1000000ull);
+        if (wait_ms > retry_ms) wait_ms = retry_ms;
+        while (poll(NULL, 0, wait_ms) < 0 && errno == EINTR && !stop) {}
+    }
+    errno = error;
+    return -1;
 }
 
 static int deliver(struct observer *o, const char *line, size_t n, int cumulative)
@@ -377,9 +405,12 @@ int main(int argc, char **argv)
         !(o.sent = calloc(o.profile->slots * 2u, sizeof(*o.sent)))) {
         fprintf(stderr, "observer: cannot allocate profile state\n"); goto cleanup;
     }
-    if (reconnect(&o)) { perror(o.socket_path); goto cleanup; }
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+    if (reconnect_wait(&o, SOCKET_WAIT_NS)) {
+        if (!stop) perror(o.socket_path);
+        goto cleanup;
+    }
     if (attach(&o, object, (int)ifindex, http)) {
         fprintf(stderr, "observer: TCX initialization failed\n"); goto cleanup;
     }

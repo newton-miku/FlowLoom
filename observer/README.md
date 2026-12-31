@@ -85,7 +85,9 @@ all possible CPU counters and scans flow maps in locked batches of up to
 64, with a locked single-entry fallback. After a 1.1-second grace period
 it publishes a `final` event to close classification. Later byte changes
 produce cumulative `meter` events for the same generation. A quiet flow
-does not send repeated counters. The daemon socket must exist at startup.
+does not send repeated counters. The observer waits up to ten seconds for a
+daemon socket that is still being created, then exits with a socket error.
+Signals interrupt this wait promptly.
 If it disappears later the observer retries on subsequent ticks and resends
 finals from the surviving map. Previously consumed fragments are unavailable
 after a daemon restart.
