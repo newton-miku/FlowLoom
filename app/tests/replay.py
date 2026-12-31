@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "replay.ndjson"
 
 def main():
-    binary = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "flowloomd"
+    binary = (Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "flowloomd").resolve()
     local_tmp = ROOT.parent / ".local"
     local_tmp.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=local_tmp) as td:
