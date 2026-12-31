@@ -43,6 +43,11 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
                         b'[ ! -e /proc/self/fd/9 ] || exit 1\n'
                         b'[ "$MOCK_INIT_FAIL" != 1 ] && [ "$MOCK_INIT_FAIL" != "$1" ]\n')
     monitor.chmod(0o755)
+    core_init = t / "mock core init"
+    core_log = t / "core-init.log"
+    core_init.write_bytes(b'#!/bin/sh\necho "$*" >>"$MOCK_CORE_INIT_LOG"\n'
+                          b'[ "$MOCK_CORE_INIT_FAIL" != 1 ]\n')
+    core_init.chmod(0o755)
     log = t / "policy.log"
     snapshot = t / "preview.conf"
     # Execute a copy so the source checkout stays untouched on POSIX hosts.
@@ -57,8 +62,11 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
                FLOWLOOM_POLICY_CONFIG=shell_path(policy_config),
                FLOWLOOM_POLICY_BIN=shell_path(policy),
                FLOWLOOM_POLICY_INIT=shell_path(monitor),
+               FLOWLOOM_CORE_INIT=shell_path(core_init),
                MOCK_INIT_LOG=shell_path(monitor_log),
+               MOCK_CORE_INIT_LOG=shell_path(core_log),
                MOCK_INIT_FAIL="0",
+               MOCK_CORE_INIT_FAIL="0",
                MOCK_POLICY_LOG=shell_path(log),
                MOCK_POLICY_SNAPSHOT=shell_path(snapshot),
                MOCK_PYTHON=shell_path(sys.executable),
@@ -108,12 +116,27 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert call("records")["rows"][0]["dst"] == "192.0.2.5"
     assert call("catalog")["services"][0]["id"] == 1001
 
+    # Missing settings are disabled.  Explicit values remain compatible with
+    # existing users and configure now applies the core service immediately.
+    assert call("settings")["enabled"] is False
+    settings.write_text("enabled=true\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=0\n")
+    assert call("settings")["enabled"] is True
     config = {"enabled": True, "interface": "br-lan", "profile": "small",
               "mode": "observe", "learning": False, "http": True}
     assert call("configure", config)["ok"] is True
+    assert core_log.read_text().splitlines()[-1] == "restart"
     assert call("settings") == config
     original = settings.read_bytes()
     assert original == b"enabled=1\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=1\n"
+    disabled = dict(config, enabled=False)
+    assert call("configure", disabled)["ok"] is True
+    assert core_log.read_text().splitlines()[-1] == "restart"
+    assert call("settings")["enabled"] is False
+    run["MOCK_CORE_INIT_FAIL"] = "1"
+    failed_core = call("configure", config, expect_ok=False)
+    assert not failed_core["ok"] and "启动失败" in failed_core["message"]
+    assert call("settings")["enabled"] is True
+    run["MOCK_CORE_INIT_FAIL"] = "0"
     for key, value in (("enabled", "true"), ("enabled", 2), ("interface", "br-lan\nhttp=0"),
                        ("interface", "br-lan\n"), ("interface", "br-lan\0junk"),
                        ("interface", "br lan"), ("interface", "--rules"),

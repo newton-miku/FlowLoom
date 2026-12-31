@@ -10,7 +10,7 @@
   };
   var api = {}; Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
   api.detail = function (seconds) { data.status.detail_left = seconds; if (!seconds) data.records.rows = []; return Promise.resolve({ ok: true, message: seconds ? '已开启 7 天明细' : '已停止并清空明细' }); };
-  api.configure = function (enabled, iface, profile, mode, learning, http) { Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile, mode: mode, learning: learning, http: http }); return Promise.resolve({ ok: true, message: '设置已保存' }); };
+  api.configure = function (enabled, iface, profile, mode, learning, http) { Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile, mode: mode, learning: learning, http: http }); data.status.online = enabled; return Promise.resolve({ ok: true, message: enabled ? '设置已保存，核心服务已启动' : '设置已保存，核心服务已停止' }); };
   api.route = function (action, config) { if (action === 'apply') data.policy.config = config; if (action !== 'plan') data.policy.state.active = action === 'apply'; return Promise.resolve({ ok: true, preview: action === 'plan' ? '离线演示，仅显示原文，未调用策略编译器。\n' + config : '', message: action === 'plan' ? '策略预览完成（演示数据，未写入系统）' : action === 'apply' ? '演示模式未写入系统' : '已停止接管' }); };
   window.FlowLoomUI.mount(document.getElementById('app'), api, { title: 'FlowLoom · 离线演示', canWrite: true });
 }());

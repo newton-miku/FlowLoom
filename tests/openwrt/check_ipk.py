@@ -88,6 +88,8 @@ def verify(pkg, ipk, root):
         if name != BPF and not name.startswith("usr/sbin/"):
             src = SOURCES.get(name, ROOT / "openwrt/root" / name)
             assert blob == src.read_bytes(), name
+            if name == CORE_CONFIG:
+                assert blob.startswith(b"enabled=0\n") or b"\nenabled=0\n" in blob, blob
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(blob)
         target.chmod(mode)

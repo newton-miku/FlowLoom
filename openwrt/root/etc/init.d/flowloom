@@ -29,7 +29,10 @@ flowloom_instance() {
 start_service() {
     local enabled iface profile mode learning http
     enabled=$(read_setting enabled)
-    case "${enabled:-1}" in 1|true) ;; *) return 0 ;; esac
+    # New installs stay inert until an administrator explicitly enables the
+    # core.  Missing and malformed values are disabled as well.  Existing
+    # conffiles with enabled=1/true continue to start normally.
+    case "${enabled:-0}" in 1|true) ;; *) return 0 ;; esac
     [ -x "$SBIN/flowloomd" ] || return 1
     iface=$(read_setting interface); : "${iface:=br-lan}"
     profile=$(read_setting profile); : "${profile:=small}"

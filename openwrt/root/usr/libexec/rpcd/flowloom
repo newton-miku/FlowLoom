@@ -11,6 +11,7 @@ SETTINGS=${FLOWLOOM_SETTINGS:-/etc/config/flowloom.settings}
 POLICY_CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
 POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
 POLICY_INIT=${FLOWLOOM_POLICY_INIT:-/etc/init.d/flowloom-policy}
+CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
 NL='
 '
 tmp=
@@ -85,7 +86,7 @@ read_settings() {
     learning=$(read_setting learning)
     http=$(read_setting http)
     printf '{"enabled":%s,"interface":"%s","profile":"%s","mode":"%s","learning":%s,"http":%s}\n' \
-        "$(json_bool "${enabled:-1}")" "$(json_escape "${interface:-br-lan}")" \
+        "$(json_bool "${enabled:-0}")" "$(json_escape "${interface:-br-lan}")" \
         "$(json_escape "${profile:-small}")" "$(json_escape "${mode:-observe}")" \
         "$(json_bool "${learning:-0}")" "$(json_bool "${http:-0}")"
 }
@@ -113,7 +114,19 @@ write_settings() {
         "$enabled" "$interface" "$profile" "$mode" "$learning" "$http" >"$tmp" ||
         fail "无法写入设置"
     mv "$tmp" "$SETTINGS" || fail "无法保存设置"
-    ok "设置已保存，服务将在下次启动时采用"
+    [ -x "$CORE_INIT" ] || fail "设置已保存，但核心服务脚本不可用"
+    if "$CORE_INIT" restart >/dev/null 2>&1; then
+        if [ "$enabled" = 1 ]; then
+            ok "设置已保存，核心服务已启动"
+        else
+            ok "设置已保存，核心服务已停止"
+        fi
+    else
+        if [ "$enabled" = 1 ]; then
+            fail "设置已保存，但核心服务启动失败，请检查日志"
+        fi
+        fail "设置已保存，但核心服务停止失败，请检查日志"
+    fi
 }
 
 policy_status() {

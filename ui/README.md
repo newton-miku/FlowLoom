@@ -13,7 +13,7 @@
 
 ## 后端契约
 
-页面调用 `flowloom.status()` 和 `catalog()` 作为只读概览。获得写权限的管理员才会请求 `records()`, `policy()`, `settings()` 以及写方法 `configure(enabled, interface, profile, mode, learning, http)`, `detail(seconds)`, `route(action, config)`。所有敏感读取和写操作都由 rpcd ACL 保护，写方法返回 `{ ok, message }`。布尔参数必须使用 JSON 布尔值，rpcd 将其保存成 1 或 0，基础设置在服务下次启动时生效。`http` 控制明文 HTTP Host 识别，默认关闭。`detail` 的范围是 `0..604800` 秒，`0` 表示关闭并清空。`last=0` 代表时间未知。
+页面调用 `flowloom.status()` 和 `catalog()` 作为只读概览。获得写权限的管理员才会请求 `records()`, `policy()`, `settings()` 以及写方法 `configure(enabled, interface, profile, mode, learning, http)`, `detail(seconds)`, `route(action, config)`。所有敏感读取和写操作都由 rpcd ACL 保护，写方法返回 `{ ok, message }`。布尔参数必须使用 JSON 布尔值，rpcd 将其保存成 1 或 0，新安装默认关闭核心，管理员在“采集与隐私”中勾选开启并保存后立即启动，取消勾选并保存后立即停止。`http` 控制明文 HTTP Host 识别，默认关闭。`detail` 的范围是 `0..604800` 秒，`0` 表示关闭并清空。`last=0` 代表时间未知。
 
 ## 目录
 
@@ -29,8 +29,8 @@
 
 安装 `flowloom-core` 和 `luci-app-flowloom` 后，从 LuCI 的 **网络 → FlowLoom** 打开页面。只读会话可以查看概览、服务与设备、规则与诊断。管理员还可以采集明细和导出 CSV。安装可选的 `flowloom-policy` 后，刷新页面即可显示“线路与分流”和学习开关。
 
-- 核心默认读取 `/etc/config/flowloom.settings`，使用 `enabled=1`、`interface=br-lan`、`profile=small`、`mode=observe`、`learning=0`、`http=0`。安装可能触发服务启动。请核对 `/etc/init.d/flowloom status`、`logread -e flowloom` 和实际流量下页面的计数变化。
-- “保存基础设置”在下次启动时生效。要立即生效，可先导出所需的明细，再执行 `/etc/init.d/flowloom restart`。重启会清空明细，停止核心也不会撤销已应用的策略。
+- 核心默认读取 `/etc/config/flowloom.settings`，新安装使用 `enabled=0`、`interface=br-lan`、`profile=small`、`mode=observe`、`learning=0`、`http=0`。安装不会自动启动核心。已有 conffile 中明确保存的 `enabled=1` 或 `enabled=true` 会继续运行。请核对 `/etc/init.d/flowloom status`、`logread -e flowloom` 和实际流量下页面的计数变化。
+- “保存并应用”会立即重启核心服务，重启会清空明细。核心关闭时不能开启 7 天明细，停止核心也不会撤销已应用的策略。
 - 内存紧张的 128 MiB 设备可先试 `tiny` 和“仅计数”。两种模式都需要成功挂载 TCX 才能实时统计。硬件 NAT、WED 等可能绕过观察点，页面只统计观察到的报文。FlowLoom 不会修改硬件加速开关。
 - 当前 SDK 目标为 OpenWrt 24.10.5 mediatek/filogic、`aarch64_cortex-a53`。运行还需要内核启用 TCX、BPF 系统调用、环形缓冲和哈希表自旋锁，以及支持 TCX 的 libbpf。其他固件仍需单独验证。
 

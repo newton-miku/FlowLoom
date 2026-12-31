@@ -14,6 +14,9 @@ for action in ['status', 'plan', 'apply', 'stop']:
             f'"$POLICY_BIN" {action}' in script or
             f'policy_write {action}' in script), action
 assert 'stop "$POLICY_CONFIG"' not in script
+assert 'CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}' in script
+assert 'CORE_INIT" restart' in script
+assert '设置已保存，但核心服务启动失败' in script
 assert 'accepted by local controller' not in script
 assert 'policy) printf' not in script
 assert "jsonfilter -t" in script and 'printf "%b"' not in script

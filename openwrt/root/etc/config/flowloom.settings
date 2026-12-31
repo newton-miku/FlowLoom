@@ -1,7 +1,7 @@
 # FlowLoom runtime settings. Values are intentionally simple key=value pairs
 # so the init script and rpcd backend can share the same file without UCI
 # quoting ambiguities.
-enabled=1
+enabled=0
 interface=br-lan
 profile=small
 mode=observe

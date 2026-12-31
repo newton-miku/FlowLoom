@@ -37,6 +37,19 @@ procd_running() {
         echo '#!/bin/sh' >"$SBIN/$name"
         chmod +x "$SBIN/$name"
     done
+    # A fresh package is inert. Missing, empty and invalid enable values must
+    # not launch either process.
+    start_service
+    [ ! -s "$TRACE" ] || fail "new install started"
+    for value in missing '' 2 false; do
+        : >"$TRACE"
+        if [ "$value" = missing ]; then : >"$CONFIG";
+        else printf 'enabled=%s\n' "$value" >"$CONFIG"; fi
+        start_service
+        [ ! -s "$TRACE" ] || fail "started with enabled=$value"
+    done
+    cp "$PKG/etc/config/flowloom.settings" "$CONFIG"
+    printf 'enabled=1\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=0\n' >"$CONFIG"
     start_service
     expect "instance=daemon"
     expect "$SBIN/flowloomd|--interface|br-lan|--profile|small|--mode|observe|--rules|$RULES|--state-dir|$RUNDIR"
@@ -61,7 +74,7 @@ procd_running() {
     : >"$TRACE"
     for setting in 'interface=--rules' 'interface=br lan' 'interface=eth0/1' 'interface=0123456789abcdef' \
                    'interface=..' 'profile=maximum' 'mode=all'; do
-        echo "$setting" >"$CONFIG"
+        printf 'enabled=1\n%s\n' "$setting" >"$CONFIG"
         if start_service; then fail "accepted $setting"; fi
     done
     echo enabled=0 >"$CONFIG"
