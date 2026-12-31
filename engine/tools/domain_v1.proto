@@ -1,0 +1,21 @@
+// Offline TCP name rules. See FORMAT.md for the semantics and version gates.
+syntax = "proto2";
+package domain_v1;
+
+message RuleSet {
+  optional uint32 major = 1;
+  optional uint32 minor = 2;
+  optional uint32 required_features = 3;
+  optional uint32 id_space = 4;
+  optional bytes source_sha256 = 5;
+  repeated Rule rules = 6;
+}
+
+message Rule {
+  optional string host = 1;
+  optional uint32 kind = 2;
+  optional uint32 evidence = 3;
+  optional uint32 port = 4;
+  optional uint32 app_id = 5;
+  optional uint32 rule_id = 6;
+}

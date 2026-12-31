@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": 1001, "app": 1001, "domain": "api.github.com", "match": "exact", "evidence": "either", "port": 443},
+    {"id": 1002, "app": 1002, "domain": "feishu.cn", "match": "subdomains", "evidence": "either", "port": 443},
+    {"id": 1003, "app": 1003, "domain": "doubao.com", "match": "subdomains", "evidence": "either", "port": 443},
+    {"id": 1004, "app": 1004, "domain": "example.net", "match": "exact", "evidence": "http", "port": 80}
+  ]
+}
+

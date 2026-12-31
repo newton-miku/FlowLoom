@@ -1,0 +1,17 @@
+name: flowloom-ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test C components
+        run: make -C engine test && make -C policy all && make -C app all
+      - name: Validate UI contract
+        run: python3 ui/tests/check.py
+      - name: Compile synthetic rules
+        run: python3 engine/tools/compile_rules.py engine/rules/example.json /tmp/flowloom-rules
+      - name: Check observer source
+        run: make -C observer check

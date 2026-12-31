@@ -1,0 +1,60 @@
+# FlowLoom
+
+FlowLoom is an open-source Linux/OpenWrt engine for connection-scoped application evidence and high-performance multi-WAN policy routing.
+
+The forwarding path remains in the kernel. The observer is a bounded eBPF TCX program that only counts packets and copies explicitly budgeted handshake fragments. The user-space engine parses TLS SNI and HTTP Host with strict connection generation isolation. The policy controller programs conntrack marks and independent routing tables through nftables and iproute2. The LuCI app is a local authenticated view over rpcd.
+
+## Status
+
+This repository is an active engineering preview. The offline engine and rule reader are testable on a normal C11 compiler. The policy compiler is testable in dry-run mode. Hardware acceleration, TCX attachment, HNAT/WED visibility, multi-WAN throughput and application accuracy remain hardware-specific acceptance items.
+
+## Build
+
+```sh
+make test
+make all
+```
+
+Required for the runtime policy controller are `nft` 1.0.9 or newer, `ip-full`, a Linux kernel with conntrack marks and policy routing, and CAP_NET_RAW only when active health probes are enabled. The engine itself has no network access and can be built without libpcap, Python or a regex runtime.
+
+## Quick start in an isolated namespace
+
+```sh
+./policy/flowloom-policy check examples/policy.conf
+./policy/flowloom-policy plan examples/policy.conf
+./policy/flowloom-policy nft examples/policy.conf
+```
+
+Use `apply` only after checking the generated plan on a disposable namespace. The default mode is observation. No command in the repository changes a real router unless an administrator explicitly invokes it with root privileges.
+
+## Design guarantees
+
+- Existing forwarding continues when observation, parsing or the UI is unavailable.
+- A decision is made once per eligible connection and stored in conntrack state.
+- Late application evidence can inform future connections. It cannot move an existing connection.
+- Unknown, ambiguous, shared-CDN and ECH cases remain explicit unknown results.
+- Detailed records are off by default and are bounded, local and exportable.
+- Rule updates are immutable generations with validation and rollback.
+- Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
+
+## Repository layout
+
+- `engine/` bounded protocol evidence parser and offline rules
+- `policy/` multi-WAN compiler and controller
+- `observer/` eBPF TCX source and loader contract
+- `app/` local control-plane integration
+- `ui/` LuCI and offline management interface
+- `openwrt/` package skeleton and init/ACL files
+- `tests/` deterministic synthetic tests and isolated test helpers
+- `docs/` architecture, resource budget, compatibility and verification notes
+
+## Privacy and licensing
+
+The repository contains only original source, synthetic examples and reproducible tests. Private firmware, router credentials, personal logs, paid feature libraries and third-party icons are excluded. Source files are GPL-2.0-only. Rule data shipped here is synthetic and is covered by the same license unless a file states otherwise.
+
+Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
+
+
+## Validation boundary
+
+The checked-in automated tests run on Windows with a strict MinGW C11 compiler, deterministic synthetic input, rule compilation, policy text generation and UI contract checks. The current workspace does not have a usable WSL distribution or a Linux nftables/QEMU execution for this new tree. `policy apply`/`reload`, TCX attachment, hardware offload visibility, and real C8 throughput remain unverified until the binaries are run in an isolated Linux router or VM. The project does not claim production support for those paths yet.

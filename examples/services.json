@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "services": [
+    {"id":1001,"name":"GitHub","category":"development","domains":["github.com","api.github.com"]},
+    {"id":1002,"name":"Feishu","category":"office","domains":["feishu.cn","settings-bd.feishu.cn"]},
+    {"id":1003,"name":"Doubao","category":"assistant","domains":["doubao.com","www.doubao.com"]},
+    {"id":2001,"name":"Tencent DNSPod","category":"dns","endpoints":["119.29.29.29:53/udp"]},
+    {"id":2002,"name":"Alibaba Public DNS","category":"dns","endpoints":["223.5.5.5:53/udp"]}
+  ]
+}

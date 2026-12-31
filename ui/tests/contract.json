@@ -1,0 +1,9 @@
+{
+  "rpc_object": "flowloom",
+  "read": ["status", "records", "policy", "settings", "catalog"],
+  "write": ["configure", "detail", "route"],
+  "detail_seconds": {"min": 0, "max": 604800},
+  "records_max_rows": 256,
+  "unknown_export": ["client", "dst", "port", "proto", "host", "id", "name", "reason", "evidence", "flows", "up_bytes", "down_bytes", "last"],
+  "semantics": {"last_zero": "unknown", "detail_zero": "clear_and_stop", "restart": "clear_detail", "disabled": "keep_settings_and_policy"}
+}

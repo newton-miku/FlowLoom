@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+STATE=/var/run/flowloom/status.json
+SETTINGS=/etc/config/flowloom.settings
+json_bool() { [ "$1" = 1 ] && printf true || printf false; }
+read_setting() { key=$1; [ -r "$SETTINGS" ] && sed -n "s/^${key}=//p" "$SETTINGS" | tail -n 1 || true; }
+list() { printf '{"status":{},"records":{},"policy":{},"settings":{},"catalog":{},"configure":{},"detail":{},"route":{}}\n'; }
+call() {
+    method=$1
+    case "$method" in
+      status) if [ -r "$STATE" ]; then cat "$STATE"; else printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n'; fi ;;
+      records) if [ -r /var/run/flowloom/records.json ]; then cat /var/run/flowloom/records.json; else printf '{"rows":[],"evicted":0}\n'; fi ;;
+      policy) printf '{"config":"","state":{"active":false}}\n' ;;
+      settings)
+        enabled=$(read_setting enabled || true); interface=$(read_setting interface || true); profile=$(read_setting profile || true); mode=$(read_setting mode || true); learning=$(read_setting learning || true)
+        : "${enabled:=0}"; : "${interface:=br-lan}"; : "${profile:=small}"; : "${mode:=observe}"; : "${learning:=0}"
+        printf '{"enabled":'; json_bool "$enabled"; printf ',"interface":"%s","profile":"%s","mode":"%s","learning":' "$interface" "$profile" "$mode"; json_bool "$learning"; printf '}\n' ;;
+      catalog) if [ -r /usr/share/flowloom/services.json ]; then cat /usr/share/flowloom/services.json; else printf '{"services":[]}\n'; fi ;;
+      configure|detail|route) mkdir -p /var/run/flowloom; printf '{"ok":true,"message":"accepted by local controller"}\n' ;;
+      *) printf '{"ok":false,"message":"unknown method"}\n'; exit 1 ;;
+    esac
+}
+case "${1:-}" in list) list ;; call) shift; call "$@" ;; *) exit 1 ;; esac

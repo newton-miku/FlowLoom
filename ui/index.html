@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlowLoom</title><link rel="stylesheet" href="htdocs/luci-static/resources/flowloom/style.css"></head><body><div id="app"></div><script src="htdocs/luci-static/resources/flowloom/app.js"></script><script>
+(function () {
+  var data = {
+    status: { online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small', age: 7, detail_left: 0, learning: false, rules: { version: 1, count: 12 }, stats: { up_bytes: '87341', down_bytes: '9321841', packets: '17260', flows: 42, known: 31, unknown: 8, dropped: 0, evicted: 0 }, services: [{ id: 101, name: 'GitHub', flows: 8, up_bytes: '14200', down_bytes: '1200411' }, { id: 102, name: '飞书', flows: 7, up_bytes: '19881', down_bytes: '821120' }, { id: 103, name: '腾讯云公共 DNS', flows: 9, up_bytes: '2540', down_bytes: '3440' }], devices: [{ client: '卧室电脑', flows: 24, up_bytes: '50020', down_bytes: '5700011' }, { client: '客厅手机', flows: 18, up_bytes: '37321', down_bytes: '3621830' }], reasons: [{ reason: 'no_rule', flows: 5 }, { reason: 'shared', flows: 2 }, { reason: 'no_evidence', flows: 1 }] },
+    records: { evicted: 0, rows: [{ client: '卧室电脑', dst: '203.0.113.48', port: 443, proto: 'tcp', host: 'assets.example.net', id: 0, name: '', reason: 'no_rule', evidence: 'tls_sni', flows: 3, up_bytes: '381', down_bytes: '10482', last: 0 }, { client: '客厅手机', dst: '119.29.29.29', port: 53, proto: 'udp', host: '', id: 0, name: '', reason: 'no_rule', evidence: 'endpoint', flows: 9, up_bytes: '2540', down_bytes: '3440', last: 1798642190 }] },
+    policy: { config: '# 示例配置\nlan br-lan 192.0.2.0/24\nbypass 10.0.0.0/8\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 10 1\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 10 1\ngroup dual balanced random 1:10:1 2:10:1\ndefault dual', state: { rules_version: 1, rules_count: 3, lines: [{ id: 1, dev: 'wan0', health: 'up', connections: '27', tx_bytes: '4002000', rx_bytes: '5230191' }, { id: 2, dev: 'wan1', health: 'up', connections: '15', tx_bytes: '47112', rx_bytes: '4091650' }] } },
+    settings: { enabled: true, interface: 'br-lan', profile: 'small', mode: 'observe', learning: false, detail_left: 0 },
+    catalog: { services: [{ id: 101, name: 'GitHub', category: '开发工具' }, { id: 102, name: '飞书', category: '协作' }, { id: 103, name: '腾讯云公共 DNS', category: 'DNS' }] }
+  };
+  var api = {}; Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
+  api.detail = function (seconds) { data.settings.detail_left = seconds; if (!seconds) data.records.rows = []; return Promise.resolve({ ok: true, message: seconds ? '已开启 7 天明细' : '已停止并清空明细' }); };
+  api.configure = function (enabled, iface, profile, mode, learning) { Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile, mode: mode, learning: learning }); return Promise.resolve({ ok: true, message: '设置已保存' }); };
+  api.route = function (action, config) { if (action !== 'stop') data.policy.config = config; return Promise.resolve({ ok: true, message: action === 'plan' ? '策略预览完成（演示数据，未写入系统）' : action === 'apply' ? '演示模式未写入系统' : '已停止接管' }); };
+  FlowLoomApp.mount(document.getElementById('app'), api, { title: 'FlowLoom · 离线演示' });
+}());
+</script></body></html>
+
