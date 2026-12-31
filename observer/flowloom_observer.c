@@ -3,8 +3,6 @@
 // It owns the BPF object's maps, forwards ring-buffer fragments over the
 // flowloomd AF_UNIX datagram ABI, and periodically publishes health counters.
 #define _GNU_SOURCE
-#include "abi.h"
-#include "event_abi.h"
 #ifdef __linux__
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
@@ -20,6 +18,10 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
+#endif
+#include "abi.h"
+#include "event_abi.h"
+#ifdef __linux__
 
 static volatile sig_atomic_t stop;
 static void on_signal(int sig) { (void)sig; stop = 1; }
