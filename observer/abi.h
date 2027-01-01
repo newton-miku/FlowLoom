@@ -18,6 +18,10 @@ typedef unsigned long long fl_u64;
 #define FL_BASE_NS FL_SECOND_NS
 #define FL_ASSEMBLY_NS (750ull * 1000000)
 #define FL_MAX_SAMPLE_NS (3ull * FL_SECOND_NS)
+/* A SYN candidate may need one bounded extra second for a delayed SYN-ACK.
+ * This applies only before the first client fragment and never to midstream
+ * or already established candidates. */
+#define FL_SLOW_SAMPLE_NS (4ull * FL_SECOND_NS)
 #define FL_GRACE_NS (100ull * 1000000)
 #define FL_UNTAGGED 65535u
 #define FL_INTERFACES 4u
@@ -64,7 +68,8 @@ struct fl_meter {
         fl_u32 stun;
     };
 };
-_Static_assert(FL_MAX_SAMPLE_NS <= 0xffffffffu && FL_MAX_SAMPLE_NS >= FL_BASE_NS,
+_Static_assert(FL_SLOW_SAMPLE_NS <= 0xffffffffu && FL_SLOW_SAMPLE_NS >= FL_MAX_SAMPLE_NS &&
+               FL_MAX_SAMPLE_NS >= FL_BASE_NS,
                "sample horizon must fit the relative timestamp");
 _Static_assert(FL_FRAGMENTS <= 15 && FL_INTERFACES <= 15 && FL_COPY_LIMIT <= 65535, "meter widths");
 
@@ -89,13 +94,39 @@ static inline __attribute__((always_inline)) int fl_may_sample(const struct fl_m
 static inline __attribute__((always_inline)) fl_u64 fl_cutoff_ns(const struct fl_meter *m)
 {
     if (fl_issued(m)) return m->sample_end_ns;
-    return fl_may_sample(m) ? FL_MAX_SAMPLE_NS : FL_BASE_NS;
+    /* UDP DNS state aliases sample_end_ns. Only read a provisional deadline
+     * from a still-eligible TCP handshake with a verified SYN-ACK. */
+    if (!fl_may_sample(m)) return FL_BASE_NS;
+    if (!(m->flags & FL_ACKED)) return FL_SLOW_SAMPLE_NS;
+    return m->sample_end_ns ? m->sample_end_ns : FL_MAX_SAMPLE_NS;
 }
 
 static inline __attribute__((always_inline)) int
 fl_sample_open(const struct fl_meter *m, fl_u64 now)
 {
     return fl_may_sample(m) && now >= m->born && now - m->born < fl_cutoff_ns(m);
+}
+
+/* Called only for a SYN-ACK in the open sampling window, under the meter
+ * lock. Retransmissions cannot move the deadline. A late valid SYN-ACK has
+ * at most one assembly interval left, bounded by the pre-ACK horizon. */
+static inline __attribute__((always_inline)) void
+fl_syn_ack(struct fl_meter *m, fl_u64 now, fl_u32 ack, fl_u32 seq, fl_u32 size)
+{
+    if (ack != m->client_seq || size ||
+        ((m->flags & FL_ACKED) && m->server_seq != seq + 1)) {
+        m->flags |= FL_LOST;
+        return;
+    }
+    if (m->flags & FL_ACKED) return;
+    fl_u64 age = now - m->born;
+    if (age > FL_MAX_SAMPLE_NS - FL_ASSEMBLY_NS) {
+        fl_u64 end = age + FL_ASSEMBLY_NS;
+        m->sample_end_ns = (fl_u32)(end > FL_SLOW_SAMPLE_NS ? FL_SLOW_SAMPLE_NS : end);
+    }
+    m->server_seq = seq + 1;
+    m->server_end = m->server_seq;
+    m->flags |= FL_ACKED;
 }
 
 static inline __attribute__((always_inline)) void

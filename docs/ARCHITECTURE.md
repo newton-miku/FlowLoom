@@ -19,14 +19,19 @@ samples and updates policy without holding packets for a verdict.
    An assigned WAN mark selects a routing table and is saved in conntrack.
 3. **Collect evidence.** In `observe` mode the observer samples TCP 443
    and 853, plus TCP 80 when HTTP is enabled. It checks the handshake
-   sequence numbers and samples the first 4,096 client byte positions in
-   the first second. Up to 12 fragments and 8,192 copied bytes including
-   overlaps allow the daemon to compare retransmissions. Per-CPU limits
-   still apply. UDP contributes endpoint metadata and
-   counters only. The daemon can identify a known DNS provider by IP,
-   protocol and port without learning which name the client queried.
-4. **Finish classification.** Once a flow is at least 1.1 seconds old, a
-   periodic scan can issue its `final` event. The daemon checks fragment
+   sequence numbers and samples the first 4,096 client byte positions.
+   Up to 12 fragments and 8,192 copied bytes including overlaps allow the
+   daemon to compare retransmissions. Per-CPU limits still apply. UDP
+   contributes endpoint metadata, counters and fixed-header diagnostics.
+   The daemon can identify a known DNS provider by IP, protocol and port
+   without learning which name the client queried.
+4. **Finish classification.** A new eligible SYN waits up to four seconds
+   for a valid SYN-ACK. Normally the first client fragment must arrive by
+   three seconds. A SYN-ACK after 2.25 seconds allows up to another 750 ms
+   from that reply, capped at four seconds from the original SYN. The
+   [observer](../observer/README.md#resource-limits) freezes the deadline
+   on the first fragment. A periodic scan issues the `final` event at
+   least 100 ms after the deadline. The daemon checks fragment
    sequence and overlap before matching TLS SNI or HTTP Host. Later
    cumulative `meter` updates change the byte counts for that generation.
    Missing or conflicting evidence can leave the connection unknown.

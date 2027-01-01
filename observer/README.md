@@ -88,7 +88,16 @@ those assumptions do not hold.
 
 Each flow is keyed by interface, VLAN, address family, transport, client
 and remote IPs and ports. Each generation has a cookie and monotonic start
-time. In the first second of an eligible handshake the kernel samples only
+time. The observer waits up to four seconds from a new eligible SYN for
+a valid SYN-ACK. Ordinarily it waits up to three seconds from that SYN
+for the first client fragment. Once the first fragment arrives, sampling
+ends 750 ms later, with a minimum of one second and maximum of three
+seconds from the SYN. A valid SYN-ACK after 2.25 seconds instead fixes
+the deadline at 750 ms from that reply or four seconds from the SYN,
+whichever comes first. Retransmissions cannot extend the deadline.
+Connections first seen midstream cannot enter this sampling path.
+
+The kernel samples only
 the first 4,096 positions of the client byte stream. It sends at most 12
 fragments and 8,192 bytes per flow including retransmissions. Each copy
 also counts against the per-CPU byte limit. The daemon checks every overlap
@@ -108,8 +117,9 @@ kernel, CPU count, daemon and rule image together when sizing a router.
 
 The loader drains fragments as they arrive. Once per second it aggregates
 all possible CPU counters and scans flow maps in locked batches of up to
-64, with a locked single-entry fallback. After a 1.1-second grace period
-it publishes a `final` event to close classification. Later byte changes
+64, with a locked single-entry fallback. At least 100 ms after the sampling
+deadline (1.1 seconds from the start at the earliest), it publishes a
+`final` event to close classification. Later byte changes
 produce cumulative `meter` events for the same generation. A quiet flow
 does not send repeated counters. The observer waits up to ten seconds for a
 daemon socket that is still being created, then exits with a socket error.

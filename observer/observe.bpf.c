@@ -255,15 +255,8 @@ INLINE int observe(struct __sk_buff *s, int down)
     if (down) m->down_bytes += len;
     else m->up_bytes += len;
     if (fl_sample_open(m, now)) {
-        if (down && (pkt.flags & (SYN|ACK|FIN|RST)) == (SYN|ACK)) {
-            if (pkt.ack!=m->client_seq || pkt.size ||
-                ((m->flags & FL_ACKED) && m->server_seq!=pkt.seq+1)) m->flags |= FL_LOST;
-            else if (!(m->flags & FL_ACKED)) {
-                m->server_seq = pkt.seq+1;
-                m->server_end = m->server_seq;
-                m->flags |= FL_ACKED;
-            }
-        }
+        if (down && (pkt.flags & (SYN|ACK|FIN|RST)) == (SYN|ACK))
+            fl_syn_ack(m, now, pkt.ack, pkt.seq, pkt.size);
         if (down && (m->flags & FL_ACKED) && pkt.size &&
             (pkt.flags & (SYN|ACK|RST)) == ACK) {
             fl_u32 end = pkt.seq + pkt.size;

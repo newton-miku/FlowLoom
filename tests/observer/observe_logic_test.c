@@ -9,10 +9,11 @@ static void deadlines_and_grace(void)
     struct fl_meter m = {.cookie=1, .born=start, .flags=FL_SAMPLE};
     assert(!fl_sample_open(&m, start - 1));
     assert(!fl_final_due(&m, start - 1));
-    assert(fl_sample_open(&m, start + 3000 * ms - 1));
-    assert(!fl_sample_open(&m, start + 3000 * ms));
-    assert(!fl_final_due(&m, start + 3100 * ms - 1));
-    assert(fl_final_due(&m, start + 3100 * ms));
+    /* A pre-ACK SYN candidate gets one bounded extra second. */
+    assert(fl_sample_open(&m, start + 4000 * ms - 1));
+    assert(!fl_sample_open(&m, start + 4000 * ms));
+    assert(!fl_final_due(&m, start + 4100 * ms - 1));
+    assert(fl_final_due(&m, start + 4100 * ms));
     m.flags |= FL_ACKED;
     assert(fl_sample_open(&m, start + 2999 * ms));
     assert(!fl_final_due(&m, start + 1100 * ms));
@@ -26,6 +27,62 @@ static void deadlines_and_grace(void)
     }
     m.cookie = 0;
     assert(!fl_final_due(&m, start + 4000 * ms));
+}
+
+static void delayed_syn_ack_sets_bounded_cutoff(void)
+{
+    const fl_u64 start = 7000000000ull, ms = 1000000ull;
+    const struct fl_meter fresh = {.cookie=1, .born=start, .flags=FL_SAMPLE, .client_seq=501};
+    const struct { fl_u64 age, end; } cases[] = {
+        {100 * ms, 3000 * ms}, {2250 * ms, 3000 * ms}, {2250 * ms + 1, 3000 * ms + 1},
+        {3045 * ms, 3795 * ms}, {3250 * ms, 4000 * ms}, {3999 * ms, 4000 * ms}
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        struct fl_meter m = fresh;
+        struct fl_health h = {0};
+        fl_set_peer(&m, 2);
+        fl_u64 now = start + cases[i].age;
+        assert(fl_sample_open(&m, now));
+        fl_syn_ack(&m, now, 501, 900, 0);
+        assert(m.flags == (FL_SAMPLE | FL_ACKED) && m.server_seq == 901 && m.server_end == 901);
+        assert(fl_peer(&m) == 2 && fl_issued(&m) == 0);
+        assert(fl_cutoff_ns(&m) == cases[i].end);
+        fl_syn_ack(&m, now + 1, 501, 900, 0);
+        assert(m.flags == (FL_SAMPLE | FL_ACKED) && fl_cutoff_ns(&m) == cases[i].end);
+        assert(fl_sample_ack_matches(&m, 901) && !fl_sample_ack_matches(&m, 902));
+        if (cases[i].end > FL_MAX_SAMPLE_NS) {
+            assert(fl_reserve_prefix(&m, &h, 0, 8, 100) == 8);
+            fl_set_sample_end(&m, now + 2);
+            assert(fl_cutoff_ns(&m) == cases[i].end);
+        }
+        fl_u64 end = start + cases[i].end;
+        assert(fl_sample_open(&m, end - 1));
+        assert(!fl_sample_open(&m, end));
+        assert(!fl_final_due(&m, end + FL_GRACE_NS - 1));
+        assert(fl_final_due(&m, end + FL_GRACE_NS));
+        assert(!fl_sample_open(&m, end + FL_GRACE_NS + 1));
+    }
+
+    struct fl_meter m = fresh;
+    fl_u64 now = start + 3045 * ms;
+    fl_syn_ack(&m, now, 502, 900, 0);
+    assert(m.flags == (FL_SAMPLE | FL_LOST) && !fl_sample_open(&m, now));
+    m = fresh;
+    fl_syn_ack(&m, now, 501, 900, 1);
+    assert(m.flags == (FL_SAMPLE | FL_LOST) && !fl_sample_open(&m, now));
+    m = fresh;
+    fl_syn_ack(&m, now, 501, 900, 0);
+    fl_syn_ack(&m, now + 1, 501, 901, 0);
+    assert((m.flags & FL_LOST) && !fl_sample_open(&m, now + 2));
+    assert(fl_cutoff_ns(&m) == FL_BASE_NS);
+    m = fresh;
+    fl_syn_ack(&m, now, 501, 900, 0);
+    m.flags |= FL_CLOSED;
+    assert(!fl_sample_open(&m, now + 1) && fl_final_due(&m, now + 1));
+
+    /* The DNS transaction ID and state overlap the TCP deadline in memory. */
+    m = (struct fl_meter){.cookie=1, .born=start, .dns={.id=0x1234, .state=FL_DNS_PENDING}};
+    assert(fl_cutoff_ns(&m) == FL_BASE_NS);
 }
 
 static void first_sample_fixes_deadline(void)
@@ -191,6 +248,7 @@ int main(void)
     stun_fixed_headers();
     deadlines_and_grace();
     first_sample_fixes_deadline();
+    delayed_syn_ack_sets_bounded_cutoff();
     first_fragment_requires_server_ack();
     later_ack_advance_keeps_sample_valid();
     ack_wraps_inside_server_window();
