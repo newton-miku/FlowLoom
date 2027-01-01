@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 5,
   "namespace": 4,
   "services": [
     {
@@ -744,6 +744,48 @@
           "id": 101210,
           "domain": "www.wechat.com",
           "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 101211,
+          "domain": "weixin.qq.com",
+          "match": "subdomains",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 101212,
+          "domain": "weixin.qq.com",
+          "match": "subdomains",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 101213,
+          "domain": "wx.qq.com",
+          "match": "subdomains",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 101214,
+          "domain": "wx.qq.com",
+          "match": "subdomains",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 101215,
+          "domain": "wechat.com",
+          "match": "subdomains",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 101216,
+          "domain": "wechat.com",
+          "match": "subdomains",
           "evidence": "http",
           "port": 80
         }
@@ -5323,11 +5365,62 @@
       ]
     },
     {
+      "id": 1127,
+      "name": "OOPZ",
+      "category": "社交",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 112701,
+          "domain": "oopz.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 112702,
+          "domain": "oopz.cn",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 112703,
+          "domain": "oopz.cn",
+          "match": "subdomains",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 112704,
+          "domain": "oopz.cn",
+          "match": "subdomains",
+          "evidence": "http",
+          "port": 80
+        }
+      ]
+    },
+    {
       "id": 2001,
       "name": "腾讯云 DNSPod",
       "category": "DNS",
       "learnable": false,
-      "rules": []
+      "rules": [
+        {
+          "id": 200107,
+          "domain": "dot.pub",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 853
+        },
+        {
+          "id": 200108,
+          "domain": "doh.pub",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
     },
     {
       "id": 2002,
@@ -5752,6 +5845,146 @@
       "address": "2606:4700:4700::1003",
       "protocol": "tcp",
       "port": 53,
+      "service": 2004
+    },
+    {
+      "id": 200209,
+      "address": "223.5.5.5",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2002
+    },
+    {
+      "id": 200210,
+      "address": "223.6.6.6",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2002
+    },
+    {
+      "id": 200211,
+      "address": "2400:3200::1",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2002
+    },
+    {
+      "id": 200212,
+      "address": "2400:3200:baba::1",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2002
+    },
+    {
+      "id": 200309,
+      "address": "8.8.8.8",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2003
+    },
+    {
+      "id": 200310,
+      "address": "8.8.4.4",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2003
+    },
+    {
+      "id": 200311,
+      "address": "2001:4860:4860::8888",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2003
+    },
+    {
+      "id": 200312,
+      "address": "2001:4860:4860::8844",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2003
+    },
+    {
+      "id": 200425,
+      "address": "1.1.1.1",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200426,
+      "address": "1.0.0.1",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200427,
+      "address": "2606:4700:4700::1111",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200428,
+      "address": "2606:4700:4700::1001",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200429,
+      "address": "1.1.1.2",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200430,
+      "address": "1.0.0.2",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200431,
+      "address": "2606:4700:4700::1112",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200432,
+      "address": "2606:4700:4700::1002",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200433,
+      "address": "1.1.1.3",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200434,
+      "address": "1.0.0.3",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200435,
+      "address": "2606:4700:4700::1113",
+      "protocol": "tcp",
+      "port": 853,
+      "service": 2004
+    },
+    {
+      "id": 200436,
+      "address": "2606:4700:4700::1003",
+      "protocol": "tcp",
+      "port": 853,
       "service": 2004
     }
   ]

@@ -1,6 +1,6 @@
 {
-  "base": 3,
-  "version": 4,
+  "base": 5,
+  "version": 6,
   "hosts": [
     {
       "id": 150001,

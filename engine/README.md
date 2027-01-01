@@ -31,7 +31,9 @@ python3 -B -S tools/rulec.py rules/services.json build/services.flr
 python3 -B -S tests/catalog_test.py
 ```
 
-The catalogue revision in the JSON is independent of the FLR1 file format.
+The built-in revision is 5 with 131 services, 639 host clauses and 66 public
+endpoint records. The catalogue revision in the JSON is independent of the
+FLR1 file format.
 The router maps the validated archive read-only. It needs no Python runtime.
 See [rule sources](../docs/RULE_SOURCES.md) and the [offline tools](tools/README.md)
 for the separate synthetic JSON, protobuf and DIDX exchange example.

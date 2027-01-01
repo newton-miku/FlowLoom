@@ -39,6 +39,16 @@ def main() -> None:
     assert owners[("api100-eeft-gateway-quic-v6-lf.feishu.cn", "exact", "tls", 443)] == {1002}
     assert not any(key[0] in {"log.zijieapi.com", "tpstelemetry.tencent.com"} for key in owners)
 
+    # WeChat uses explicit roots plus strict child-domain ownership. This must
+    # never widen to the parent qq.com or a look-alike suffix.
+    for host in ("weixin.qq.com", "wx.qq.com", "wechat.com"):
+        assert owners[(host, "subdomains", "tls", 443)] == {1012}
+        assert owners[(host, "subdomains", "http", 80)] == {1012}
+    assert owners[("oopz.cn", "subdomains", "tls", 443)] == {1127}
+    assert owners[("oopz.cn", "subdomains", "http", 80)] == {1127}
+    assert not any(key[0] in {"qq.com", "weixin.qq.com.invalid", "wx.qq.com.invalid"}
+                   and key[1] == "subdomains" for key in owners)
+
     assert any(
         rule["domain"] == "api.perplexity.ai"
         for service in services

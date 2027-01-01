@@ -28,15 +28,39 @@ opaque, versioned binary library with the documented FLR format.
 
 ## Reviewed revisions
 
-Revision 3 ships 130 services, 627 exact host conditions and 46 public DNS
-endpoint conditions. Revision 4 adds 109 exact TLS hosts on TCP 443, yielding
-736 host conditions and 46 endpoint conditions. Both use the same service
-IDs, names, categories and learning flags. Endpoint rules apply only to
-UDP/TCP 53. An encrypted DNS hostname requires a visible TLS ClientHello.
+Revision 5 ships 131 services, 639 host conditions and 66 public DNS endpoint
+conditions. The WeChat roots `weixin.qq.com`, `wx.qq.com` and `wechat.com`
+retain exact rules and add strict label-bounded child rules. OOPZ uses the
+same exact-plus-child form for `oopz.cn`. Revision 6 adds 109 exact TLS hosts
+on TCP 443, yielding 748 host conditions and 66 endpoint conditions. Endpoint
+rules cover public DNS UDP/TCP 53 and reviewed DoT TCP 853 destinations.
+An encrypted DNS hostname requires a visible TLS ClientHello.
 
-The following first-party sources were checked on 2027-01-01.
+The service catalogue gains OOPZ in revision 5. Install packages with the
+new built-in catalogue before applying revision 6. Older packages reject a
+different service catalogue during hot reload. All existing service metadata
+and the 109 additional exact TLS hosts from revision 4 are preserved.
+
+The following first-party sources were checked on 2027-01-01 UTC.
 The build runs offline and does not fetch upstream lists.
 
+* [Weixin](https://weixin.qq.com/), [WeChat Web](https://wx.qq.com/) and
+  [WeChat](https://www.wechat.com/) link to their service hosts. A match
+  denotes a WeChat service, including embedded pages and resources. It
+  cannot establish the client process or a QR scan. Other hosts under
+  `qq.com` such as `tajs.qq.com` are outside these rules.
+* [OOPZ](https://www.oopz.cn/) uses `oopz.cn` and subdomains. Both this
+  service and WeChat have learning disabled.
+* [Tencent DNSPod](https://cloud.tencent.com/document/product/302/110786)
+  lists `dot.pub` for DoT and `doh.pub` for DoH. These names only match
+  TLS on TCP 853 and 443 respectively. The conventional DNS addresses
+  are kept on port 53.
+* [Alibaba Cloud DNS](https://help.aliyun.com/zh/dns/what-is-public-dns),
+  [Google Public DNS](https://developers.google.com/speed/public-dns/docs/dns-over-tls)
+  and [Cloudflare DoT](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/)
+  inform the TCP 853 address list. An endpoint match gives the provider
+  when a handshake name is unavailable. A port alone cannot establish the
+  provider, protocol or query contents.
 * [Cloudflare resolver addresses](https://developers.cloudflare.com/1.1.1.1/ip-addresses/)
   and [Families](https://developers.cloudflare.com/1.1.1.1/setup/) cover
   the IPv4 and IPv6 Families resolvers and their encrypted DNS names.
@@ -55,12 +79,12 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-Reproduce the complete v4 candidate from the additive review file.
+Reproduce the complete v6 candidate from the additive review file.
 
 ```sh
-python3 -B -S engine/tools/update_rules.py --json .local/services-v4.json --flr .local/services-v4.flr
-./app/flowloomd --check-rules .local/services-v4.flr --compatible-with engine/build/services.flr
-python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v4.flr .local/services-v4.json
+python3 -B -S engine/tools/update_rules.py --json .local/services-v6.json --flr .local/services-v6.flr
+./app/flowloomd --check-rules .local/services-v6.flr --compatible-with engine/build/services.flr
+python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v6.flr .local/services-v6.json
 ```
 
 The router consumes a full FLR file. The JSON review file is a workstation

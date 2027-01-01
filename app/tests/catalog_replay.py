@@ -15,15 +15,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def domain_cases(services):
-    # All shipped hosts are exact. A deliberate change of match semantics
-    # needs its own positive and negative fixtures before it ships.
+    # Exercise both exact ownership and strict label-bounded suffix ownership.
+    # A child rule matches descendants, never the registered name itself or a
+    # string that merely ends in the registered name.
+    roots = {"weixin.qq.com": 1012, "wx.qq.com": 1012, "wechat.com": 1012, "oopz.cn": 1127}
     for service in services:
         for rule in service["rules"]:
-            assert rule["match"] == "exact", rule
             host = rule["domain"]
             port = rule["port"]
-            for name, sid in ((host, service["id"]), ("fl-test." + host, 0),
-                              (host + ".invalid", 0)):
+            if rule["match"] == "exact":
+                child_id = next((sid for root, sid in roots.items()
+                                 if host == root or host.endswith("." + root)), 0)
+                cases = ((host, service["id"]), ("fl-test." + host, child_id),
+                         (host + ".invalid", 0))
+            else:
+                assert rule["match"] == "subdomains", rule
+                assert roots.get(host) == service["id"]
+                cases = (("fl-test." + host, service["id"]),
+                         ("deep.fl-test." + host, service["id"]),
+                         ("not" + host, 0), (host + ".invalid", 0),
+                         ("fl-test." + host + ".invalid", 0))
+            for name, sid in cases:
                 if rule["evidence"] == "tls":
                     payload = client_hello(name)
                     evidence = "tls_sni"
@@ -34,11 +46,26 @@ def domain_cases(services):
                 yield ("198.51.100.20", "tcp", port, payload, name, sid, evidence)
 
 
+def no_sni_hello():
+    hello = bytearray(client_hello("example.com")[:52])
+    hello[3:5] = (len(hello) - 5).to_bytes(2, "big")
+    hello[6:9] = (len(hello) - 9).to_bytes(3, "big")
+    hello[50:52] = bytes(2)
+    return bytes(hello)
+
+
 def endpoint_cases(endpoints):
     for rule in endpoints:
         for port, sid in ((rule["port"], rule["service"]), (5353, 0)):
             yield (rule["address"], rule["protocol"], port, b"", "", sid,
                    "endpoint" if sid else "none")
+        if rule["port"] == 853:
+            assert rule["protocol"] == "tcp"
+            addr = rule["address"]
+            yield (addr, "udp", 853, b"", "", 0, "none")
+            yield (addr, "tcp", 853, no_sni_hello(), "", rule["service"], "endpoint")
+            other = "unlisted.example"
+            yield (addr, "tcp", 853, client_hello(other), other, 0, "tls_sni")
 
 
 def attribution_cases():
@@ -54,6 +81,23 @@ def attribution_cases():
         ("unlisted.doubao.com", 0), ("unlisted.tailscale.com", 0),
     ):
         yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
+    for host, sid in (
+        ("file2.wx.qq.com", 1012), ("res.wx.qq.com", 1012), ("szextshort.weixin.qq.com", 1012),
+        ("xtshort.weixin.qq.com", 1012), ("extshort.weixin.qq.com", 1012),
+        ("login.weixin.qq.com", 1012), ("open.weixin.qq.com", 1012), ("cs.help.wechat.com", 1012),
+        ("tajs.qq.com", 0), ("im.qq.com", 1013), ("v.qq.com", 1014),
+        ("other.qq.com", 0), ("notwx.qq.com", 0), ("login.weixin.qq.com.invalid", 0),
+        ("staticcdn.oopz.cn", 1127), ("not-oopz.cn", 0), ("oopz.cn.invalid", 0),
+    ):
+        yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
+        request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
+        yield (dst, "tcp", 80, request, host, sid, "http_host")
+    for host, sid in (("dot.pub", 2001), ("dns.alidns.com", 2002), ("dns.google", 2003),
+                      ("one.one.one.one", 2004), ("doh.pub", 0), ("oopz.cn", 0)):
+        yield (dst, "tcp", 853, client_hello(host), host, sid, "tls_sni")
+    for addr, sid in (("8.8.8.8", 2003), ("1.1.1.1", 2004), ("223.5.5.5", 2002),
+                      ("119.29.29.29", 0), (dst, 0)):
+        yield (addr, "tcp", 853, b"", "", sid, "endpoint" if sid else "none")
     # No inference from the DNS spelling, an adjacent port or a prior flow.
     yield (dst, "udp", 443, b"", "", 0, "none")
     yield (dst, "tcp", 853, client_hello(gateway), gateway, 0, "tls_sni")
@@ -79,10 +123,7 @@ def replay_gaps(run, rules, work):
         if issued:
             # A complete HTTP request without a Host field is unavailable when
             # HTTP is disabled, so use a ClientHello with an empty extension list.
-            hello = bytearray(client_hello("example.com")[:52])
-            hello[3:5] = (len(hello) - 5).to_bytes(2, "big")
-            hello[6:9] = (len(hello) - 9).to_bytes(3, "big")
-            hello[50:52] = b"\0\0"
+            hello = no_sni_hello()
             events.append(event(**key, event="fragment", ordinal=1, offset=0, fragment=hello.hex()))
         final = event(**key, event="final", issued=issued, flags=flags, up_bytes=1, down_bytes=2)
         meter = event(**key, event="meter", issued=issued, flags=flags, up_bytes=3, down_bytes=8)

@@ -103,10 +103,11 @@ excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
 from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
 
-The built-in v3 catalogue contains 130 services, 627 domain rules and
-46 public DNS endpoint rules. The signed v4 update adds 109 exact TLS hosts
-for the same services. See the [rule sources](docs/RULE_SOURCES.md) for
-coverage and the reproducible build procedure.
+The built-in v5 catalogue contains 131 services, 639 domain rules and
+66 public DNS endpoint rules. It includes strict child-domain ownership for
+the WeChat roots and OOPZ. The signed v6 update adds 109 exact TLS hosts for
+the same services. See the [rule sources](docs/RULE_SOURCES.md) for coverage
+and the reproducible build procedure.
 
 Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
 
