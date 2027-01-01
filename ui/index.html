@@ -219,6 +219,41 @@
   var api = {}, until = Date.now() + 3600 * 1000;
   var paged = !new URLSearchParams(location.search).has('legacy');
   if (paged) {
+    // Local-only fixtures exercise the same read/write separation as rpcd.
+    var rules = { supported: true, source: 'builtin', builtin_version: 2, version: 2, count: 102,
+      services: catalog.length, bytes: 16432, remote_version: 0, remote_bytes: 0, remote_count: 0,
+      available: false, auto: false, auto_running: false, busy: false, checked_at: 0, message: '' };
+    api.rule_status = function () { return Object.assign({}, rules); };
+    api.rule_update = function (action) {
+      if (action === 'check' || action === 'apply') {
+        Object.assign(rules, { remote_version: 3, remote_count: 127, remote_bytes: 19383, checked_at: now });
+        rules.message = rules.version === 2 ? '发现可用的新规则' : '已是最新规则';
+      }
+      if (action === 'apply' || action === 'restore') {
+        var restore = action === 'restore';
+        rules.version = restore ? 2 : 3;
+        rules.count = restore ? 102 : 127;
+        rules.bytes = restore ? 16432 : 19383;
+        rules.source = restore ? 'builtin' : 'external';
+        rules.message = restore ? '已恢复内置规则并暂停自动更新' : '已安装更新';
+        if (restore) rules.auto = rules.auto_running = false;
+        data.status.rules = { version: rules.version, count: rules.count };
+      }
+      if (action === 'auto_on' || action === 'auto_off') {
+        rules.auto = rules.auto_running = action === 'auto_on';
+        rules.message = rules.auto ? '已开启每天自动检查和更新' : '已暂停自动更新';
+      }
+      rules.available = rules.remote_version > rules.version;
+      return { ok: true };
+    };
+    data.wan_status = { supported: true, available: true, running: true, partial: true, degraded: false,
+      day: '2027-01-01', day_since_hm: '09:45', last_hm: '11:49', gaps: 0,
+      up_bytes: '7789067428', down_bytes: '35309774280', ports: [
+        { name: 'wan', up_bytes: '3000000000', down_bytes: '20200000000' },
+        { name: 'lan4', up_bytes: '4789067428', down_bytes: '15109774280' }
+      ] };
+    data.status.dns = { enabled: true, window_ms: 3000, requests: 1251, responses: 1227, matched: 1215,
+      timeout: 30, ambiguous: 2, filtered: 4, malformed: 1, unmatched: 7 };
     Object.assign(data.settings, { interface_default: false, detail_rows: 'auto',
       l0: { recommended: 1024, max: 2048, row_bytes: 504, total_kib: 512 * 1024, available_kib: 172 * 1024 } });
     Object.assign(data.status, { detail_paging: true, detail_capacity: 1024 });

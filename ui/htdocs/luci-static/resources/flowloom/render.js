@@ -786,11 +786,11 @@
   };
   App.prototype.updateRules = async function (action) {
     var info = this.ruleInfo;
-    if (!this.active || !this.canWrite || this.failed || this.state.tab !== 'rules' ||
+    if (!this.active || !this.canWrite || this.failed || this.refreshing || this.state.tab !== 'rules' ||
         !info || !info.supported || this.rulePending || this.rulePoll || info.busy === true ||
         typeof this.api.rule_update !== 'function' ||
         !['check', 'apply', 'auto_on', 'auto_off', 'restore'].includes(action)) return;
-    if (action === 'apply' && !info.available) return;
+    if (action === 'apply' && info.available !== true) return;
     if ((action === 'auto_on' && info.auto) || (action === 'auto_off' && !info.auto)) return;
     if (action === 'restore' && !scope.confirm('恢复内置规则并暂停自动更新？')) return;
     if (action === 'auto_on' && !scope.confirm('允许路由器每天联网检查并自动应用通过验证的规则？')) return;
@@ -847,6 +847,7 @@
       status = normalize(snapshot);
       var oldRules = self.state.status.rules, rules = status.rules;
       var cached = force !== true && self.page && rules && oldRules && oldRules.version === rules.version &&
+        oldRules.generation === rules.generation &&
         oldRules.count === rules.count && (self.state.catalog.services || []).length;
       var currentEpoch = status && status.device_epoch ? String(status.device_epoch) : '';
       inventoryChanged = currentEpoch !== String(self.state.status.device_epoch || '') ||
@@ -1418,6 +1419,12 @@
     var restoreCategory = focused && focused.matches && focused.matches('[data-fl-rule-category]');
     var restoreReason = focused && focused.matches && focused.matches('[data-fl-reason-group]') &&
       focused.getAttribute('data-fl-reason-group');
+    var ruleAction = focused && focused.matches && focused.matches('[data-fl-action^="rule-"]') &&
+      focused.getAttribute('data-fl-action');
+    var restoreUpdate = focused && focused.matches && focused.matches('[data-fl-update-status]');
+    var wanDetails = this.root.querySelector && this.root.querySelector('[data-fl-wan-ports]');
+    var wanOpen = wanDetails && wanDetails.open;
+    var wanFocus = focused && focused.matches && focused.matches('[data-fl-wan-ports] summary');
     var gapList = this.root.querySelector && this.root.querySelector('[data-fl-gaps]');
     var gapScroll = gapList ? gapList.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
@@ -1429,7 +1436,12 @@
       '<button type="button" class="fl-icon-button" data-fl-action="dismiss-notice" data-fl-notice-close ' +
       'aria-label="关闭提示">×</button></div>' + body + '</main><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
       (readonly ? '只读会话 · ' : '') + '快照年龄 ' + esc(duration(s.age)) + '</div></div>';
-    if (this.state.tab === 'overview') this.bindChart(restoreChart);
+    if (this.state.tab === 'overview') {
+      this.bindChart(restoreChart);
+      var ports = this.root.querySelector && this.root.querySelector('[data-fl-wan-ports]');
+      if (ports && wanOpen) ports.open = true;
+      if (ports && wanFocus) ports.querySelector('summary').focus({ preventScroll: true });
+    }
     if (this.state.tab === 'services' && this.root.querySelector) {
       this.filterDeviceList();
       var search = restoreSearch && this.root.querySelector('[data-fl-device-search]');
@@ -1448,6 +1460,11 @@
       if (category && category.focus) category.focus({ preventScroll: true });
       var group = restoreReason && this.root.querySelector('[data-fl-reason-group="' + restoreReason + '"]');
       if (group && group.focus) group.focus({ preventScroll: true });
+      if (ruleAction || restoreUpdate) {
+        var button = ruleAction && this.root.querySelector('[data-fl-action="' + ruleAction + '"]');
+        if (!button || button.disabled) button = this.root.querySelector('[data-fl-update-status]');
+        if (button) button.focus({ preventScroll: true });
+      }
       var nextGaps = this.root.querySelector('[data-fl-gaps]');
       if (nextGaps) nextGaps.scrollTop = gapScroll;
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
@@ -1822,6 +1839,43 @@
       '<details class="fl-device-more"><summary>设备与接入信息</summary><div class="fl-device-fields">' +
       fieldHtml + '</div></details><b>访问明细</b><div data-fl-access-panel>' + this.accessPanel() + '</div></section></dialog>';
   };
+  // Physical WAN deltas have their own clock and can include hardware
+  // forwarding. Never pass them into the application accounting model.
+  App.prototype.wanReference = function (loading, failed) {
+    if (typeof this.api.wan_status !== 'function') return '';
+    var w = this.wan || {}, pair = w.supported === true && w.available === true && !failed &&
+      M.bytePair && M.bytePair(w);
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(w.day) ? w.day : '';
+    function clock(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '—'; }
+    var marks = [];
+    if (w.running === false) marks.push('采样已停止');
+    if (w.partial === true) marks.push('非完整日');
+    if (w.gaps > 0) marks.push('中断 ' + num(w.gaps) + ' 次');
+    if (w.degraded === true) marks.push('计量降级');
+    var status = !w.supported || failed ? (w.failed || failed ? '暂时无法读取' : '当前版本不可用') :
+      !pair ? (w.running === false ? '采样未运行' : '等待有效样本') :
+      [day, clock(w.day_since_hm) + ' – ' + clock(w.last_hm)].filter(Boolean).join(' · ');
+    var title = pair && marks.length ? marks.join(' · ') : '独立参考，不计入识别率';
+    var ports = pair && Array.isArray(w.ports) ? w.ports.filter(function (port) {
+      return port && validIface(port.name);
+    }) : [];
+    var extra = ports.map(function (port) {
+      var traffic = M.bytePair(port);
+      return '<div><b>' + esc(port.name) + '</b><span>下载 ' + trafficValue(traffic && traffic.down) +
+        '</span><span>上传 ' + trafficValue(traffic && traffic.up) + '</span></div>';
+    }).join('');
+    var detail = '<div class="fl-wan-rows">' + extra + '</div>' +
+      '<p>按路由器当地时间统计外网端口，可能包含硬件加速流量。独立参考，不计入应用流量和识别率。</p>';
+    var values = [['合计', 'total'], ['下载', 'down'], ['上传', 'up']].map(function (row) {
+      return '<span class="fl-wan-number ' + row[1] + '">' + row[0] +
+        '<b>' + (loading ? skeleton() : trafficValue(pair ? pair[row[1]] : null)) + '</b></span>';
+    }).join('');
+    return '<details data-fl-wan-ports class="fl-card fl-wan"><summary><span class="fl-wan-time">' +
+      '<b>今日 WAN 流量</b><span>' + (loading ? skeleton() : esc(status)) + '</span></span>' +
+      '<span class="fl-wan-numbers">' + values + '</span>' +
+      '<span class="fl-wan-note' + (pair && marks.length ? ' warn' : '') + '">' +
+      (loading ? skeleton() : esc(title)) + '</span></summary>' + detail + '</details>';
+  };
   App.prototype.dashboardStatus = function (s, traffic) {
     var recognized = traffic && traffic.matched && traffic.unknown != null ?
       traffic.accounted.total - traffic.unknown : null;
@@ -1879,6 +1933,7 @@
       metric('上传', metricUp, accounted ? '按流计量 · 发送' : 'TCX 可见', 'upload') +
       metric('已识别占比', metricCoverage, coverageNote,
         traffic && traffic.coverage != null ? 'good' : 'attention', unknownAccess) + '</div>' +
+      this.wanReference(skeleton, failed) +
       '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + '</div><div>' + this.categoryBars(traffic, skeleton) + '</div></div>' +
       '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div><div>' +
       this.ranking('应用流量排行', traffic && traffic.apps) + '</div></div>' +
@@ -2188,6 +2243,65 @@
     var preview = this.preview ? '<div data-fl-preview>' + card('策略预览', '<pre class="fl-preview">' + esc(this.preview) + '</pre>') + '</div>' : '';
     return warning + this.heading('线路与分流', '新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover, '<button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button>') + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
   };
+  // Only the local manifest and scheduler state are read on page load.
+  // The configured on-disk rules can differ from those active in the daemon.
+  App.prototype.ruleUpdates = function () {
+    if (typeof this.api.rule_status !== 'function') return '';
+    var loading = this.state.loading, u = this.ruleInfo || {}, s = this.state.status;
+    var known = u.supported === true && !this.failed;
+    var job = this.rulePending || u.busy === true;
+    var broken = u.auto === true && u.auto_running === false;
+    var busy = job || !known || loading;
+    var auto = u.auto === true;
+    var state = !known ? '—' : broken ? '自动更新未运行' : auto ? '每日自动更新' : '自动更新已关';
+    var source = u.source === 'external' ? '已安装' : u.source === 'builtin' ? '内置' : '本地';
+    var local = known ? source + ' v' + num(u.version) + ' · ' + bytes(u.bytes) : '本地规则';
+    var remote = known && u.remote_version > 0 ? '远端 v' + num(u.remote_version) + ' · ' +
+      num(u.remote_count) + ' 条 · ' + bytes(u.remote_bytes) : '尚无远端信息';
+    var checked = known && u.checked_at > 0 ? '上次检查 ' + recordTime(u.checked_at) : '尚未检查';
+    var warning = this.ruleError || (u.result === 'error' && u.message) ||
+      (broken && '定时任务未运行，请暂停后重新开启自动更新。');
+    var rules = s.rules || {};
+    if (s.online && (rules.reload_error || (rules.version != null && known && rules.version !== u.version)))
+      warning = warning || '引擎尚未载入所选规则，请核对当前版本。';
+    var progress = { check: '正在检查更新…', apply: '正在验证并安装规则…', restore: '正在恢复内置规则…',
+      auto_on: '正在开启自动更新…', auto_off: '正在暂停自动更新…' };
+    var action = this.rulePending || u.action;
+    var message = !known ? (u.failed || this.failed ? '无法获取更新状态，请刷新重试。' : '当前管理组件不支持在线更新。') :
+      job ? (Object.prototype.hasOwnProperty.call(progress, action) ? progress[action] : '正在处理…') :
+      warning || u.message || (u.available ? '有可用更新' : '检查时由路由器联网获取签名清单。');
+    var controls = '';
+    if (this.canWrite && typeof this.api.rule_update === 'function') {
+      function button(name, label, disabled, primary) {
+        return '<button type="button" class="fl-button' + (primary ? ' primary' : '') +
+          '" data-fl-action="rule-' + name + '"' + (busy || disabled ? ' disabled' : '') + '>' + label + '</button>';
+      }
+      controls = '<div class="fl-update-actions">' +
+        button('check', '检查更新', false, !u.available) +
+        button('apply', '安装更新', u.available !== true, u.available === true) +
+        button(auto ? 'auto_off' : 'auto_on', auto ? '暂停自动更新' : '开启自动更新') +
+        button('restore', '恢复内置', u.source === 'builtin' && !auto && u.result !== 'error') + '</div>';
+    }
+    return '<div class="fl-update"><div class="fl-update-meta">' +
+      [local, remote, checked, state].map(function (text) {
+        return '<span title="' + esc(text) + '">' + (loading ? skeleton() : esc(text)) + '</span>';
+      }).join('') + '</div><div class="fl-update-bottom">' +
+      '<div tabindex="-1" data-fl-update-status role="status" class="' + ((!job && warning) || !known ? 'warn' : '') +
+      '">' + (loading ? skeleton() : esc(message)) + '</div>' + controls + '</div></div>';
+  };
+  App.prototype.dnsDiagnostics = function (status) {
+    var dns = status.dns || {}, loading = this.state.loading;
+    if (!loading && (this.failed || !status.dns || dns.enabled !== true || status.mode === 'count')) return '';
+    var items = [['可见请求', dns.requests], ['可见应答', dns.responses], ['已配对', dns.matched],
+      ['窗口内未见应答', dns.timeout], ['存在歧义', dns.ambiguous], ['已过滤', dns.filtered],
+      ['格式异常', dns.malformed], ['未配对应答', dns.unmatched]];
+    var windowSize = Number.isSafeInteger(dns.window_ms) && dns.window_ms > 0 ? dns.window_ms / 1000 + ' 秒' : '—';
+    return card('DNS 可见性 · UDP/53 <small>窗口 ' + windowSize + '</small>',
+      '<div class="fl-dns-values">' + items.map(function (row) {
+        return '<div><span>' + row[0] + '</span><b>' + (loading ? skeleton() : num(row[1])) + '</b></div>';
+      }).join('') + '</div><p>硬件加速或观察点位置可能导致应答不可见。窗口内未见应答不代表解析失败，配对结果也不能确定应用归属。</p>',
+      'fl-dns');
+  };
   App.prototype.rules = function () {
     var s = this.state.status || {}, r = s.rules || {}, loading = this.state.loading;
     var services = Array.isArray(this.state.catalog.services) ? this.state.catalog.services : [];
@@ -2212,12 +2326,12 @@
     return this.heading('规则与诊断', '查看本机规则库、观察损失和未识别原因。',
       '<span class="fl-sync" data-fl-refreshing>' + sync + '</span>') +
       card('当前规则库 <small>分流模块 ' + (available == null ? '—' : available ? '可用' : '未安装') + '</small>',
-        summary, 'fl-rule-summary') +
+        summary + this.ruleUpdates(), 'fl-rule-summary') +
       '<div class="fl-grid fl-rule-diagnostics">' + this.capacity(s, true) + this.gaps(s.gaps, true) + '</div>' +
       card('服务目录 <small data-fl-rule-count aria-live="polite">' +
         (loading ? '正在读取' : num(rows.length) + ' / ' + num(services.length) + ' 项') + '</small>',
         toolbar + '<div data-fl-rule-catalog tabindex="0" aria-label="服务列表">' + this.ruleCatalogRows(rows) + '</div>',
-        'fl-rule-catalog-card');
+        'fl-rule-catalog-card') + this.dnsDiagnostics(s);
   };
   App.prototype.budgetSummary = function (budget) {
     if (this.state.loading) return skeleton('75%') + '<br>' + skeleton('62%');
