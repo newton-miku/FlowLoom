@@ -94,8 +94,9 @@ fragments and 8,192 bytes per flow including retransmissions. Each copy
 also counts against the per-CPU byte limit. The daemon checks every overlap
 and counts identical positions only once. The first fragment must acknowledge
 the SYN-ACK exactly. Later ACKs can advance within observed server data,
-including across sequence-number wrap. UDP contributes counters and
-endpoint metadata only. No UDP application payload is copied.
+including across sequence-number wrap. For UDP, only endpoint metadata
+and counters leave the kernel. UDP/53 visibility uses six bytes from the
+fixed DNS header as described below.
 
 The observer owns a 64 KiB kernel event ring, one scratch value per possible
 CPU, a fixed-size hash map and a bounded userspace delivery cache. The cache
@@ -125,6 +126,35 @@ generation and last activity before deleting an expired entry. A packet can
 still race the final lookup and deletion. Table saturation, generation
 replacement, lost samples, cache eviction and socket congestion can all
 reduce accuracy. Forwarding continues independently.
+
+## DNS visibility
+
+In `observe` mode, UDP/53 reads the transaction ID, flags and question
+count. The diagnostic does not read question names or answers, emit DNS
+payloads, store resolver mappings, select WANs or infer applications. The
+ordinary endpoint classifier can still recognize the DNS provider from
+the destination address, transport and port. Standard detail recording,
+when enabled, retains that endpoint like any other flow.
+
+The observer keeps a single transaction slot inside each UDP flow's unused
+TCP sequence storage. A response can match only the same scoped tuple and
+ID within three seconds. Overlapping requests and immediate ID reuse are
+ambiguous. An ambiguous slot stays blocked until a full window has passed
+without another accepted request. This deliberately undercounts matches
+on multiplexed sockets. A reply with an error code can match. A match
+only measures packet visibility.
+
+`status.dns` contains cumulative counters for this observer. `requests` and
+`responses` cover accepted datagrams. `matched` and `unmatched` partition
+responses. `ambiguous` counts requests excluded from pairing. `timeout`
+counts pending requests with no matching visible reply before the deadline,
+including silent flows found by the normal meter scan. It can lag by a
+scan and a heartbeat. A late reply is unmatched. `filtered` includes
+direction mismatches, unsupported opcodes, truncated messages, question
+counts other than one and requests without map capacity. `malformed`
+covers limited header and minimum-length checks. No validation of the
+question or response body is attempted. `count` mode skips the DNS read,
+omits the DNS health fields and exposes zero counts with `enabled=false`.
 
 ## Visibility and verification
 

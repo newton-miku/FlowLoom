@@ -23,7 +23,7 @@ cache with two entries per flow slot. Each entry holds five 64-bit values.
 That costs 80 KiB, 320 KiB, 640 KiB or 5 MiB respectively. The kernel
 allocates a 64 KiB event ring, per-CPU scratch space and counters, plus
 the flow map. The [daemon](../app/flowloomd.c) maps the FLR read-only.
-The version 2 catalogue is 36,232 bytes. An archive size cap limits the
+The version 3 catalogue is 37,794 bytes. An archive size cap limits the
 file that can be opened. It does not reserve that much RAM at startup.
 
 `count` mode disables handshake copies, application identification and the
@@ -80,6 +80,21 @@ as synthetic final events. All four runs filled the detail window and
 reported two excess sample requests. The table reports resident memory
 after this load. The observed high-water marks matched those RSS readings.
 
+### Automatic detail capacity with DNS visibility and catalogue v3
+
+| Profile | Guest RAM / Linux MemTotal | Final events | Rows | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| tiny | 128 MiB / 94,664 KiB | 2,048 | 256 | 664 KiB | 1,508 KiB | 269,912 |
+| small | 256 MiB / 223,496 KiB | 8,192 | 512 | 1,636 KiB | 1,752 KiB | 810,584 |
+| medium | 512 MiB / 481,156 KiB | 16,384 | 1,024 | 3,008 KiB | 2,124 KiB | 1,531,480 |
+| large | 1 GiB / 996,488 KiB | 131,072 | 2,048 | 14,608 KiB | 6,608 KiB | 11,624,024 |
+
+DNS visibility reuses 16 bytes inside each 64-byte flow meter. The health
+map adds eight 64-bit counters per possible CPU. Each two-vCPU guest
+reported 128 more bytes of total BPF map charge than r11. The loader also
+keeps a userspace copy of the per-CPU counters. Process RSS can vary by
+several pages between runs and includes the catalogue change.
+
 ### Automatic detail capacity in r11
 
 | Profile | Guest RAM / Linux MemTotal | Final events | Rows | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
@@ -133,7 +148,7 @@ file-descriptor total has a different scope from the table above.
 
 ## Choosing a profile on a router
 
-The two tables use the same version 2 catalogue. Profile limits,
+The two historical baselines use the same version 2 catalogue. Profile limits,
 software revisions and available memory all affect the measured RSS.
 The live `stats.dropped` field counts observation events. It includes
 `health.limited`, `health.table_full`, `stats.rejected` and other observer

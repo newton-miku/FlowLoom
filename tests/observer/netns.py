@@ -373,6 +373,58 @@ def verify_timing(state, as_client):
         assert final["stats"]["flows"] == 4 and final["stats"]["rejected"] == 0, final
 
 
+def verify_dns(state, as_client):
+    """Test silent expiry and reuse on one socket without external DNS."""
+    with ExitStack() as stack:
+        daemon = start_daemon(stack, state)
+        observer = start_observer(stack, state / "events.sock")
+        ready(state, daemon, observer)
+        target = (SERVER, 53)
+        server = stack.enter_context(socket.socket(type=socket.SOCK_DGRAM))
+        server.settimeout(3)
+        server.bind(target)
+        with as_client():
+            client = stack.enter_context(socket.socket(type=socket.SOCK_DGRAM))
+            client.settimeout(3)
+            client.bind((CLIENT, 0))
+        peer = client.getsockname()
+        query = bytes.fromhex("123401000001000000000000") + b"\x07private\x04test\x00\x00\x01\x00\x01"
+        reply = query[:2] + b"\x81\x83" + query[4:]
+
+        def send(data, down=False):
+            a, b, dst, src = (server, client, peer, target) if down else (client, server, target, peer)
+            a.sendto(data, dst)
+            assert b.recvfrom(512) == (data, src)
+
+        def snapshot(**expected):
+            return checked(state / "status.json", lambda s: all(
+                s["dns"][k] == v for k, v in expected.items()), daemon, observer, timeout=12)
+
+        send(reply, True)  # no request
+        send(query[:8])    # short
+        send(reply)        # QR does not match direction
+        send(query)
+        snapshot(timeout=1, unmatched=1, malformed=1, filtered=1)
+        send(reply, True)  # late response moves the same timeout to the kernel total
+        send(query)
+        send(reply, True)
+        send(query)        # reuse after success within the same window
+        send(reply, True)
+        observed = snapshot(requests=3, responses=4, matched=1, unmatched=3, ambiguous=1)
+        # Wait beyond the next timeout scan. No stale pending state or double count.
+        final = checked(state / "status.json", lambda s: s["uptime"] >= observed["uptime"] + 4,
+                        daemon, observer)
+        assert final["dns"] == dict(enabled=True, window_ms=3000, requests=3, responses=4,
+                                    matched=1, timeout=1, ambiguous=1, filtered=1,
+                                    malformed=1, unmatched=3), final
+        assert final["stats"]["known"] == 0 and final["stats"]["flows"] == 1, final
+        assert final["stats"]["rejected"] == final["stats"]["dropped"] == 0, final
+        assert not (state / "learn.txt").read_bytes()
+        rows = json.loads((state / "records.json").read_bytes())["rows"]
+        assert len(rows) == 1 and not rows[0]["host"] and not rows[0]["id"], rows
+        print("TCX DNS passed: silent timeout, late reply, duplicate ID, no name or inference")
+
+
 def verify_count(path, as_client):
     # Inspect the wire directly. A count-only daemon ignoring fragments would
     # not prove that payload never left the kernel in this mode.
@@ -468,6 +520,7 @@ def main():
         verify_timing(Path(td) / "timing", as_client)
         if sys.argv[1:] == ["--timing"]:
             return
+        verify_dns(Path(td) / "dns", as_client)
         verify_observation(Path(td) / "state", as_client)
         verify_count(Path(td) / "count.sock", as_client)
 
