@@ -61,10 +61,33 @@ static void reset_result(struct flowloom_result *out)
     out->reason = FLOWLOOM_REASON_NONE;
 }
 
+/* Preserve the query result locally until all framing checks pass. The TLS
+ * name can point into a temporary buffer when the hello spans records. */
+struct host_lookup {
+    const struct flowloom_engine *engine;
+    struct flowloom_result *result;
+    struct didx_result match;
+    int decision;
+};
+
+static int resolve_host(struct host_lookup *q, const uint8_t *s, size_t n)
+{
+    const struct flowloom_engine *e = q->engine;
+    struct flowloom_result *out = q->result;
+    if (!e->rules || !e->port) {
+        q->decision = DIDX_MISS;
+        return didx_normalize(out->host, (const char *)s, n) != 0;
+    }
+    unsigned evidence = out->protocol == FLOWLOOM_PROTO_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP;
+    q->decision = didx_resolve(e->rules, (const char *)s, n, evidence, e->port,
+                               &q->match, out->host);
+    return q->decision != DIDX_INVALID;
+}
+
 /* Parsers return 1 for a valid hostname, 0 for an incomplete prefix and
  * -1 for a terminal miss. Malformed input is the default terminal reason. */
 static int parse_tls_client_hello(const uint8_t *b, size_t n,
-                                  char host[FLOWLOOM_MAX_HOST + 1u],
+                                  struct host_lookup *lookup,
                                   uint16_t *reason)
 {
     if (n < 4u || b[0] != 1u || read_be24(b + 1u) != n - 4u) return -1;
@@ -113,7 +136,7 @@ static int parse_tls_client_hello(const uint8_t *b, size_t n,
         *reason = FLOWLOOM_REASON_NO_EVIDENCE;
         return -1;
     }
-    return didx_normalize(host, (const char *)name, name_len) ? 1 : -1;
+    return resolve_host(lookup, name, name_len) ? 1 : -1;
 }
 
 /* Distinguish an impossible TLSPlaintext length from a valid record that
@@ -134,7 +157,7 @@ static int tls_record(const uint8_t *b, size_t n, size_t remaining, uint16_t *re
 /* Only a split ClientHello needs scratch storage. Each record consumes
  * five bytes of the same budget, even when it splits the handshake header. */
 static int parse_split_hello(const uint8_t *b, size_t n,
-                             char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+                             struct host_lookup *lookup, uint16_t *reason)
 {
     uint8_t hello[FLOWLOOM_MAX_HANDSHAKE];
     size_t copied = 0, remaining = sizeof(hello);
@@ -147,7 +170,7 @@ static int parse_split_hello(const uint8_t *b, size_t n,
         if (copied >= 4u) {
             size_t total = 4u + read_be24(hello + 1u);
             if (total <= copied)
-                return parse_tls_client_hello(hello, copied, host, reason);
+                return parse_tls_client_hello(hello, copied, lookup, reason);
             if (total - copied + 5u > remaining) {
                 *reason = FLOWLOOM_REASON_BUDGET;
                 return -1;
@@ -160,7 +183,7 @@ static int parse_split_hello(const uint8_t *b, size_t n,
 }
 
 static int parse_tls_sni(const uint8_t *b, size_t n,
-                         char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+                         struct host_lookup *lookup, uint16_t *reason)
 {
     int size = tls_record(b, n, FLOWLOOM_MAX_HANDSHAKE, reason);
     if (size <= 0) return size;
@@ -168,14 +191,14 @@ static int parse_tls_sni(const uint8_t *b, size_t n,
     if (size >= 4) {
         size_t total = 4u + read_be24(b + 6u);
         if (total <= (size_t)size)
-            return parse_tls_client_hello(b + 5u, (size_t)size, host, reason);
+            return parse_tls_client_hello(b + 5u, (size_t)size, lookup, reason);
         if (total + 10u > FLOWLOOM_MAX_HANDSHAKE) {
             *reason = FLOWLOOM_REASON_BUDGET;
             return -1;
         }
     }
     if (n == 5u + (size_t)size) return 0;
-    return parse_split_hello(b, n, host, reason);
+    return parse_split_hello(b, n, lookup, reason);
 }
 
 static int http_token(uint8_t c)
@@ -185,7 +208,7 @@ static int http_token(uint8_t c)
 }
 
 static int http_authority(const uint8_t *value, const uint8_t *end,
-                          char host[FLOWLOOM_MAX_HOST + 1u])
+                          struct host_lookup *lookup)
 {
     while (value < end && (*value == ' ' || *value == '\t')) ++value;
     while (end > value && (end[-1] == ' ' || end[-1] == '\t')) --end;
@@ -200,13 +223,13 @@ static int http_authority(const uint8_t *value, const uint8_t *end,
         if (!port) return 0;
         end = colon;
     }
-    return didx_normalize(host, (const char *)value, (size_t)(end - value)) != 0;
+    return resolve_host(lookup, value, (size_t)(end - value));
 }
 
 /* Only HTTP/1.1 origin-form requests. Scan one line at a time so neither
  * request targets nor message bodies can supply a Host field. */
 static int parse_http_host(const uint8_t *b, size_t n,
-                           char host[FLOWLOOM_MAX_HOST + 1u], uint16_t *reason)
+                           struct host_lookup *lookup, uint16_t *reason)
 {
     size_t first_end = 0;
     while (first_end + 1u < n &&
@@ -249,7 +272,7 @@ static int parse_http_host(const uint8_t *b, size_t n,
         if (colon - line == 4u && tolower(b[line]) == 'h' &&
             tolower(b[line + 1u]) == 'o' && tolower(b[line + 2u]) == 's' &&
             tolower(b[line + 3u]) == 't') {
-            if (seen_host || !http_authority(b + colon + 1u, b + end, host)) return -1;
+            if (seen_host || !http_authority(b + colon + 1u, b + end, lookup)) return -1;
             seen_host = 1;
         }
         line = end + 2u;
@@ -303,7 +326,7 @@ int flowloom_engine_feed(struct flowloom_engine *e, uint32_t offset,
 
 int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_result *out)
 {
-    char host[FLOWLOOM_MAX_HOST + 1u] = {0};
+    struct host_lookup lookup;
     uint16_t reason = FLOWLOOM_REASON_NONE;
     uint8_t protocol;
     int parsed;
@@ -332,16 +355,21 @@ int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_resu
     if (protocol == FLOWLOOM_PROTO_NONE && e->max_end)
         protocol = e->bytes[0] == 22u ? FLOWLOOM_PROTO_TLS : FLOWLOOM_PROTO_HTTP;
     out->protocol = protocol;
+    lookup.engine = e;
+    lookup.result = out;
     if (protocol == FLOWLOOM_PROTO_TLS)
-        parsed = parse_tls_sni(e->bytes, e->max_end, host, &reason);
+        parsed = parse_tls_sni(e->bytes, e->max_end, &lookup, &reason);
     else if (protocol == FLOWLOOM_PROTO_HTTP)
-        parsed = parse_http_host(e->bytes, e->max_end, host, &reason);
+        parsed = parse_http_host(e->bytes, e->max_end, &lookup, &reason);
     else if (protocol == FLOWLOOM_PROTO_NONE)
         parsed = 0;
     else {
         reason = FLOWLOOM_REASON_UNSUPPORTED;
         parsed = -1;
     }
+    /* A malformed/duplicate HTTP field can follow a valid provisional Host.
+     * Reject the entire message, including any residual name bytes. */
+    if (parsed <= 0) memset(out->host, 0, sizeof(out->host));
     if (parsed < 0) {
         out->status = FLOWLOOM_UNKNOWN;
         out->reason = reason == FLOWLOOM_REASON_NONE ? FLOWLOOM_REASON_MALFORMED : reason;
@@ -358,20 +386,18 @@ int flowloom_engine_result(const struct flowloom_engine *e, struct flowloom_resu
         return out->status;
     }
     out->evidence = protocol == FLOWLOOM_PROTO_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP;
-    (void)memcpy(out->host, host, sizeof(out->host));
     if (e->rules == NULL) {
         out->learnable = 1u;
         out->status = FLOWLOOM_IDENTIFIED;
         return out->status;
     }
     {
-        struct didx_result match = {0};
-        int query = didx_lookup(e->rules, host, strlen(host), out->evidence, e->port, &match);
+        int query = lookup.decision;
         if (query == DIDX_HIT) {
             out->status = FLOWLOOM_IDENTIFIED;
             out->learnable = 1u;
-            out->app_id = match.app_id;
-            out->rule_id = match.rule_id;
+            out->app_id = lookup.match.app_id;
+            out->rule_id = lookup.match.rule_id;
         } else if (query == DIDX_CONFLICT) {
             out->status = FLOWLOOM_CONFLICT;
             out->reason = FLOWLOOM_REASON_RULE_CONFLICT;

@@ -265,7 +265,10 @@ int fl_buffer(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
     if (!h->initialized) {
         /* Endpoint-only FLR files have an empty domain view. Keep parsing the
          * handshake so a valid hostname yields no_rule rather than malformed. */
-        flowloom_engine_init(&h->core, &r->file.view, protocol, port);
+        /* The slot is already zeroed by the caller or fl_clear(). */
+        h->core.rules = &r->file.view;
+        h->core.protocol_hint = protocol;
+        h->core.port = port;
         h->initialized = 1;
     } else if (h->core.rules != &r->file.view || h->core.protocol_hint != protocol ||
                h->core.port != port) {
@@ -311,17 +314,16 @@ int fl_host(const struct fl_rules *r, const char *host, size_t len, uint16_t por
         return reset_result(out, -1);
 
     reset_result(out, FL_UNKNOWN);
-    size_t n = didx_normalize(out->host, host, len);
-    if (!n) {
+    struct didx_result match;
+    int rc = didx_resolve(&r->file.view, host, len,
+                          evidence == FL_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP,
+                          port, &match, out->host);
+    if (rc == DIDX_INVALID) {
+        memset(out->host, 0, sizeof(out->host));
         strcpy(out->reason, "malformed");
         return out->status;
     }
     strcpy(out->evidence, evidence == FL_TLS ? "tls_sni" : "http_host");
-    struct didx_result match;
-    int rc = r->file.view.entry ?
-        didx_lookup(&r->file.view, out->host, n,
-                    evidence == FL_TLS ? DIDX_TLS_TCP : DIDX_HTTP_TCP, port, &match) :
-        DIDX_MISS;
     if (rc == DIDX_HIT) {
         out->status = FL_HIT;
         out->service_id = match.app_id;

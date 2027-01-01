@@ -199,18 +199,18 @@ static inline int decide(const struct didx *d,const byte *e,u32 kind,
 }
 
 static inline int query(const struct didx *d,const char *host,size_t len,
-                        u32 evidence,u32 port,struct didx_result *out,unsigned method) {
+                        u32 evidence,u32 port,struct didx_result *out,unsigned method,byte *s) {
     if (!out) return DIDX_INVALID;
     out->app_id=out->rule_id=0;
     if (!host || !d || !d->entry || !d->hosts || !port || port>65535 ||
         (evidence!=1 && evidence!=2))
         return DIDX_INVALID;
-    byte s[253];
     u32 full=0;
     struct cuts cuts;
     cuts.used=0;
     u32 n=canonical((const byte *)host,len,s,method==HASH?&full:NULL,
                     method==HASH && d->children?&cuts:NULL);
+    s[n]=0;
     if (!n) return DIDX_INVALID;
     const byte *e=NULL;
 #ifdef DIDX_COMPARE
@@ -246,13 +246,31 @@ static inline int query(const struct didx *d,const char *host,size_t len,
     return DIDX_MISS;
 }
 
+int didx_resolve(const struct didx *d,const char *host,size_t len,
+                 u32 evidence,u32 port,struct didx_result *out,char normalized[254]) {
+    if (!normalized) return DIDX_INVALID;
+    if (!host || !d || !out || !port || port>65535 ||
+        (evidence!=DIDX_TLS_TCP && evidence!=DIDX_HTTP_TCP)) {
+        normalized[0]=0;
+        if (out) out->app_id=out->rule_id=0;
+        return DIDX_INVALID;
+    }
+    if (!d->entry || !d->hosts) {
+        out->app_id=out->rule_id=0;
+        return didx_normalize(normalized,host,len)?DIDX_MISS:DIDX_INVALID;
+    }
+    return query(d,host,len,evidence,port,out,HASH,(byte *)normalized);
+}
+
 int didx_lookup(const struct didx *d,const char *host,size_t len,
                 u32 evidence,u32 port,struct didx_result *out) {
-    return query(d,host,len,evidence,port,out,HASH);
+    byte s[254];
+    return query(d,host,len,evidence,port,out,HASH,s);
 }
 #ifdef DIDX_COMPARE
 int didx_compare(const struct didx *d,const char *host,size_t len,
                  u32 evidence,u32 port,struct didx_result *out,unsigned method) {
-    return query(d,host,len,evidence,port,out,method);
+    byte s[254];
+    return query(d,host,len,evidence,port,out,method,s);
 }
 #endif

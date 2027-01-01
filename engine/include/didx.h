@@ -36,6 +36,13 @@ uint32_t didx_crc32(const uint8_t *image, size_t size);
 int didx_lookup(const struct didx *view, const char *host, size_t len,
                 uint32_t evidence, uint32_t port, struct didx_result *out);
 
+/* Same query with the canonical host returned in a 254-byte buffer.
+ * For an endpoint-only view (no entries), validate and return DIDX_MISS.
+ * DIDX_INVALID leaves an empty string. */
+int didx_resolve(const struct didx *view, const char *host, size_t len,
+                 uint32_t evidence, uint32_t port, struct didx_result *out,
+                 char normalized[254]);
+
 #ifdef DIDX_COMPARE
 int didx_compare(const struct didx *view, const char *host, size_t len,
                  uint32_t evidence, uint32_t port, struct didx_result *out,

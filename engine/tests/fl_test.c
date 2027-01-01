@@ -54,6 +54,43 @@ static void test_rules(const struct fl_rules *rules)
     assert(fl_service_at(rules, 0u, &service) == 1 && service.service_id == 1001u);
 }
 
+static void test_resolve_fast_path(const struct fl_rules *rules)
+{
+    static const struct {
+        const char *input;
+        const char *normalized;
+        int evidence;
+        uint16_t port;
+        int status;
+    } cases[] = {
+        {"API.GITHUB.COM.", "api.github.com", DIDX_TLS_TCP, 443u, DIDX_HIT},
+        {"deep.login.weixin.qq.com", "deep.login.weixin.qq.com",
+         DIDX_TLS_TCP, 443u, DIDX_HIT},
+        {"unlisted.example", "unlisted.example", DIDX_TLS_TCP, 443u, DIDX_MISS},
+        {"wechat.com.invalid", "wechat.com.invalid", DIDX_TLS_TCP, 443u, DIDX_MISS},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        char normalized[254] = {0};
+        struct didx_result fast = {0}, ordinary = {0};
+        int a = didx_resolve(&rules->file.view, cases[i].input,
+                             strlen(cases[i].input), cases[i].evidence,
+                             cases[i].port, &fast, normalized);
+        int b = didx_lookup(&rules->file.view, cases[i].input,
+                            strlen(cases[i].input), cases[i].evidence,
+                            cases[i].port, &ordinary);
+        assert(a == cases[i].status && b == a);
+        assert(strcmp(normalized, cases[i].normalized) == 0);
+        assert(fast.app_id == ordinary.app_id && fast.rule_id == ordinary.rule_id);
+    }
+    {
+        char normalized[254] = {'x'};
+        struct didx_result out = {1u, 1u};
+        assert(didx_resolve(&rules->file.view, "bad host", 8u,
+                            DIDX_TLS_TCP, 443u, &out, normalized) == DIDX_INVALID);
+        assert(normalized[0] == 0u && out.app_id == 0u && out.rule_id == 0u);
+    }
+}
+
 static void test_fragmented(const struct fl_rules *rules)
 {
     const char request[] = "GET / HTTP/1.1\r\nHost: api.github.com:443\r\n\r\n";
@@ -143,6 +180,7 @@ int main(int argc, char **argv)
     if (argc != 2) { fprintf(stderr, "usage: %s /services.flr\n", argv[0]); return 2; }
     assert(fl_rules_open(&rules, argv[1], 1u << 20));
     test_rules(&rules);
+    test_resolve_fast_path(&rules);
     test_fragmented(&rules);
     test_bad_inputs(&rules);
     test_terminal_results(&rules);
