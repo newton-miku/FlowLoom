@@ -52,7 +52,8 @@ function harness() {
   const rpc = {
     declare(definition) {
       const { object, method, params, reject } = definition;
-      assert.equal(object, contract.rpc_object);
+      assert.ok(object === contract.rpc_object ||
+        (object === 'luci-rpc' && method === 'getNetworkDevices'));
       assert.equal(reject, true);
       assert.ok(!declared.has(method));
       declared.set(method, Array.from(params));
@@ -80,12 +81,13 @@ function harness() {
 
 async function main() {
   const { L, view, requested, removed, declared, called, timers } = harness();
-  const methods = [...contract.read, ...contract.write];
+  const methods = [...contract.read, ...contract.write, 'getNetworkDevices'];
   assert.deepEqual([...declared.keys()].sort(), methods.sort());
   for (const method of methods) {
     const params = { configure: contract.configure_params, route: ['action', 'config'], detail: ['seconds'] };
     assert.deepEqual(declared.get(method), params[method] || [], method);
   }
+  assert.equal(declared.get('getNetworkDevices').length, 0);
   const first = view.load();
   assert.equal(first, view.load());
   await assert.rejects(first, /无法加载 FlowLoom 资源 model\.js/);

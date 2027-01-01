@@ -15,7 +15,7 @@ const roots = [];
 const baseclass = { extend(obj) { return obj; } };
 const view = { extend(obj) { return obj; } };
 const rpc = { declare(def) {
-  assert.equal(def.object, 'flowloom');
+  assert.ok(def.object === 'flowloom' || (def.object === 'luci-rpc' && def.method === 'getNetworkDevices'));
   assert.equal(def.reject, true);
   calls.push({ method: def.method, params: def.params || [] });
   return function () {};
@@ -56,5 +56,5 @@ for (const name of names) {
 }
 
 assert.deepEqual(calls.map(x => x.method),
-  ['status', 'devices', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
+  ['status', 'getNetworkDevices', 'devices', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
 console.log('Native LuCI page factory and six view entry points passed');

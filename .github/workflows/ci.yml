@@ -105,11 +105,16 @@ jobs:
         run: |
           make policy
           python3 -B ui/tests/check.py
+          python3 -B -S tools/build_icons.py --check
+          python3 -B -S ui/tests/install_icons_test.py
           node ui/tests/loader_test.js
           node ui/tests/detail_test.js
           node ui/tests/dashboard_test.js
           node ui/tests/icons_test.js
           node ui/tests/identity_test.js
+          node ui/tests/settings_test.js
+          node ui/tests/theme_test.js
+          node ui/tests/access_test.js
           python3 -B ui/tests/devices_test.py
           node ui/tests/native_pages_test.js
           node ui/tests/policy_builder.js

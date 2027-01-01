@@ -91,6 +91,22 @@
     previous = totals;
     return device;
   });
+  // The daemon accounts per address. Split the desktop counters across three
+  // client IDs while preserving the original device totals exactly.
+  var desktop = Object.assign({}, devices[0]);
+  function desktopAddress(client, ip, percent) {
+    var row = { client: client };
+    ['flows', 'up_bytes', 'down_bytes'].forEach(function (field) {
+      var part = Math.round(Number(desktop[field]) * percent / 100);
+      var rest = Number(devices[0][field]) - part;
+      row[field] = field === 'flows' ? part : String(part);
+      devices[0][field] = field === 'flows' ? rest : String(rest);
+    });
+    devices.push(row);
+    inventory.push(Object.assign({}, inventory[0], { client: client, ip: ip }));
+  }
+  desktopAddress('device-009', '2001:db8:10::10', 30);
+  desktopAddress('device-010', 'fd00:10::10', 8);
 
   // One-minute sample, oldest first. Each pair contains up/down MiB per second.
   var rates = [
@@ -103,7 +119,7 @@
   ].map(function (pair, i) { return [(59 - i) * 1000, bytes(pair[0]), bytes(pair[1])]; });
 
   var data = {
-    devices: { device_epoch: "1-1", devices: inventory },
+    devices: { device_epoch: '1-1', interface: 'br-lan', devices: inventory },
     status: {
       device_epoch: "1-1",
       online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small',
@@ -113,6 +129,12 @@
     },
     settings: { enabled: true, interface: 'br-lan', profile: 'small', mode: 'observe',
       learning: false, http: false },
+    interfaces: {
+      'br-lan': { name: 'br-lan', bridge: true, up: true, devtype: 'bridge' },
+      'lan1': { name: 'lan1', up: true, master: 'br-lan', devtype: 'dsa' },
+      'wlan1': { name: 'wlan1', up: true, wireless: true, master: 'br-lan', devtype: 'ethernet' },
+      'pppoe-wan': { name: 'pppoe-wan', up: true, devtype: 'ppp' }
+    },
     catalog: { services: catalog },
     policy: {
       config: '# 示例配置\nlan br-lan 192.0.2.0/24\nbypass 10.0.0.0/8\nwan 1 telecom wan0 198.51.100.1 198.51.100.2 0.0.0.0/0 10 1\nwan 2 mobile wan1 203.0.113.1 203.0.113.2 0.0.0.0/0 10 1\ngroup dual balanced random 1:10:1 2:10:1\ndefault dual',
@@ -122,24 +144,65 @@
       ] }
     }
   };
-  var samples = [
-    { client: '卧室电脑', dst: '203.0.113.48', sport: 50002, port: 443, proto: 'tcp',
-      host: 'assets.example.net', id: 0, name: '', reason: 'no_rule', gap: '', evidence: 'tls_sni',
-      flows: 1, up_bytes: '381', down_bytes: '10482', last: 0 },
-    { client: '客厅手机', dst: '119.29.29.29', sport: 61000, port: 53, proto: 'udp',
-      host: '', id: 2001, name: '腾讯云 DNSPod', reason: 'none', gap: '', evidence: 'endpoint',
-      flows: 1, up_bytes: '94', down_bytes: '212', last: 1798642190 }
-  ];
-  samples.push(Object.assign({}, samples[0], { sport: 50003 }));
-  var unclassified = { client: '客厅手机', dst: '203.0.113.60', port: 443, proto: 'udp', host: '',
-    id: 0, name: '', reason: 'no_endpoint_rule', gap: 'udp_443', evidence: 'none', flows: 1,
-    up_bytes: '1240', down_bytes: '1390', last: 1798642210 };
+  // Detail rows contain the actual client address, not its anonymous ID or
+  // alias. This short window is a subset of the cumulative counters above.
+  var samples = [], now = Math.floor(Date.now() / 1000);
+  function sample(index, dst, sport, proto, port, id, host, sent, received, reason, gap) {
+    var app = services.find(function (item) { return item.id === id; });
+    samples.push({ client: inventory[index].ip, dst: dst, sport: sport, proto: proto, port: port,
+      id: id, name: app ? app.name : '', host: host, reason: reason || 'none', gap: gap || '',
+      evidence: host ? 'tls_sni' : id ? 'endpoint' : 'none', flows: 1,
+      up_bytes: String(sent), down_bytes: String(received), last: now - samples.length * 7 });
+  }
+  function tls(index, dst, sport, id, host, sent, received) {
+    sample(index, dst, sport, 'tcp', 443, id, host, sent, received, id ? 'none' : 'no_rule');
+  }
+
+  // A single destination can serve different names, and some connections
+  // provide no hostname at all.
+  tls(0, '203.0.113.48', 50002, 0, 'assets.example.net', 381, 10482);
+  tls(0, '203.0.113.48', 50003, 0, 'assets.example.net', 481, 12976);
+  tls(0, '203.0.113.48', 50004, 0, 'images.example.net', 849, 80211);
+  sample(0, '203.0.113.48', 50005, 'tcp', 443, 0, '', 718, 1002, 'no_evidence', 'midstream');
   [51001, 51002, 51003].forEach(function (sport) {
-    samples.push(Object.assign({}, unclassified, { sport: sport }));
+    sample(1, '203.0.113.60', sport, 'udp', 443, 0, '', 1240, 1390, 'no_endpoint_rule', 'udp_443');
   });
-  samples.push(Object.assign({}, unclassified, {
-    sport: 51004, proto: 'tcp', reason: 'no_evidence', gap: 'midstream'
-  }));
+  sample(1, '203.0.113.60', 51004, 'tcp', 443, 0, '', 620, 892, 'no_evidence', 'midstream');
+
+  sample(1, '119.29.29.29', 61000, 'udp', 53, 2001, '', 94, 212);
+  sample(1, '119.29.29.29', 61001, 'udp', 53, 2001, '', 76, 140);
+  sample(2, '119.29.29.29', 61203, 'udp', 53, 2001, '', 85, 228);
+  sample(0, '223.5.5.5', 62000, 'udp', 53, 2002, '', 70, 214);
+  sample(4, '223.5.5.5', 62001, 'udp', 53, 2002, '', 86, 152);
+
+  tls(0, '203.0.113.15', 50101, 1015, 'www.bilibili.com', 48929, bytes(8.1));
+  tls(8, '2001:db8:20::15', 50102, 1015, 'api.bilibili.com', 8724, 73482);
+  tls(3, '203.0.113.16', 50103, 1015, 'live.bilibili.com', 82715, bytes(35.2));
+  tls(0, '203.0.113.39', 50201, 1039, 'steampowered.com', 78123, bytes(24.3));
+  tls(5, '203.0.113.40', 50202, 1039, 'steamcommunity.com', 6477, 980447);
+  tls(8, '2001:db8:20::39', 50203, 1039, 'api.steampowered.com', 2481, 8802);
+  tls(0, '198.51.100.10', 50301, 1001, 'api.github.com', 4920, 98002);
+  tls(8, '2001:db8:20::11', 50302, 1001, 'release-assets.githubusercontent.com', 152118, bytes(71.4));
+  tls(2, '198.51.100.12', 50303, 1001, 'github.com', 5970, 328764);
+  tls(4, '203.0.113.27', 50401, 1027, 'api.onedrive.com', bytes(39.8), 28794);
+  tls(0, '203.0.113.28', 50402, 1027, 'onedrive.live.com', bytes(4.7), 83702);
+  tls(3, '203.0.113.14', 50501, 1014, 'v.qq.com', 50167, bytes(22.8));
+  tls(1, '203.0.113.13', 50502, 1014, 'm.v.qq.com', 22835, bytes(7.4));
+  tls(2, '198.51.100.22', 50601, 1002, 'open.feishu.cn', 34759, 414278);
+  tls(6, '198.51.100.23', 50602, 1003, 'www.doubao.com', 10755, 594086);
+  tls(1, '198.51.100.24', 50603, 1012, 'mp.weixin.qq.com', 3771, 338197);
+  tls(7, '198.51.100.25', 50604, 1018, 'music.163.com', 11309, bytes(2.2));
+  tls(2, '198.51.100.26', 50605, 1061, 'meeting.tencent.com', bytes(1.4), bytes(2.5));
+  tls(0, '198.51.100.27', 50606, 1101, 'dnf.qq.com', 4127, 95542);
+  tls(0, '198.51.100.28', 50607, 1102, 'lol.qq.com', 5525, 139210);
+  tls(0, '198.51.100.29', 50608, 1103, 'df.qq.com', 8714, 208938);
+
+  tls(9, 'fd00:20::20', 50701, 0, 'backup.example.org', bytes(1.2), 18074);
+  sample(9, 'fd00:20::21', 50702, 'udp', 53, 0, '', 82, 176, 'no_endpoint_rule', 'udp_53');
+  sample(5, '203.0.113.81', 50703, 'udp', 3478, 0, '', 268, 408, 'no_endpoint_rule', 'udp_other');
+  sample(4, '203.0.113.82', 50704, 'tcp', 8443, 0, '', 1403, 19842, 'no_endpoint_rule', 'tcp_other');
+  sample(7, '203.0.113.83', 50705, 'tcp', 80, 0, '', 350, 8381, 'no_evidence', 'http_disabled');
+  sample(6, '203.0.113.84', 50706, 'tcp', 443, 0, '', 4320, 907, 'budget');
 
   var api = {}, until = Date.now() + 3600 * 1000;
   function detailLeft() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
@@ -170,6 +233,7 @@
     return Promise.resolve({ ok: true, message: seconds ? '已开启明细' : '已停止并清空明细' });
   };
   api.configure = function (enabled, iface, profile, mode, learning, http) {
+    data.devices.interface = iface;
     Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile,
       mode: mode, learning: learning, http: http });
     Object.assign(data.status, { online: enabled, interface: iface, profile: profile,

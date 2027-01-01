@@ -91,6 +91,11 @@ function testDeviceGroups() {
   assert.equal(desktop.mac, mac);
   assert.deepEqual(desktop.clients, ['v6', 'v4']);
   assert.deepEqual(desktop.ips, [ipv4, ipv6]);
+  assert.deepEqual(desktop.addressRows, [
+    { client: 'v4', ip: ipv4, family: 'IPv4', kind: 'IPv4', up: 10n, down: 30n, total: 40n, flows: 20n },
+    { client: 'v6', ip: ipv6, family: 'IPv6', kind: 'IPv6', up: 9007199254740993n, down: 7n,
+      total: 9007199254741000n, flows: 9007199254740993n }
+  ], 'prefer the IP of each client over any secondary addresses in ips');
   assert.equal(desktop.ip, ipv4);
   assert.equal(desktop.hostname, 'desktop');
   assert.equal(desktop.name, '桌面主机');
@@ -103,6 +108,8 @@ function testDeviceGroups() {
   assert.equal(desktop.total, 9007199254741040n);
   assert.equal(desktop.value, desktop.total);
   assert.deepEqual(other.clients, ['other']);
+  assert.equal(other.addressRows[0].client, 'other');
+  assert.equal(other.addressRows[0].down, 42n);
   assert.equal(other.ip, ipv4);
   assert.equal(other.total, 43n);
   assert.equal(other.private_mac, true, 'a locally administered MAC stays private');
@@ -123,7 +130,39 @@ function testDeviceGroups() {
       assert.equal(row.name, row.client);
       assert.equal(row.mac, '');
       assert.deepEqual(row.ips, []);
+      assert.deepEqual(row.addressRows, [{ client: row.client, ip: '', kind: '', family: '',
+        up: row.up, down: row.down, total: row.total, flows: row.flows }]);
     }
+  }
+}
+
+function testAddressRows() {
+  const header = { device_epoch: 'run-7', interface: 'br-lan' };
+  const addresses = [
+    ['ula', 'FD00::a'], ['public', '2400:abcd::a'], ['v4', '198.51.100.10'],
+    ['link', 'fe80::a'], ['unknown', 'ff02::a'], ['other', '3fff::a'], ['ula2', 'fc00::a']
+  ];
+  const sample = { ...header, devices: addresses.map(([client], i) =>
+    ({ client, up_bytes: i, down_bytes: 10 + i, flows: 20 + i })) };
+  const inventory = { ...header, devices: addresses.map(([client, ip]) =>
+    ({ client, ip, mac: '02:00:00:00:00:01' })).reverse() };
+  for (const direction of ['total', 'up', 'down']) {
+    const devices = model.traffic(sample, catalog, direction, inventory).devices;
+    assert.equal(devices.length, 1);
+    const [d] = devices;
+    assert.deepEqual(d.addressRows.map(x => [x.client, x.ip, x.kind]), [
+      ['v4', '198.51.100.10', 'IPv4'], ['public', '2400:abcd::a', 'IPv6 公网'],
+      ['ula', 'FD00::a', 'IPv6 内网'], ['ula2', 'fc00::a', 'IPv6 内网'],
+      ['link', 'fe80::a', 'IPv6 链路本地'], ['other', '3fff::a', 'IPv6'], ['unknown', '', '']
+    ]);
+    for (const row of d.addressRows) {
+      const source = sample.devices.find(x => x.client === row.client);
+      assert.equal(row.up, BigInt(source.up_bytes));
+      assert.equal(row.down, BigInt(source.down_bytes));
+      assert.equal(row.flows, BigInt(source.flows));
+    }
+    for (const field of ['up', 'down', 'total', 'flows'])
+      assert.equal(d.addressRows.reduce((n, x) => n + x[field], 0n), d[field]);
   }
 }
 
@@ -142,6 +181,7 @@ function testAnonymousDevices() {
     assert.equal(row.mac, '');
     assert.equal(row.total, 5n);
     assert.equal(row.flows, null);
+    assert.equal(row.addressRows[0].flows, null);
   }
   const invalid = ['::', ':::', '2001:::1', '2001:db8::1::2', '2001:db8:1:2:3:4:5',
     '2001:db8:1:2:3:4:5:6:7', '2001:db8::1:2:3:4:5:6', '2001:db8::10000', 'ff02::1',
@@ -150,9 +190,18 @@ function testAnonymousDevices() {
     ips: [...invalid, '2001:db8::2', '2001:db8:1:2:3:4:5:6'] }] }, catalog).devices;
   assert.deepEqual(row.ips, ['2001:db8::2', '2001:db8:1:2:3:4:5:6']);
   assert.equal(row.ip, '2001:db8::2');
+  assert.equal(row.addressRows.length, 1, 'one tally cannot be counted twice');
+  assert.equal(row.addressRows[0].ip, '', 'cannot choose between multiple secondary addresses');
+  const [single] = model.traffic({ devices: [{ ...counters, ips: ['192.0.2.7', '192.0.2.7'] }] }, catalog).devices;
+  assert.equal(single.addressRows[0].ip, '192.0.2.7');
+  const [conflict] = model.traffic({ device_epoch: '8', devices: [
+    { ...counters, client: 'a', ip: '192.0.2.8' }
+  ] }, catalog, undefined, { device_epoch: '8', devices: [{ client: 'a', ip: '192.0.2.9' }] }).devices;
+  assert.equal(conflict.addressRows[0].ip, '', 'do not guess an IP when two sources disagree');
 }
 
 testDeviceGroups();
+testAddressRows();
 testAnonymousDevices();
 
 const html = app.overview();
@@ -165,7 +214,8 @@ assert.match(html, /<svg class="fl-chart"/);
 assert.match(html, /--fl-bar:/);
 assert.match(html, /fl-donut-segment/);
 assert.match(html, /fl-rank-track/);
-assert.ok(html.includes('Top 5 · 点击设备查看详情'));
+assert.ok(html.includes('Top 5 · 按总流量'));
+assert.doesNotMatch(html, /data-fl-access=/);
 assert.ok(html.includes('--fl-rank-down-share:88.89%'));
 assert.ok(html.includes('fl-rank-down">↓ 7.8 KiB'));
 assert.ok(html.includes('fl-rank-up">↑ 1000 B'));

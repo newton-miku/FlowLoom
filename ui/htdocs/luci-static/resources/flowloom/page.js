@@ -11,8 +11,14 @@ function method(name, params) {
     expect: { '': {} }, reject: true });
 }
 
+function luciMethod(name, params) {
+  return rpc.declare({ object: 'luci-rpc', method: name, params: params || [],
+    expect: { '': {} }, reject: true });
+}
+
 var api = {
   status: method('status'),
+  interfaces: luciMethod('getNetworkDevices'),
   devices: method('devices'),
   catalog: method('catalog'),
   records: method('records'),

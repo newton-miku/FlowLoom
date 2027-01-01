@@ -70,6 +70,64 @@
       .sort((a, b) => b.count - a.count);
   }
 
+  // Canonical address keys also make two spellings of one IPv6 address
+  // collide in the ownership index. Anonymous client IDs never qualify.
+  function addressKey(ip) {
+    if (typeof ip !== 'string' || !ip || ip.length > 39) return '';
+    if (validIPv4(ip)) return ip !== '0.0.0.0' && +ip.split('.')[0] < 224 ? ip : '';
+    if (!/^[0-9a-f:]+$/i.test(ip) || !ip.includes(':') || /^ff[0-9a-f]{2}:/i.test(ip)) return '';
+    const halves = ip.split('::').map(half => half ? half.split(':') : []);
+    const fields = halves.flat();
+    if (!(halves.length === 1 ? fields.length === 8 : halves.length === 2 && fields.length < 8) ||
+        !fields.every(x => /^[0-9a-f]{1,4}$/i.test(x)) || !fields.some(x => parseInt(x, 16))) return '';
+    if (halves.length === 2) fields.splice(halves[0].length, 0, ...Array(8 - fields.length).fill('0'));
+    return fields.map(x => parseInt(x, 16).toString(16)).join(':');
+  }
+
+  // Only a per-counter address from the current private snapshot can link
+  // records to a device. Never assign a reused address to either claimant.
+  function deviceAddresses(traffic, key, inventory) {
+    const addresses = new Set(), conflicts = new Set();
+    if (!traffic || !traffic.deviceEpochMatched || !key || !Array.isArray(inventory && inventory.devices))
+      return { addresses, conflicts };
+    const device = traffic.devices.find(x => x.key === key);
+    if (!device) return { addresses, conflicts };
+    const clients = new Map(), owners = new Map();
+    for (const item of inventory.devices) {
+      if (!item || !item.client) continue;
+      const ip = addressKey(item.ip);
+      clients.set(item.client, clients.has(item.client) ? '' : ip);
+      if (!ip) continue;
+      if (owners.has(ip) && owners.get(ip) !== item.client) conflicts.add(ip);
+      owners.set(ip, item.client);
+    }
+    const ambiguous = new Set();
+    for (const row of device.addressRows) {
+      const ip = addressKey(row.ip);
+      if (!ip || clients.get(row.client) !== ip) continue;
+      if (conflicts.has(ip)) ambiguous.add(ip);
+      else addresses.add(ip);
+    }
+    return { addresses, conflicts: ambiguous };
+  }
+
+  function detailRows(rows, context, catalog) {
+    const list = Array.isArray(rows) ? rows : [], c = context || {};
+    if (c.type === 'device')
+      return list.filter(row => row && c.addresses && c.addresses.has(addressKey(row.client)));
+    if (c.type === 'service')
+      return list.filter(row => row && known(row) && String(row.id) === String(c.id));
+    if (c.type === 'category' || c.type === 'other') {
+      const entries = Array.isArray(catalog && catalog.services) ? catalog.services : [];
+      const categories = new Set(c.categories || [c.category]);
+      const ids = new Set(entries.filter(item => item && categories.has(item.category || '未分类应用'))
+        .map(item => String(item.id)));
+      return list.filter(row => row && known(row) && ids.has(String(row.id)));
+    }
+    if (c.type === 'unknown') return list.filter(row => row && (row.id === 0 || row.id === '0'));
+    return [];
+  }
+
   // dropped is an aggregate of observation failures, including the limits.
   // Older snapshots may lack a component. Leave the remainder unknown.
   function observationLoss(stats, health) {
@@ -180,15 +238,7 @@
       // Zero, broadcast and group addresses are not stable client identities.
       return octets.some(Boolean) && !(octets[0] & 1);
     };
-    const validAddress = value => {
-      if (typeof value !== 'string') return false;
-      if (validIPv4(value)) return value !== '0.0.0.0' && +value.split('.')[0] < 224;
-      if (!/^[0-9a-f:]{2,39}$/i.test(value) || !value.includes(':') || /^ff/i.test(value)) return false;
-      const halves = value.split('::');
-      const fields = halves.flatMap(half => half ? half.split(':') : []);
-      return (halves.length === 1 ? fields.length === 8 : halves.length === 2 && fields.length < 8) &&
-        fields.every(x => /^[0-9a-f]{1,4}$/i.test(x)) && fields.some(x => parseInt(x, 16));
-    };
+    const validAddress = value => !!addressKey(value);
     const deviceGroups = new Map();
     const labels = ['alias', 'hostname', 'kind', 'name', 'brand', 'type', 'brand_source', 'type_source'];
     const linkFields = ['link_kind', 'band', 'iface', 'link_rate_mbps', 'rx_mbps', 'rssi_dbm'];
@@ -197,19 +247,29 @@
       if (!size) continue;
       const info = byClient.get(String(row.client || '')) || {};
       const merged = Object.assign({}, info, row);
-      const addresses = [].concat(info.ips, info.ip, row.ips, row.ip).filter(validAddress);
+      const addresses = Array.from(new Set([].concat(info.ips, info.ip, row.ips, row.ip).filter(validAddress)));
+      // ip identifies this counter. ips can include other addresses of the
+      // same device, so never split or duplicate this tally across that list.
+      const direct = row.ip || info.ip;
+      const conflict = row.ip && info.ip && row.ip !== info.ip;
+      const ip = direct ? (!conflict && addresses.includes(direct) ? direct : '') :
+        (addresses.length === 1 ? addresses[0] : '');
+      const family = ip ? (ip.includes(':') ? 'IPv6' : 'IPv4') : '';
+      const kind = family === 'IPv6' ? ipv6Kind(ip) : family;
       const mac = validMac(merged.mac) ? merged.mac.toLowerCase() : '';
       const key = mac ? 'mac:' + mac : row.client ? 'client:' + row.client :
         addresses.length ? 'ip:' + addresses[0] : 'row:' + deviceGroups.size;
       const flows = read(row.flows);
+      const addressRow = { client: row.client || '', ip, kind, family, ...size, flows };
       if (!deviceGroups.has(key)) {
         deviceGroups.set(key, { ...merged, ...size, mac, key, value: size[field], flows,
           private_mac: mac ? !!(parseInt(mac, 16) & 2) || [true, 1, '1'].includes(merged.private_mac) : null,
-          ips: addresses, clients: row.client ? [row.client] : [] });
+          ips: addresses, clients: row.client ? [row.client] : [], addressRows: [addressRow] });
       } else {
         const d = deviceGroups.get(key);
         d.up += size.up; d.down += size.down; d.total += size.total; d.value += size[field];
         d.flows = d.flows == null || flows == null ? null : d.flows + flows;
+        d.addressRows.push(addressRow);
         d.ips.push(...addresses);
         if (row.client && !d.clients.includes(row.client)) d.clients.push(row.client);
         for (const k of labels) if (!d[k] && merged[k]) d[k] = merged[k];
@@ -218,6 +278,7 @@
       }
     }
     const devices = Array.from(deviceGroups.values()).map(d => {
+      d.addressRows.sort((a, b) => addressKinds.indexOf(a.kind) - addressKinds.indexOf(b.kind));
       d.ips = Array.from(new Set(d.ips)).sort((a, b) => Number(validIPv4(b)) - Number(validIPv4(a)));
       d.ip = d.ips[0] || '';
       d.name = d.alias || d.hostname || d.name || d.ip || d.client || '未知设备';
@@ -254,6 +315,18 @@
   function validIPv4(value) {
     const parts = value.split('.');
     return parts.length === 4 && parts.every(part => /^(0|[1-9]\d{0,2})$/.test(part) && +part <= 255);
+  }
+
+  // Prefix labels only. Do not infer WAN reachability or probe the client.
+  const addressKinds = ['IPv4', 'IPv6 公网', 'IPv6 内网', 'IPv6 链路本地', 'IPv6', ''];
+  function ipv6Kind(ip) {
+    const [first, second] = ip.split(':', 2).map(part => parseInt(part || '0', 16));
+    if ((first & 0xfe00) === 0xfc00) return 'IPv6 内网';
+    if ((first & 0xffc0) === 0xfe80) return 'IPv6 链路本地';
+    // Keep protocol assignments, 6to4 and documentation ranges generic.
+    if ((first & 0xe000) !== 0x2000 || (first === 0x2001 && (second < 0x200 || second === 0xdb8)) ||
+        first === 0x2002 || (first === 0x3fff && second < 0x1000)) return 'IPv6';
+    return 'IPv6 公网';
   }
 
   function validPrefix(value) {
@@ -345,7 +418,7 @@
   }
 
   const model = { fields, known, reason, gapLabel, evidence, matchRecords, endpoints, serialize, duration,
-    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, traffic, rates };
+    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows, traffic, rates };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);
