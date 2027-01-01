@@ -10,8 +10,8 @@ static void test_rules(const struct fl_rules *rules)
     uint8_t v4[4] = {119u, 29u, 29u, 29u};
     uint8_t v6[16] = {0x24u, 0x02u, 0x4eu, 0x00u};
     uint8_t miss4[4] = {9u, 9u, 9u, 9u};
-    assert(rules->version == 2u && rules->count >= 50u);
-    assert(rules->domain_count >= 60u && rules->endpoint_count == 30u);
+    assert(rules->version >= 3u && rules->count >= 130u);
+    assert(rules->domain_count >= 300u && rules->endpoint_count >= 46u && rules->rule_count >= 673u);
     assert(fl_host(rules, "api.github.com", strlen("api.github.com"), 443u, FL_TLS, &out) == FL_HIT);
     assert(out.service_id == 1001u && strcmp(out.service, "GitHub") == 0);
     assert(fl_host(rules, "api.openai.com", strlen("api.openai.com"), 443u, FL_TLS, &out) == FL_HIT);

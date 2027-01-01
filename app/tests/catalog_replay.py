@@ -116,10 +116,10 @@ def replay_gaps(run, rules, work):
     print("Aggregate gap diagnostics passed with details disabled")
 
 
-def replay_catalog(run, rules):
+def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
     if not __debug__:
         raise SystemExit("catalogue checks require Python assertions")
-    data = json.loads((ROOT / "engine/rules/services.json").read_bytes())
+    data = json.loads(Path(source).read_bytes())
     names = {s["id"]: s["name"] for s in data["services"]}
     names[0] = ""
     cases = (list(attribution_cases()) + list(domain_cases(data["services"])) +
@@ -176,4 +176,9 @@ if __name__ == "__main__":
     def native(*args, **opts):
         return subprocess.run([daemon, *args], text=True, check=True, timeout=30, **opts)
 
-    replay_catalog(native, ROOT / "engine/build/services.flr")
+    if len(sys.argv) == 4:
+        replay_catalog(native, Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+    elif len(sys.argv) == 2:
+        replay_catalog(native, ROOT / "engine/build/services.flr")
+    else:
+        raise SystemExit("usage: catalog_replay.py DAEMON [IMAGE.flr SOURCE.json]")

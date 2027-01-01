@@ -26,7 +26,48 @@ The OAF feature library is treated as a separate artifact and is not copied into
 FlowLoom. This keeps the public repository auditable and avoids mixing an
 opaque, versioned binary library with the documented FLR format.
 
-## Current additions
+## Reviewed revisions
+
+Revision 3 ships 130 services, 627 exact host conditions and 46 public DNS
+endpoint conditions. Revision 4 adds 109 exact TLS hosts on TCP 443, yielding
+736 host conditions and 46 endpoint conditions. Both use the same service
+IDs, names, categories and learning flags. Endpoint rules apply only to
+UDP/TCP 53. An encrypted DNS hostname requires a visible TLS ClientHello.
+
+The following first-party sources were checked on 2027-01-01.
+The build runs offline and does not fetch upstream lists.
+
+* [Cloudflare resolver addresses](https://developers.cloudflare.com/1.1.1.1/ip-addresses/)
+  and [Families](https://developers.cloudflare.com/1.1.1.1/setup/) cover
+  the IPv4 and IPv6 Families resolvers and their encrypted DNS names.
+* [GitHub](https://github.com/) and [runner domains](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+  identify the documentation, CLI, support, repository tooling and registry.
+* [Tailscale firewall guidance](https://tailscale.com/docs/reference/faq/firewall-ports)
+  and its [relay map](https://controlplane.tailscale.com/derpmap/default)
+  identify the control, log and package distribution hosts and 92 additional
+  relay names in v4. A relay can carry any application.
+* [Steam](https://store.steampowered.com/), [DeepSeek](https://www.deepseek.com/),
+  [Google Maps](https://developers.google.com/maps/domains),
+  [KDocs](https://www.kdocs.cn/) and [Microsoft 365](https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges)
+  provide the service-specific pages and APIs added in v3.
+* [Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/),
+  [Docker](https://docs.docker.com/desktop/setup/allow-list/),
+  [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
+  provide the webhook, distribution, project and language hosts added in v4.
+
+Reproduce the complete v4 candidate from the additive review file.
+
+```sh
+python3 -B -S engine/tools/update_rules.py --json .local/services-v4.json --flr .local/services-v4.flr
+./app/flowloomd --check-rules .local/services-v4.flr --compatible-with engine/build/services.flr
+python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v4.flr .local/services-v4.json
+```
+
+The router consumes a full FLR file. The JSON review file is a workstation
+build input. The update compiler rejects metadata changes, unknown service
+IDs, duplicate hosts, non-increasing revisions and duplicate rule IDs.
+
+## Earlier additions
 
 The version 2 catalogue includes 130 services, 604 domain rules and 30 public DNS
 endpoint rules. The endpoint IDs for the original UDP/TCP DNS records are

@@ -1,0 +1,551 @@
+{
+  "base": 3,
+  "version": 4,
+  "hosts": [
+    {
+      "id": 150001,
+      "service": 1005,
+      "domain": "derp10b.tailscale.com"
+    },
+    {
+      "id": 150002,
+      "service": 1005,
+      "domain": "derp10d.tailscale.com"
+    },
+    {
+      "id": 150003,
+      "service": 1005,
+      "domain": "derp11e.tailscale.com"
+    },
+    {
+      "id": 150004,
+      "service": 1005,
+      "domain": "derp11f.tailscale.com"
+    },
+    {
+      "id": 150005,
+      "service": 1005,
+      "domain": "derp11g.tailscale.com"
+    },
+    {
+      "id": 150006,
+      "service": 1005,
+      "domain": "derp12d.tailscale.com"
+    },
+    {
+      "id": 150007,
+      "service": 1005,
+      "domain": "derp12e.tailscale.com"
+    },
+    {
+      "id": 150008,
+      "service": 1005,
+      "domain": "derp12f.tailscale.com"
+    },
+    {
+      "id": 150009,
+      "service": 1005,
+      "domain": "derp13b.tailscale.com"
+    },
+    {
+      "id": 150010,
+      "service": 1005,
+      "domain": "derp13c.tailscale.com"
+    },
+    {
+      "id": 150011,
+      "service": 1005,
+      "domain": "derp13d.tailscale.com"
+    },
+    {
+      "id": 150012,
+      "service": 1005,
+      "domain": "derp14b.tailscale.com"
+    },
+    {
+      "id": 150013,
+      "service": 1005,
+      "domain": "derp14c.tailscale.com"
+    },
+    {
+      "id": 150014,
+      "service": 1005,
+      "domain": "derp14d.tailscale.com"
+    },
+    {
+      "id": 150015,
+      "service": 1005,
+      "domain": "derp14e.tailscale.com"
+    },
+    {
+      "id": 150016,
+      "service": 1005,
+      "domain": "derp15b.tailscale.com"
+    },
+    {
+      "id": 150017,
+      "service": 1005,
+      "domain": "derp15c.tailscale.com"
+    },
+    {
+      "id": 150018,
+      "service": 1005,
+      "domain": "derp15d.tailscale.com"
+    },
+    {
+      "id": 150019,
+      "service": 1005,
+      "domain": "derp16b.tailscale.com"
+    },
+    {
+      "id": 150020,
+      "service": 1005,
+      "domain": "derp16c.tailscale.com"
+    },
+    {
+      "id": 150021,
+      "service": 1005,
+      "domain": "derp16d.tailscale.com"
+    },
+    {
+      "id": 150022,
+      "service": 1005,
+      "domain": "derp17b.tailscale.com"
+    },
+    {
+      "id": 150023,
+      "service": 1005,
+      "domain": "derp17c.tailscale.com"
+    },
+    {
+      "id": 150024,
+      "service": 1005,
+      "domain": "derp17d.tailscale.com"
+    },
+    {
+      "id": 150025,
+      "service": 1005,
+      "domain": "derp18b.tailscale.com"
+    },
+    {
+      "id": 150026,
+      "service": 1005,
+      "domain": "derp18c.tailscale.com"
+    },
+    {
+      "id": 150027,
+      "service": 1005,
+      "domain": "derp18d.tailscale.com"
+    },
+    {
+      "id": 150028,
+      "service": 1005,
+      "domain": "derp19b.tailscale.com"
+    },
+    {
+      "id": 150029,
+      "service": 1005,
+      "domain": "derp19c.tailscale.com"
+    },
+    {
+      "id": 150030,
+      "service": 1005,
+      "domain": "derp19d.tailscale.com"
+    },
+    {
+      "id": 150031,
+      "service": 1005,
+      "domain": "derp1f.tailscale.com"
+    },
+    {
+      "id": 150032,
+      "service": 1005,
+      "domain": "derp1g.tailscale.com"
+    },
+    {
+      "id": 150033,
+      "service": 1005,
+      "domain": "derp1h.tailscale.com"
+    },
+    {
+      "id": 150034,
+      "service": 1005,
+      "domain": "derp1i.tailscale.com"
+    },
+    {
+      "id": 150035,
+      "service": 1005,
+      "domain": "derp1j.tailscale.com"
+    },
+    {
+      "id": 150036,
+      "service": 1005,
+      "domain": "derp1k.tailscale.com"
+    },
+    {
+      "id": 150037,
+      "service": 1005,
+      "domain": "derp20b.tailscale.com"
+    },
+    {
+      "id": 150038,
+      "service": 1005,
+      "domain": "derp20c.tailscale.com"
+    },
+    {
+      "id": 150039,
+      "service": 1005,
+      "domain": "derp20d.tailscale.com"
+    },
+    {
+      "id": 150040,
+      "service": 1005,
+      "domain": "derp21b.tailscale.com"
+    },
+    {
+      "id": 150041,
+      "service": 1005,
+      "domain": "derp21c.tailscale.com"
+    },
+    {
+      "id": 150042,
+      "service": 1005,
+      "domain": "derp21d.tailscale.com"
+    },
+    {
+      "id": 150043,
+      "service": 1005,
+      "domain": "derp22b.tailscale.com"
+    },
+    {
+      "id": 150044,
+      "service": 1005,
+      "domain": "derp22c.tailscale.com"
+    },
+    {
+      "id": 150045,
+      "service": 1005,
+      "domain": "derp22d.tailscale.com"
+    },
+    {
+      "id": 150046,
+      "service": 1005,
+      "domain": "derp23b.tailscale.com"
+    },
+    {
+      "id": 150047,
+      "service": 1005,
+      "domain": "derp23c.tailscale.com"
+    },
+    {
+      "id": 150048,
+      "service": 1005,
+      "domain": "derp23d.tailscale.com"
+    },
+    {
+      "id": 150049,
+      "service": 1005,
+      "domain": "derp25b.tailscale.com"
+    },
+    {
+      "id": 150050,
+      "service": 1005,
+      "domain": "derp25c.tailscale.com"
+    },
+    {
+      "id": 150051,
+      "service": 1005,
+      "domain": "derp25d.tailscale.com"
+    },
+    {
+      "id": 150052,
+      "service": 1005,
+      "domain": "derp26b.tailscale.com"
+    },
+    {
+      "id": 150053,
+      "service": 1005,
+      "domain": "derp26c.tailscale.com"
+    },
+    {
+      "id": 150054,
+      "service": 1005,
+      "domain": "derp26d.tailscale.com"
+    },
+    {
+      "id": 150055,
+      "service": 1005,
+      "domain": "derp27b.tailscale.com"
+    },
+    {
+      "id": 150056,
+      "service": 1005,
+      "domain": "derp27c.tailscale.com"
+    },
+    {
+      "id": 150057,
+      "service": 1005,
+      "domain": "derp27d.tailscale.com"
+    },
+    {
+      "id": 150058,
+      "service": 1005,
+      "domain": "derp27e.tailscale.com"
+    },
+    {
+      "id": 150059,
+      "service": 1005,
+      "domain": "derp28b.tailscale.com"
+    },
+    {
+      "id": 150060,
+      "service": 1005,
+      "domain": "derp28c.tailscale.com"
+    },
+    {
+      "id": 150061,
+      "service": 1005,
+      "domain": "derp28d.tailscale.com"
+    },
+    {
+      "id": 150062,
+      "service": 1005,
+      "domain": "derp28e.tailscale.com"
+    },
+    {
+      "id": 150063,
+      "service": 1005,
+      "domain": "derp2d.tailscale.com"
+    },
+    {
+      "id": 150064,
+      "service": 1005,
+      "domain": "derp2e.tailscale.com"
+    },
+    {
+      "id": 150065,
+      "service": 1005,
+      "domain": "derp2f.tailscale.com"
+    },
+    {
+      "id": 150066,
+      "service": 1005,
+      "domain": "derp3e.tailscale.com"
+    },
+    {
+      "id": 150067,
+      "service": 1005,
+      "domain": "derp3f.tailscale.com"
+    },
+    {
+      "id": 150068,
+      "service": 1005,
+      "domain": "derp3g.tailscale.com"
+    },
+    {
+      "id": 150069,
+      "service": 1005,
+      "domain": "derp3h.tailscale.com"
+    },
+    {
+      "id": 150070,
+      "service": 1005,
+      "domain": "derp4f.tailscale.com"
+    },
+    {
+      "id": 150071,
+      "service": 1005,
+      "domain": "derp4g.tailscale.com"
+    },
+    {
+      "id": 150072,
+      "service": 1005,
+      "domain": "derp4h.tailscale.com"
+    },
+    {
+      "id": 150073,
+      "service": 1005,
+      "domain": "derp4i.tailscale.com"
+    },
+    {
+      "id": 150074,
+      "service": 1005,
+      "domain": "derp4j.tailscale.com"
+    },
+    {
+      "id": 150075,
+      "service": 1005,
+      "domain": "derp4k.tailscale.com"
+    },
+    {
+      "id": 150076,
+      "service": 1005,
+      "domain": "derp4l.tailscale.com"
+    },
+    {
+      "id": 150077,
+      "service": 1005,
+      "domain": "derp5e.tailscale.com"
+    },
+    {
+      "id": 150078,
+      "service": 1005,
+      "domain": "derp5f.tailscale.com"
+    },
+    {
+      "id": 150079,
+      "service": 1005,
+      "domain": "derp5g.tailscale.com"
+    },
+    {
+      "id": 150080,
+      "service": 1005,
+      "domain": "derp6b.tailscale.com"
+    },
+    {
+      "id": 150081,
+      "service": 1005,
+      "domain": "derp6c.tailscale.com"
+    },
+    {
+      "id": 150082,
+      "service": 1005,
+      "domain": "derp6d.tailscale.com"
+    },
+    {
+      "id": 150083,
+      "service": 1005,
+      "domain": "derp7e.tailscale.com"
+    },
+    {
+      "id": 150084,
+      "service": 1005,
+      "domain": "derp7f.tailscale.com"
+    },
+    {
+      "id": 150085,
+      "service": 1005,
+      "domain": "derp7g.tailscale.com"
+    },
+    {
+      "id": 150086,
+      "service": 1005,
+      "domain": "derp7h.tailscale.com"
+    },
+    {
+      "id": 150087,
+      "service": 1005,
+      "domain": "derp8e.tailscale.com"
+    },
+    {
+      "id": 150088,
+      "service": 1005,
+      "domain": "derp8f.tailscale.com"
+    },
+    {
+      "id": 150089,
+      "service": 1005,
+      "domain": "derp8g.tailscale.com"
+    },
+    {
+      "id": 150090,
+      "service": 1005,
+      "domain": "derp9d.tailscale.com"
+    },
+    {
+      "id": 150091,
+      "service": 1005,
+      "domain": "derp9e.tailscale.com"
+    },
+    {
+      "id": 150092,
+      "service": 1005,
+      "domain": "derp9f.tailscale.com"
+    },
+    {
+      "id": 150093,
+      "service": 1001,
+      "domain": "skills.github.com"
+    },
+    {
+      "id": 150094,
+      "service": 1001,
+      "domain": "github.community"
+    },
+    {
+      "id": 150095,
+      "service": 1001,
+      "domain": "github.blog"
+    },
+    {
+      "id": 150096,
+      "service": 1024,
+      "domain": "hooks.slack.com"
+    },
+    {
+      "id": 150097,
+      "service": 1030,
+      "domain": "production.cloudflare.docker.com"
+    },
+    {
+      "id": 150098,
+      "service": 1083,
+      "domain": "forum.openwrt.org"
+    },
+    {
+      "id": 150099,
+      "service": 1083,
+      "domain": "git.openwrt.org"
+    },
+    {
+      "id": 150100,
+      "service": 1085,
+      "domain": "en.wikipedia.org"
+    },
+    {
+      "id": 150101,
+      "service": 1085,
+      "domain": "zh.wikipedia.org"
+    },
+    {
+      "id": 150102,
+      "service": 1085,
+      "domain": "ja.wikipedia.org"
+    },
+    {
+      "id": 150103,
+      "service": 1085,
+      "domain": "de.wikipedia.org"
+    },
+    {
+      "id": 150104,
+      "service": 1085,
+      "domain": "fr.wikipedia.org"
+    },
+    {
+      "id": 150105,
+      "service": 1085,
+      "domain": "es.wikipedia.org"
+    },
+    {
+      "id": 150106,
+      "service": 1085,
+      "domain": "ru.wikipedia.org"
+    },
+    {
+      "id": 150107,
+      "service": 1085,
+      "domain": "it.wikipedia.org"
+    },
+    {
+      "id": 150108,
+      "service": 1085,
+      "domain": "pt.wikipedia.org"
+    },
+    {
+      "id": 150109,
+      "service": 1085,
+      "domain": "ko.wikipedia.org"
+    }
+  ]
+}
