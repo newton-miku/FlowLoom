@@ -75,7 +75,7 @@ function mount(page, canWrite = true) {
   const app = context.FlowLoomUI.mount(root, api, {
     canWrite, page, url: target => '/admin/flowloom/' + target
   })._flowloom;
-  return { root, app, api, reads, writes, current, elements, listeners, change };
+  return { root, app, api, reads, writes, current, elements, listeners, change, context };
 }
 
 async function capture() {
@@ -290,9 +290,151 @@ async function rules() {
   app.destroy();
 }
 
+async function ruleUpdates() {
+  const { app, api, root, reads, context } = mount('rules');
+  const progress = [], tasks = new Set(), updates = [], prompts = [];
+  const current = { supported: true, source: 'builtin', version: 3, count: 42, bytes: 4096,
+    busy: false, available: false, auto: false, auto_running: false, message: '' };
+  api.rule_status = () => {
+    reads.push('rule_status');
+    return { ...current };
+  };
+  api.rule_update = name => {
+    updates.push(name);
+    return new Promise(resolve => progress.push(resolve));
+  };
+  Object.assign(context, {
+    setTimeout(fn, delay) { assert.equal(delay, 1800); tasks.add(fn); return fn; },
+    clearTimeout(fn) { tasks.delete(fn); },
+    confirm(text) { prompts.push(text); return false; }
+  });
+  await flush();
+  assert.deepEqual(reads, ['status', 'catalog', 'rule_status']);
+  assert.match(root.innerHTML, /内置 v3/);
+  assert.match(root.innerHTML, /data-fl-action="rule-apply" disabled/);
+  await app.refresh();
+  assert.deepEqual(reads.slice(3), ['status'], 'ordinary polls should reuse the catalogue and update status');
+  await app.action('rule-apply');
+  await app.action('rule-auto_on');
+  await app.action('rule-restore');
+  await app.action('rule-unknown');
+  assert.equal(prompts.length, 2);
+  assert.deepEqual(updates, []);
+  const submitted = app.action('rule-check');
+  await app.action('rule-check');
+  assert.deepEqual(updates, ['check'], 'duplicate submit');
+  assert.match(root.innerHTML, /正在检查更新/);
+  Object.assign(current, { busy: true, action: 'check' });
+  progress.shift()({ ok: true });
+  await submitted;
+  assert.equal(tasks.size, 1);
+  async function tick() {
+    const fn = tasks.values().next().value;
+    tasks.delete(fn);
+    return fn();
+  }
+  reads.length = 0;
+  await tick();
+  assert.deepEqual(reads, ['rule_status']);
+  await app.action('rule-check');
+  assert.deepEqual(updates, ['check'], 'worker in progress');
+  Object.assign(current, { busy: false, available: true, remote_version: 4,
+    remote_bytes: 54321, remote_count: 81, checked_at: 12345678 });
+  await tick();
+  assert.equal(tasks.size, 0);
+  assert.deepEqual(reads.slice(-3), ['status', 'catalog', 'rule_status']);
+  assert.match(root.innerHTML, /远端 v4/);
+  assert.match(root.innerHTML, /data-fl-action="rule-apply">/);
+  for (const name of ['apply', 'auto_on', 'auto_off', 'restore']) {
+    context.confirm = () => true;
+    const next = app.action('rule-' + name);
+    assert.equal(updates.at(-1), name);
+    if (name === 'apply') Object.assign(current, { source: 'external', available: false });
+    if (name.startsWith('auto_')) current.auto = name === 'auto_on';
+    progress.shift()({ ok: true });
+    await next;
+    if (name === 'auto_on') assert.match(root.innerHTML, /定时任务未运行/);
+  }
+  const failed = app.action('rule-check');
+  progress.shift()({ ok: false, message: '<unsafe>' });
+  await failed;
+  assert.match(root.innerHTML, /&lt;unsafe&gt;/);
+  assert.doesNotMatch(root.innerHTML, /<unsafe>/);
+  current.busy = true;
+  await app.action('refresh');
+  assert.equal(tasks.size, 1);
+  app.canWrite = false;
+  assert.equal(tasks.size, 0);
+  assert.doesNotMatch(root.innerHTML, /data-fl-action="rule-/);
+  app.destroy();
+
+  const readonly = mount('rules', false);
+  current.busy = false;
+  readonly.api.rule_status = api.rule_status;
+  readonly.api.rule_update = () => assert.fail('read-only update');
+  await flush();
+  assert.doesNotMatch(readonly.root.innerHTML, /data-fl-action="rule-/);
+  await readonly.app.action('rule-check');
+  readonly.api.rule_status = () => { throw Error('old rpcd'); };
+  await readonly.app.action('refresh');
+  assert.match(readonly.root.innerHTML, /无法获取更新状态/);
+  assert.match(readonly.root.innerHTML, /GitHub/);
+  assert.ok(!readonly.app.failed);
+  readonly.app.destroy();
+}
+
+async function dnsAndWan() {
+  const { app, root, api, reads } = mount('overview', false);
+  const measured = { online: true, mode: 'observe', rules: { version: 3, count: 42 },
+    services: [{ id: 1001, up_bytes: '40', down_bytes: '60', flows: 1 }],
+    stats: { accounted_up_bytes: '100', accounted_down_bytes: '100',
+      unknown_up_bytes: '60', unknown_down_bytes: '40' } };
+  api.status = () => measured;
+  api.wan_status = () => {
+    reads.push('wan_status');
+    return { supported: true, available: true, running: true,
+      day: '2027-01-01', day_since_hm: '09:45', last_hm: '11:45', degraded: true, partial: true, gaps: 3,
+      up_bytes: '1048576', down_bytes: '1048576', ports: [{ name: 'wan0', up_bytes: '1048576', down_bytes: '1048576' }] };
+  };
+  await flush();
+  await app.action('refresh');
+  assert.match(root.innerHTML, /200 B/);
+  assert.match(root.innerHTML, /50\.0%/);
+  assert.match(root.innerHTML, /今日 WAN 流量/);
+  assert.match(root.innerHTML, /09:45 – 11:45/);
+  assert.match(root.innerHTML, /2\.0 MiB/);
+  assert.match(root.innerHTML, /非完整日 · 中断 3 次 · 计量降级/);
+  assert.match(root.innerHTML, /wan0/);
+  reads.length = 0;
+  await app.refresh();
+  assert.deepEqual(reads, []);
+  api.wan_status = () => { throw Error('unknown method'); };
+  await app.action('refresh');
+  assert.ok(!app.failed);
+  assert.match(root.innerHTML, /暂时无法读取/);
+  assert.match(root.innerHTML, /50\.0%/);
+  api.wan_status = () => ({ supported: true, available: false, up_bytes: '0', down_bytes: '0' });
+  await app.action('refresh');
+  assert.match(app.wanReference(), /等待有效样本/);
+  assert.doesNotMatch(app.wanReference(), /0 B/);
+  const dns = { enabled: true, window_ms: 3000, requests: 100, responses: 95, matched: 90,
+    timeout: 5, ambiguous: 2, filtered: 1, malformed: 1, unmatched: 3 };
+  const panel = app.dnsDiagnostics({ dns, mode: 'observe' });
+  assert.match(panel, /DNS 可见性 · UDP\/53/);
+  assert.match(panel, /窗口内未见应答<\/span><b>5/);
+  assert.match(panel, /不代表解析失败/);
+  assert.doesNotMatch(panel, /成功率|%/);
+  assert.equal(app.dnsDiagnostics({}), '');
+  assert.equal(app.dnsDiagnostics({ dns, mode: 'count' }), '');
+  assert.equal(app.dnsDiagnostics({ dns: { enabled: false } }), '');
+  app.destroy();
+}
+
 (async () => {
   await capture();
   await interfacesAndCapacity();
   await rules();
-  console.log('Rules diagnostics, search, interface picker, form state, permissions and refresh passed');
+  await ruleUpdates();
+  await dnsAndWan();
+  console.log('Rules updates, permissions, DNS visibility, WAN reference, search, settings and refresh passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

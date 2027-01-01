@@ -189,6 +189,16 @@ async function test(browser, width, scheme) {
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-fl-action')), 'refresh');
     assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth), '2px');
     if (tab === 'overview') {
+      const ports = page.locator('[data-fl-wan-ports]');
+      assert.match(await ports.locator('summary').innerText(), /09:45 – 11:49/);
+      await ports.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      assert.match(await ports.innerText(), /lan4/);
+      await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());
+      assert.ok(await ports.evaluate(node => node.open && node.querySelector('summary') === document.activeElement));
+      await check(page, name + '-ports');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await check(page, name + '-collapsed'), cards, name + ' WAN collapse');
       const plot = page.locator('[data-fl-chart]');
       const length = Number(await plot.getAttribute('aria-valuemax'));
       await plot.focus();
@@ -203,6 +213,20 @@ async function test(browser, width, scheme) {
       const plotHeight = await page.locator('.fl-chart-line.download').evaluate(node => node.getBoundingClientRect().height);
       assert.ok(plotHeight > 85, name + ' chart not using the available height');
     } else if (tab === 'rules') {
+      const rule = action => page.locator('[data-fl-action=rule-' + action + ']');
+      assert.ok(await rule('apply').isDisabled());
+      assert.match(await page.locator('.fl-dns').innerText(), /窗口内未见应答/);
+      await rule('check').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => !document.querySelector('[data-fl-action=rule-apply]').disabled);
+      assert.ok(await page.locator('[data-fl-update-status]').evaluate(node => node === document.activeElement));
+      assert.deepEqual(await check(page, name + '-available'), cards, name + ' update available movement');
+      await rule('apply').click();
+      await page.waitForFunction(() => document.querySelector('.fl-rule-metrics strong').textContent === 'v3');
+      assert.deepEqual(await check(page, name + '-updated'), cards, name + ' update movement');
+      page.once('dialog', dialog => dialog.accept());
+      await rule('restore').click();
+      await page.waitForFunction(() => document.querySelector('.fl-rule-metrics strong').textContent === 'v2');
       const group = kind => page.locator('[data-fl-reason-group=' + kind + ']');
       assert.equal(await group('primary').getAttribute('aria-pressed'), 'true');
       assert.match(await page.locator('[data-fl-gaps]').innerText(), /无匹配规则/);
