@@ -68,6 +68,16 @@
   distribute(reasons, unknownUp, unknownDown);
   distribute(gaps.slice(0, 4), reasons[1].up_bytes, reasons[1].down_bytes);
   distribute(gaps.slice(4), reasons[2].up_bytes, reasons[2].down_bytes);
+  var protocols = [
+    ['quic', 'port_hint', 557, 214, 885], ['dns', 'port_hint', 3552, 0.38, 1.11],
+    ['dot', 'port_hint', 16, 0.21, 0.34], ['udp_41641', 'port_hint', 21, 6, 12],
+    ['ssdp', 'address_port', 6, 0.01, 0], ['syncthing_discovery', 'address_port', 12, 0.02, 0],
+    ['stun_binding', 'header', 33, 0.06, 0.03], ['turn_control', 'header', 7, 0.1, 0.2],
+    ['tailscale_disco', 'header', 11, 0.09, 0.09]
+  ].map(function (p) {
+    return { id: p[0], label: window.FlowLoomModel.protocolLabel({ protocol: p[0] }), confidence: p[1],
+      flows: p[2], up_bytes: String(bytes(p[3])), down_bytes: String(bytes(p[4])) };
+  });
   var up = sum(services, 'up_bytes') + unknownUp;
   var down = sum(services, 'down_bytes') + unknownDown;
   var known = sum(services, 'flows'), unknown = sum(reasons, 'flows');
@@ -137,7 +147,7 @@
       online: true, version: '0.1.0-demo', mode: 'observe', interface: 'br-lan', profile: 'small',
       uptime: 7463, age: 1, learning: false, capabilities: { policy: true },
       rules: { version: 2, count: 102 }, health: { limited: 2, table_full: 0 },
-      stats: stats, rates: rates, services: services, devices: devices, reasons: reasons, gaps: gaps
+      stats: stats, rates: rates, services: services, devices: devices, reasons: reasons, gaps: gaps, protocols: protocols
     },
     settings: { enabled: true, interface: 'br-lan', profile: 'small', mode: 'observe',
       learning: false, http: false },
@@ -219,6 +229,11 @@
   var api = {}, until = Date.now() + 3600 * 1000;
   var paged = !new URLSearchParams(location.search).has('legacy');
   if (paged) {
+    samples.forEach(function (row) {
+      row.protocol = row.proto === 'udp' && row.port === 53 ? 'dns' :
+        row.proto === 'udp' && row.port === 443 ? 'quic' : '';
+      row.protocol_confidence = row.protocol ? 'port_hint' : '';
+    });
     // Local-only fixtures exercise the same read/write separation as rpcd.
     var rules = { supported: true, source: 'builtin', builtin_version: 2, version: 2, count: 102,
       services: catalog.length, bytes: 16432, remote_version: 0, remote_bytes: 0, remote_count: 0,
@@ -293,6 +308,7 @@
     if (status.mode === 'count') {
       status.services = [];
       status.gaps = [];
+      status.protocols = [];
       status.reasons = [{ reason: 'count_only', flows: stats.flows }];
       status.stats = Object.assign({}, stats, { known: 0, unknown: stats.flows,
         unknown_up_bytes: stats.accounted_up_bytes, unknown_down_bytes: stats.accounted_down_bytes });
@@ -303,7 +319,8 @@
     var rows = detailLeft() ? samples.slice() : [];
     if (data.status.mode === 'count') {
       rows = rows.map(function (row) {
-        return Object.assign({}, row, { host: '', id: 0, name: '', reason: 'count_only', gap: '', evidence: 'none' });
+        return Object.assign({}, row, { host: '', id: 0, name: '', reason: 'count_only', gap: '', evidence: 'none',
+          protocol: '', protocol_confidence: '' });
       });
     }
     return Promise.resolve({ evicted: 0, rows: rows });

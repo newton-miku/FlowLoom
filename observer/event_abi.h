@@ -23,5 +23,9 @@
 #define FLOWLOOM_EVENT_MAX_DST 63u
 /* Required identity fields are abi,event,client,dst,proto,sport,port,cookie,born.
  * Fragment adds offset,ordinal,fragment. Meter/final add up_bytes,down_bytes,
- * issued,flags. Health adds dropped,packets,up_bytes,down_bytes. */
+ * issued,flags. Health adds dropped,packets,up_bytes,down_bytes.
+ * TCP flags are a bitset. For UDP with issued=0 the exact flag values
+ * 1/2/3 on destination 3478 indicate Binding, TURN, or tailnode Binding.
+ * 4 indicates a disco header on a tuple accepted by fl_disco_ports().
+ * No UDP fragment or raw signature is included in an event. */
 #endif

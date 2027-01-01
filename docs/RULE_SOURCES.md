@@ -32,14 +32,19 @@ Revision 5 ships 131 services, 639 host conditions and 66 public DNS endpoint
 conditions. The WeChat roots `weixin.qq.com`, `wx.qq.com` and `wechat.com`
 retain exact rules and add strict label-bounded child rules. OOPZ uses the
 same exact-plus-child form for `oopz.cn`. Revision 6 adds 109 exact TLS hosts
-on TCP 443, yielding 748 host conditions and 66 endpoint conditions. Endpoint
-rules cover public DNS UDP/TCP 53 and reviewed DoT TCP 853 destinations.
-An encrypted DNS hostname requires a visible TLS ClientHello.
+on TCP 443, yielding 748 host conditions and 66 endpoint conditions. Revision
+7 preserves those 109 hosts and adds 95 more exact TLS hosts across 35 existing
+services. The resulting full image has 843 host conditions, 66 endpoint
+conditions and 909 total conditions. Endpoint rules cover public DNS UDP/TCP
+53 and reviewed DoT TCP 853 destinations. An encrypted DNS hostname requires a
+visible TLS ClientHello.
 
 The service catalogue gains OOPZ in revision 5. Install packages with the
-new built-in catalogue before applying revision 6. Older packages reject a
-different service catalogue during hot reload. All existing service metadata
-and the 109 additional exact TLS hosts from revision 4 are preserved.
+new built-in catalogue before applying revision 6 or revision 7. Older
+packages reject a different service catalogue during hot reload. All existing
+service metadata and the v6 exact TLS hosts are preserved. Revision 7 remains
+additive and changes no service IDs, categories, learning flags or endpoint
+ownership.
 
 The following first-party sources were checked on 2027-01-01 UTC.
 The build runs offline and does not fetch upstream lists.
@@ -78,17 +83,35 @@ The build runs offline and does not fetch upstream lists.
   [Google Maps](https://developers.google.com/maps/domains),
   [KDocs](https://www.kdocs.cn/) and [Microsoft 365](https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges)
   provide the service-specific pages and APIs added in v3.
+* First-party product pages checked for revision 7 include [Doubao](https://www.doubao.com/),
+  [WeChat Web](https://wx.qq.com/), [QQ Mail](https://mail.qq.com/),
+  [Taobao](https://www.taobao.com/), [Tmall](https://www.tmall.com/),
+  [JD](https://www.jd.com/), [Tencent Video](https://v.qq.com/),
+  [Bilibili](https://www.bilibili.com/), [NetEase Cloud Music](https://music.163.com/),
+  [iQIYI](https://www.iqiyi.com/), [Youku](https://www.youku.com/),
+  [Douyu](https://www.douyu.com/), [WPS](https://www.wps.cn/),
+  [DingTalk](https://www.dingtalk.com/), [Tencent Meeting](https://meeting.tencent.com/),
+  [QQ Music](https://y.qq.com/), [Aliyun Drive](https://www.alipan.com/),
+  [Amap](https://www.amap.com/), [Meituan](https://www.meituan.com/),
+  [Figma](https://www.figma.com/), [Slack](https://slack.com/), [PyPI](https://pypi.org/),
+  [GitLab](https://gitlab.com/) and [Bitbucket](https://bitbucket.org/).
+  Only product-specific hosts linked by these pages were selected. Shared CDN,
+  analytics, advertising, authentication and telemetry hosts were excluded.
+* Microsoft documents `microsoftpersonalcontent.com` as the destination for a
+  migrated OneDrive consumer file in its [required Office diagnostic data](https://learn.microsoft.com/en-us/microsoft-365-apps/privacy/required-diagnostic-data).
+  Revision 7 therefore adds only the exact host `my.microsoftpersonalcontent.com`
+  to OneDrive. It does not add the parent domain or arbitrary subdomains.
 * [Slack](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/),
   [Docker](https://docs.docker.com/desktop/setup/allow-list/),
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-Reproduce the complete v6 candidate from the additive review file.
+Reproduce the complete v7 candidate from the additive review file.
 
 ```sh
-python3 -B -S engine/tools/update_rules.py --json .local/services-v6.json --flr .local/services-v6.flr
-./app/flowloomd --check-rules .local/services-v6.flr --compatible-with engine/build/services.flr
-python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v6.flr .local/services-v6.json
+python3 -B -S engine/tools/update_rules.py --json .local/services-v7.json --flr .local/services-v7.flr
+./app/flowloomd --check-rules .local/services-v7.flr --compatible-with engine/build/services.flr
+python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v7.flr .local/services-v7.json
 ```
 
 The router consumes a full FLR file. The JSON review file is a workstation

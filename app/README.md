@@ -14,21 +14,51 @@ one flow. Later cumulative meter events contribute the new bytes only.
 The parent totals match `stats.unknown_up_bytes` and
 `stats.unknown_down_bytes`, even when a detail row has been evicted.
 
-UDP/3478 request headers can explain an unidentified flow. The two
-[header diagnostics](../observer/README.md#stun-and-turn-request-headers)
-keep the application unknown and cannot create a routing lease.
+## Classification and protocol hints
+
+In `observe` mode the daemon checks eligible TCP 443 and 853 samples for
+TLS SNI. HTTP Host inspection on TCP 80 requires `--http` on both processes.
+HTTP prefixes may include private headers and content. A listed endpoint
+can identify a service such as a public DNS provider by exact address,
+transport and port. DNS health counters do not supply hostnames.
+
 For TCP/853 the daemon can look up a listed DNS provider by address,
 transport and port when there is no sample, including a clean midstream
 observation, or after a complete ClientHello without SNI. The result
 carries `endpoint` evidence and cannot be learned. A hostname, ECH,
 invalid data, missing fragments, copy failures or unverified sequences
-prevent this fallback. Port hints in the UI are separate from recognition.
+prevent this fallback.
+
+Each `status.protocols` entry has an `id`, `label`, `confidence`, `flows`,
+`up_bytes` and `down_bytes`. A flow contributes at most one protocol entry.
+Its bytes may also appear in an application or an unknown reason. Keep
+these totals separate when calculating recognition rates. The detail fields
+`protocol` and `protocol_confidence` carry the ID and confidence, or two
+empty strings for a flow without a hint.
+
+| Confidence | Basis |
+| --- | --- |
+| `port_hint` | UDP destination 53, 443 or 41641, or TCP destination 853 |
+| `address_port` | SSDP on UDP/1900 at a listed multicast address, or Syncthing discovery on UDP/21027 at the limited broadcast address or its designated IPv6 multicast address |
+| `header` | A STUN Binding or TURN control request on UDP/3478, or a Tailscale Disco signature on an eligible UDP tuple |
+
+Port and address hints cannot assign an application. A generic Binding or
+TURN header alone also leaves the application unknown. Two first-datagram
+signatures can independently match a listed Tailscale service. They produce
+`stun_software` or `disco_magic` application evidence. Neither creates a
+routing lease. These labels describe the observed outer flow and say
+nothing about the applications inside it. See the
+[header checks](../observer/README.md#stun-and-turn-request-headers).
+`count` skips payload checks, application classification and protocol hints.
+The ordinary flow tuples and byte counters remain available.
 
 `flowloomd` receives one JSON object per AF_UNIX datagram over a mode-0600
 socket. Offline replay uses one JSON object per line. Events use the public
 ABI fields `abi`, `event`, connection tuple, `cookie`, `born`, and either a
 bounded hexadecimal `fragment`, cumulative `meter` counters, `final` counters
-or observer `health`. The daemon atomically publishes `records.json`,
+or observer `health`. Only TCP sends fragments. For UDP with `issued=0`
+the observer reports a bounded request kind in `flags`. The event carries
+no UDP payload. The daemon atomically publishes `records.json`,
 `catalog.json`, `learn.txt` and `status.json`. It has no network listener.
 
 ## In-memory connection details

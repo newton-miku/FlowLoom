@@ -219,8 +219,7 @@ static void dns_transactions(void)
 
 static void stun_fixed_headers(void)
 {
-    /* The observer deliberately inspects only the fixed 20-byte STUN header.
-     * It must reject replies, indications, bad alignment, bad cookies and
+    /* The initial header check rejects replies, indications, bad alignment, bad cookies and
      * UDP payload lengths that do not cover the advertised message. */
     assert(fl_stun_request(0x0001, 0, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_BINDING);
     assert(fl_stun_request(0x0101, 0, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_NONE);
@@ -242,10 +241,39 @@ static void stun_fixed_headers(void)
     assert(fl_stun_request(0x0010, 20, 0x2112a442u, 40) == FL_STUN_NONE);
 }
 
+static void tailscale_signatures(void)
+{
+    const fl_u8 attrs[16] = {
+        0x80, 0x22, 0, 8, 't', 'a', 'i', 'l', 'n', 'o', 'd', 'e',
+        0x80, 0x28, 0, 4
+    };
+    const fl_u8 magic[6] = {0x54, 0x53, 0xf0, 0x9f, 0x92, 0xac};
+    struct fl_key k = {.proto = 17, .sport = 50000, .port = FL_STUN_PORT};
+    assert(fl_tailnode_attributes(attrs));
+    assert(fl_stun_request(1, 20, 0x2112a442u, 40) == FL_STUN_BINDING);
+    assert(fl_udp_evidence(&k, 0, FL_STUN_TAILSCALE_BINDING) == FL_STUN_TAILSCALE_BINDING);
+    assert(fl_udp_evidence(&k, 1, FL_STUN_TAILSCALE_BINDING) == FL_STUN_NONE);
+    assert(!fl_tailnode_attributes((const fl_u8[]){
+        0x80, 0x22, 0, 7, 't', 'a', 'i', 'l', 'n', 'o', 'd', 'e',
+        0x80, 0x28, 0, 4}));
+    assert(fl_disco_magic(magic));
+    k.port = FL_DISCO_PORT;
+    assert(fl_disco_ports(&k));
+    assert(fl_udp_evidence(&k, 0, FL_TAILSCALE_DISCO) == FL_TAILSCALE_DISCO);
+    k.port = 41640;
+    assert(!fl_disco_ports(&k));
+    k.sport = FL_DISCO_PORT;
+    assert(fl_disco_ports(&k));
+    k.port = 53;
+    assert(!fl_disco_ports(&k));
+    assert(!fl_disco_magic((const fl_u8[]){0x54, 0x53, 0xf0, 0x9f, 0x92, 0xad}));
+}
+
 int main(void)
 {
     dns_transactions();
     stun_fixed_headers();
+    tailscale_signatures();
     deadlines_and_grace();
     first_sample_fixes_deadline();
     delayed_syn_ack_sets_bounded_cutoff();

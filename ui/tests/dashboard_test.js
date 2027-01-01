@@ -61,10 +61,40 @@ app.state.catalog = catalog;
 const traffic = model.traffic(status, catalog);
 assert.equal(traffic.matched, true);
 assert.equal(traffic.accounted.total, 9000n);
+assert.equal(traffic.coverage, 8150 / 9000);
+const protocolItems = [
+  { id: 'dns', label: '疑似 DNS', confidence: 'port_hint', flows: 5, up_bytes: '40', down_bytes: '60' },
+  { id: 'stun_binding', label: 'STUN Binding 请求', confidence: 'header', flows: 2,
+    up_bytes: '200', down_bytes: '600' },
+  { id: 'ssdp', label: 'SSDP 发现', confidence: 'address_port', flows: 3, up_bytes: '50', down_bytes: '50' }
+];
+const withProtocols = { ...status, protocols: protocolItems,
+  stats: { ...status.stats, up_bytes: '123456789', down_bytes: '987654321' } };
+assert.equal(model.traffic(withProtocols, catalog).coverage, traffic.coverage);
+assert.equal(model.traffic({ ...withProtocols, mode: 'count' }, catalog).coverage, null);
+assert.equal(model.traffic({ ...withProtocols, services: [] }, catalog).coverage, null);
 assert.deepEqual(traffic.categories.map(x => x.name), ['开发者', '办公', '未识别']);
 assert.equal(model.rates(status).at(-1)[0], 0);
 
 app.state.loading = false;
+const panel = app.protocols(protocolItems, true);
+assert.ok(panel.indexOf('STUN Binding 请求') < panel.indexOf('疑似 DNS'));
+assert.ok(panel.indexOf('疑似 DNS') < panel.indexOf('SSDP 发现'));
+assert.match(panel, /width:80\.00%/);
+assert.match(panel, /端口提示/);
+assert.match(panel, /地址和端口/);
+assert.match(panel, /报文头/);
+assert.match(app.protocols(undefined, true), /当前核心未提供协议统计/);
+assert.match(app.protocols([], true), /暂无协议线索/);
+assert.doesNotMatch(app.protocols([{ ...protocolItems[0], label: '<script>' }]), /<script>/);
+app.state.status = { ...withProtocols, mode: 'count' };
+assert.match(app.protocols(protocolItems, true), /仅计数模式不分析协议/);
+assert.doesNotMatch(app.protocols(protocolItems, true), /疑似 DNS/);
+app.state.status = withProtocols;
+app.wan = { available: true, running: true, up_bytes: '1234567890', down_bytes: '9876543210' };
+assert.match(app.overview(), /90\.6%/);
+app.wan = null;
+app.state.status = status;
 for (const method of ['reasons', 'gaps']) {
   const value = row => app[method]([{ flows: 3, reason: 'no_evidence', ...row }]);
   assert.match(value({ up_bytes: '150', down_bytes: '700' }), /上传 150 B · 下载 700 B">850 B<\/span>3 条/);
@@ -234,7 +264,7 @@ function testInterfaceScopes() {
   rows.push({ ...rows[0], ifindex: undefined });
   assert.deepEqual(model.detailRows(rows, context, catalog), rows.slice(0, 3));
   assert.deepEqual(model.repeatedUnknown(rows), []);
-  assert.match(model.serialize(rows, 'csv'), /last,gap,ifindex/);
+  assert.match(model.serialize(rows, 'csv'), /last,gap,ifindex,protocol,protocol_confidence/);
   assert.equal(JSON.parse(model.serialize([rows[0]], 'ndjson')).ifindex, 10);
   const duplicate = { ...inventory, devices: inventory.devices.concat({ ...inventory.devices.at(-1), client: 'reused' }) };
   const linked = model.deviceAddresses(traffic, desktop.key, duplicate);

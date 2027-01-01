@@ -251,8 +251,8 @@ static int send_meter(struct observer *o, const struct fl_key *k,
     int n = identity(line, sizeof(line), kind, k, m->cookie, m->born);
     if (n < 0 || (size_t)n >= sizeof(line)) return 0;
     unsigned flags = m->flags;
-    if (!flags && o->observe && k->proto == 17 && k->port == FL_STUN_PORT)
-        flags = m->stun;
+    if (!flags && o->observe && k->proto == 17 && k->port != 53)
+        flags = fl_udp_evidence(k, fl_issued(m), m->udp_kind);
     int more = snprintf(line + n, sizeof(line) - n,
         "\"up_bytes\":%llu,\"down_bytes\":%llu,\"issued\":%u,\"flags\":%u}",
         m->up_bytes, m->down_bytes, fl_issued(m), flags);

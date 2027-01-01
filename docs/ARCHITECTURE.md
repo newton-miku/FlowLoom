@@ -24,7 +24,11 @@ samples and updates policy without holding packets for a verdict.
    daemon to compare retransmissions. Per-CPU limits still apply. UDP
    contributes endpoint metadata, counters and fixed-header diagnostics.
    The daemon can identify a known DNS provider by IP, protocol and port
-   without learning which name the client queried.
+   without learning which name the client queried. It can also accept a
+   bounded STUN/TURN request kind or an exact Tailscale first-datagram
+   signature. The latter is a catalogue match only and cannot create a
+   learning lease. UDP port hints remain independent of application
+   attribution.
 4. **Finish classification.** A new eligible SYN waits up to four seconds
    for a valid SYN-ACK. Normally the first client fragment must arrive by
    three seconds. A SYN-ACK after 2.25 seconds allows up to another 750 ms
@@ -90,7 +94,11 @@ classification and grow with later meter updates. Unsupported packet
 formats, missing events, map pressure,
 segmentation and offload can all affect comparisons with interface counters.
 Use simultaneous measurements on the target device to judge coverage.
-The known fraction among finalized flows describes that sample only.
+The dashboard divides recognized bytes by the sum of `accounted_up_bytes`
+and `accounted_down_bytes`. For each direction the service totals plus unknown
+bytes must equal the accounted bytes. Missing data, inconsistent totals,
+a zero denominator or count mode leave the percentage blank. Protocol hints,
+TCX interface counters and physical WAN bytes are separate measurements.
 
 ## Runtime choices
 

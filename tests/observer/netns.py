@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
+import binascii
 import json
 import os
 from pathlib import Path
@@ -427,16 +428,19 @@ def verify_dns(state, as_client):
 
 BINDING = bytes.fromhex("000100002112a442") + b"test-id-1234"
 ALLOCATE = bytes.fromhex("00030008") + BINDING[4:] + bytes.fromhex("0019000411000000")
+SOFTWARE = bytes.fromhex("00010014") + BINDING[4:] + bytes.fromhex("80220008") + b"tailnode"
+TAILNODE = SOFTWARE + bytes.fromhex("80280004") + (binascii.crc32(SOFTWARE) ^ 0x5354554E).to_bytes(4, "big")
+DISCO = bytes.fromhex("5453f09f92ac") + bytes(74)
 
 
-def udp_probe(as_client, sport, payload, port=3478):
+def udp_probe(as_client, sport, payload, port=3478, later=BINDING):
     with socket.socket(type=socket.SOCK_DGRAM) as server:
         server.settimeout(3)
         server.bind((SERVER, port))
         with as_client(), socket.socket(type=socket.SOCK_DGRAM) as client:
             client.settimeout(3)
             client.bind((CLIENT, sport))
-            for message in (payload, BINDING):
+            for message in (payload, later):
                 client.sendto(message, (SERVER, port))
                 assert server.recvfrom(512) == (message, (CLIENT, sport))
             server.sendto(ALLOCATE, (CLIENT, sport))
@@ -473,6 +477,42 @@ def verify_stun(state, as_client):
         print("TCX UDP/3478 passed: Binding, Allocate, negative cases and no application learning")
 
 
+def verify_tailscale(state, as_client):
+    # A later positive packet must never upgrade the initial verdict.
+    cases = [
+        (TAILNODE, 3478, "stun_software", "stun_binding"),
+        (TAILNODE.replace(b"tailnode", b"tailNode"), 3478, "none", "stun_binding"),
+        (TAILNODE[:23] + bytes([9]) + TAILNODE[24:], 3478, "none", "stun_binding"),
+        (TAILNODE[:35] + bytes([5]) + TAILNODE[36:], 3478, "none", "stun_binding"),
+        (TAILNODE[:-1], 3478, "none", ""),
+        (TAILNODE, 3479, "none", ""),
+        (b"\x00\x09" + TAILNODE[2:], 3478, "none", "turn_control"),
+        (DISCO, 41641, "disco_magic", "tailscale_disco"),
+        (DISCO[:-1], 41641, "none", "udp_41641"),
+        (b"X" + DISCO[1:], 41641, "none", "udp_41641"),
+        (bytes.fromhex("01000000") + bytes(144), 41641, "none", "udp_41641"),
+        (DISCO, 41642, "none", ""),
+        (DISCO, 50001, "disco_magic", "tailscale_disco"),
+    ]
+    with ExitStack() as stack:
+        daemon = start_daemon(stack, state)
+        observer = start_observer(stack, state / "events.sock")
+        ready(state, daemon, observer)
+        for i, (data, port, _, _) in enumerate(cases):
+            udp_probe(as_client, 41641 if port == 50001 else 26000 + i,
+                      data, port, TAILNODE if port == 3478 else DISCO)
+        status = checked(state / "status.json", lambda s: s["stats"]["flows"] >= len(cases),
+                         daemon, observer)
+        assert status["stats"]["known"] == 3 and status["stats"]["flows"] == len(cases), status
+        assert not status["stats"]["rejected"] and not status["stats"]["dropped"], status
+        rows = checked(state / "records.json", lambda r: len(r["rows"]) == len(cases), daemon, observer)
+        for (_, _, evidence, protocol), row in zip(cases, sorted(rows["rows"], key=lambda r: r["sport"])):
+            assert row["id"] == (0 if evidence == "none" else 1005), row
+            assert row["evidence"] == evidence and row["protocol"] == protocol and not row["host"], row
+        assert not (state / "learn.txt").read_bytes()
+        print("TCX Tailscale passed: tailnode, disco, port guards, unknown controls and no learning")
+
+
 def verify_count(path, as_client):
     # Inspect the wire directly. A count-only daemon ignoring fragments would
     # not prove that payload never left the kernel in this mode.
@@ -487,22 +527,23 @@ def verify_count(path, as_client):
         with tcp(as_client, 443, client_hello("api.github.com")):
             pass
         udp(as_client, next(iter(DNS)))
-        udp_probe(as_client, 25010, BINDING)
+        udp_probe(as_client, 25010, TAILNODE)
+        udp_probe(as_client, 25011, DISCO, 41641)
         ports = set()
         deadline = time.monotonic() + 8
-        while len(ports) < 4 and time.monotonic() < deadline:
+        while len(ports) < 5 and time.monotonic() < deadline:
             event = json.loads(receiver.recv(16384))
             assert event["event"] in {"health", "final", "meter"}, event["event"]
             assert not any(k.startswith("dns_") for k in event), event
             if event["event"] != "health":
                 assert event["issued"] == 0 and "fragment" not in event, event
-                if event["port"] == 3478:
+                if event["port"] in (3478, 41641):
                     assert event["flags"] == 0, event
                 assert event["up_bytes"] > 0 and event["down_bytes"] > 0, event
                 if event["event"] == "final":
                     assert event["port"] not in ports, event
                     ports.add(event["port"])
-        assert ports == {53, 80, 443, 3478}, ports
+        assert ports == {53, 80, 443, 3478, 41641}, ports
         print("TCX count mode passed: no fragments, including with --http")
 
 
@@ -573,6 +614,7 @@ def main():
             return
         verify_dns(Path(td) / "dns", as_client)
         verify_stun(Path(td) / "stun", as_client)
+        verify_tailscale(Path(td) / "tailscale", as_client)
         verify_observation(Path(td) / "state", as_client)
         verify_count(Path(td) / "count.sock", as_client)
 

@@ -22,6 +22,7 @@ struct ev_event {
     enum ev_event_kind kind;
     struct fl_key key;
     ev_u64 value[E_FIELDS];
+    unsigned udp_kind;
     unsigned char data[FL_PREFIX];
     unsigned len;
 };
@@ -160,6 +161,7 @@ static int ev_parse_event(const char *line, size_t len, struct ev_event *e)
         inet_pton(af,client,k->client)!=1 || inet_pton(af,dst,k->remote)!=1) return 0;
     k->sport=(fl_u16)e->value[E_SPORT]; k->port=(fl_u16)e->value[E_PORT];
     k->ifindex=(fl_u32)e->value[E_IFINDEX]; k->vlan=(fl_u16)e->value[E_VLAN];
+    e->udp_kind = fl_udp_evidence(k, (unsigned)e->value[E_ISSUED], (unsigned)e->value[E_FLAGS]);
     return 1;
 }
 #endif

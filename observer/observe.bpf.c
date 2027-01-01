@@ -206,15 +206,26 @@ INLINE int observe(struct __sk_buff *s, int down)
     }
     fl_u32 take = 0, offset = 0, order = 0;
     fl_u64 cookie = 0, born = 0;
-    /* The unlocked test only avoids a helper on established flows. Commit
-     * the result exclusively when creating a new generation under the lock.
-     * Skip the 12-byte transaction ID and all attributes. */
-    unsigned stun = FL_STUN_NONE;
-    if (!down && pkt.k.proto == 17 && pkt.k.port == FL_STUN_PORT && opt->observe &&
-        pkt.size >= FL_STUN_HEADER && (!m->cookie || now > m->last + 30*FL_SECOND_NS)) {
-        fl_u8 head[8];
-        if (!load(s, pkt.start, head, sizeof(head)))
-            stun = fl_stun_request(be16(head), be16(head+2), be32(head+4), pkt.size);
+    /* Only new client generations need a signature read. Commit the result
+     * under the lock. No UDP data leaves the kernel. */
+    unsigned udp_kind = FL_STUN_NONE;
+    if (!down && pkt.k.proto == 17 && opt->observe &&
+        (pkt.k.port == FL_STUN_PORT || fl_disco_ports(&pkt.k)) &&
+        (!m->cookie || now > m->last + 30*FL_SECOND_NS)) {
+        if (pkt.k.port == FL_STUN_PORT && pkt.size >= FL_STUN_HEADER) {
+            fl_u8 head[8];
+            if (!load(s, pkt.start, head, sizeof(head)))
+                udp_kind = fl_stun_request(be16(head), be16(head+2), be32(head+4), pkt.size);
+            if (udp_kind == FL_STUN_BINDING && pkt.size == FL_TAILSCALE_STUN_SIZE) {
+                fl_u8 attrs[16];
+                if (!load(s, pkt.start + FL_STUN_HEADER, attrs, sizeof(attrs)) &&
+                    fl_tailnode_attributes(attrs)) udp_kind = FL_STUN_TAILSCALE_BINDING;
+            }
+        } else if (pkt.size >= FL_DISCO_MIN_SIZE) {
+            fl_u8 magic[6];
+            if (!load(s, pkt.start, magic, sizeof(magic)) && fl_disco_magic(magic))
+                udp_kind = FL_TAILSCALE_DISCO;
+        }
     }
     // The lock covers both directions and all CPUs. No helpers inside it.
     lock(&m->lock);
@@ -233,7 +244,7 @@ INLINE int observe(struct __sk_buff *s, int down)
             m->sample_end_ns = 0;
             m->up_bytes = m->down_bytes = 0;
             if (pkt.k.proto == 6) m->client_seq = pkt.seq + 1;
-            else m->stun = stun;
+            else m->udp_kind = udp_kind;
             m->server_seq = 0;
             m->server_end = 0;
             h->started++;

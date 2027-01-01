@@ -8,16 +8,17 @@ identify applications. The optional modules consume local snapshots.
 
 | Component | Responsibility | Interface |
 | --- | --- | --- |
-| [Observer](../observer/README.md) | Own the TCX links, count supported packets and sample eligible handshakes | A BPF ring buffer carries fragments. The loader scans flow maps and sends local events. |
+| [Observer](../observer/README.md) | Own the TCX links, count supported packets, sample eligible handshakes and inspect bounded UDP headers | A BPF ring buffer carries fragments. The loader scans flow maps and sends local events. No UDP payload is exported. |
 | [Engine](../engine/include/flowloom_fl.h) | Parse TLS SNI and HTTP Host, look up domains and endpoints | The C API returns a status, service and rule IDs, evidence, a reason and learning eligibility. |
 | [Daemon](../app/README.md) | Reassemble each generation, call the engine, retain bounded counters and publish snapshots | One JSON event per AF_UNIX datagram at runtime or per input line during replay. |
 | [WAN meter](OPENWRT.md#physical-wan-reference) | Measure dedicated physical WAN ports independently on OpenWrt | Read switch or netdev counters and publish a local snapshot for `wan_status`. |
 
 The observer sends `health`, `fragment`, `final` and `meter` events to the
 daemon. A fragment can contain sensitive handshake bytes, including HTTP
-headers if enabled. Raw fragments stay out of the published snapshots.
-Each flow event includes the connection tuple. The engine returns a
-classification without opening a network connection.
+headers if enabled. Raw fragments stay out of the published snapshots. UDP
+request kinds and strict discovery signatures travel as a bounded event flag
+only. They never carry the inspected UDP bytes. Each flow event includes the
+connection tuple. Classification requires no network request.
 
 The daemon maps and validates the selected ruleset at startup. The bundled
 copy is `/usr/share/flowloom/services.flr`.
@@ -36,7 +37,7 @@ Readers should allow for different files to represent adjacent updates.
 | --- | --- |
 | `catalog.json` | Service IDs, names, categories and learning eligibility from the opened archive |
 | `wan.json` | Physical WAN totals for the local day and current meter run |
-| `status.json` | Observer heartbeat, aggregate counters, service totals, device aliases and unknown reasons |
+| `status.json` | Observer heartbeat, aggregate counters, service totals, protocol hints, device aliases and unknown reasons |
 | `clients.tsv` | Private per-run mapping from aliases to client addresses and, for multiple LANs, interface indices |
 | `records.json` | Compatibility snapshot of the newest 256 detail rows while the timer runs |
 | `records.sock` | Owner-only local daemon socket for bounded page requests |

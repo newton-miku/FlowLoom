@@ -400,6 +400,34 @@ async function checkGaps() {
   }
   assert.equal(model.protocolLabel({ ...udp, proto: 'tcp' }), '');
   assert.equal(model.protocolLabel({ ...dot, proto: 'udp' }), '');
+  const noProof = { ...udp, protocol: '', protocol_confidence: '' };
+  assert.equal(model.protocolLabel(noProof), '');
+  assert.doesNotMatch(app.recordTable([noProof]), /STUN|TURN/);
+  assert.deepEqual(model.matchRecords([noProof], 'all', 'STUN'), []);
+  const publicDns = { ...udp, dst: '223.5.5.5', port: 53, id: 2002, name: '阿里云公共 DNS',
+    protocol: 'dns', protocol_confidence: 'port_hint', evidence: 'endpoint', reason: 'none', gap: '' };
+  const software = { ...udp, id: 1005, name: 'Tailscale', protocol: 'stun_binding',
+    protocol_confidence: 'header', evidence: 'stun_software', reason: 'none', gap: '' };
+  const disco = { ...software, port: 41641, protocol: 'tailscale_disco', evidence: 'disco_magic' };
+  const verified = [publicDns, software, disco];
+  for (const [row, label, query] of [
+    [publicDns, '疑似 DNS', '223.5.5.5 port_hint 服务端点'],
+    [software, 'STUN Binding 请求', '软件标识 stun_software header'],
+    [disco, 'Tailscale 发现', 'disco_magic 报文标识 tailscale_disco']
+  ]) {
+    assert.equal(model.protocolLabel(row), label);
+    assert.equal(model.protocolLabel({ ...row, reason: 'count_only' }), '');
+    assert.deepEqual(model.matchRecords(verified, 'known', query), [row]);
+    assert.deepEqual(model.matchRecords(verified, 'unknown', query), []);
+    assert.ok(app.recordTable([row]).includes(label));
+    assert.ok(app.recordTable([row]).includes(model.evidence(row.evidence)));
+    const exported = JSON.parse(model.serialize([row], 'ndjson'));
+    for (const key of ['dst', 'protocol', 'protocol_confidence', 'evidence', 'id'])
+      assert.equal(exported[key], row[key]);
+    assert.ok(model.serialize([row], 'csv').includes('"' + row.protocol + '","' + row.protocol_confidence + '"'));
+  }
+  assert.deepEqual(model.repeatedUnknown([noProof, { ...noProof, protocol: 'stun_binding',
+    protocol_confidence: 'header' }]), []);
   assert.doesNotMatch(app.recordTable([stun, turn]), /疑似|无证据/);
   assert.doesNotMatch(app.recordTable([udp, dot]), /协议头匹配|DoH/);
   assert.deepEqual(model.repeatedUnknown(protocols), []);
@@ -427,10 +455,10 @@ async function checkGaps() {
   app.recordSearch = 'no_syn_ack';
   await app.action('export');
   const csv = (await downloads[0].text()).trim().split('\r\n');
-  assert.equal(csv[0], 'client,dst,sport,port,proto,host,id,name,reason,evidence,flows,up_bytes,down_bytes,last,gap');
+  assert.equal(csv[0], 'client,dst,sport,port,proto,host,id,name,reason,evidence,flows,up_bytes,down_bytes,last,gap,protocol,protocol_confidence');
   assert.equal(csv.length, 3);
-  assert.match(csv[1], /"50002".*"no_evidence".*"no_syn_ack"$/);
-  assert.match(csv[2], /"50003".*"no_evidence".*"no_syn_ack"$/);
+  assert.match(csv[1], /"50002".*"no_evidence".*"no_syn_ack"(?:,""|$)/);
+  assert.match(csv[2], /"50003".*"no_evidence".*"no_syn_ack"(?:,""|$)/);
   api.rows = [midstream, { ...handshake, sport: 50123 }];
   app.recordSearch = '采样期间未见有效';
   await app.action('export-ndjson');

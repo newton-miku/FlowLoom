@@ -130,7 +130,8 @@ static const char *page_label(const char *name, int evidence)
         {"seq_unverified", "未能确认握手序列"}, {"http_disabled", "未开启 HTTP 观察"},
         {"no_syn_ack", "采样期间未见有效 SYN-ACK"}, {"no_client_data", "未收到客户端握手数据"},
         {"no_host", "握手或请求缺少主机名"}, {"endpoint", "服务端点"},
-        {"tls_sni", "TLS SNI"}, {"tls", "TLS SNI"}, {"http_host", "HTTP Host"}, {"http", "HTTP Host"}
+        {"tls_sni", "TLS SNI"}, {"tls", "TLS SNI"}, {"http_host", "HTTP Host"}, {"http", "HTTP Host"},
+        {"stun_software", "STUN 软件标识"}, {"disco_magic", "Disco 报文标识"}
     };
     if (evidence && !strcmp(name, "none")) return "无证据";
     if (!*name) return "";
@@ -159,16 +160,12 @@ static int page_match(const struct page_query *q, const struct detail *d)
     char words[1024], client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
     const char *gap = d->gap < GAP_COUNT ? gap_names[d->gap] : "";
     const char *ev = *r->evidence ? r->evidence : "none";
-    const char *hint = "";
-    if (!id && strcmp(r->reason, "count_only") &&
-        d->gap != STUN_BINDING && d->gap != TURN_CONTROL) {
-        if (k->proto == 17 && k->port == FL_STUN_PORT) hint = "疑似 STUN/TURN";
-        if (k->proto == 6 && k->port == 853) hint = "疑似 DoT";
-    }
-    snprintf(words, sizeof(words), "%s %s %s %s %u %u %u %s %s %s %s %s %s %s %s",
+    const struct protocol_info *p = &protocol_info[d->protocol_index];
+    snprintf(words, sizeof(words), "%s %s %s %s %u %u %u %s %s %s %s %s %s %s %s %s %s",
         address(k->family, k->client, client), address(k->family, k->remote, dst),
         r->host, k->proto == 6 ? "tcp" : "udp", k->port, k->sport, id, r->service,
-        r->reason, page_label(r->reason, 0), gap, page_label(gap, 0), ev, page_label(ev, 1), hint);
+        r->reason, page_label(r->reason, 0), gap, page_label(gap, 0), ev, page_label(ev, 1),
+        p->id, p->label, p->confidence);
     page_lower(words);
     for (unsigned i = 0; i < q->nterms; ++i)
         if (!strstr(words, q->terms[i])) return 0;

@@ -5,7 +5,8 @@
 
   // Append optional fields so existing CSV column positions remain stable.
   const fields = ['client', 'dst', 'sport', 'port', 'proto', 'host', 'id', 'name',
-    'reason', 'evidence', 'flows', 'up_bytes', 'down_bytes', 'last', 'gap'];
+    'reason', 'evidence', 'flows', 'up_bytes', 'down_bytes', 'last', 'gap',
+    'protocol', 'protocol_confidence'];
   const reasons = {
     none: '已识别', no_rule: '无匹配规则', no_evidence: '缺少证据', budget: '观察预算已用完',
     truncated: '报文不完整', malformed: '报文格式异常', ech_outer_only: 'ECH 仅外层域名',
@@ -21,7 +22,12 @@
   };
   const sources = {
     endpoint: '服务端点', tls_sni: 'TLS SNI', tls: 'TLS SNI', http_host: 'HTTP Host',
-    http: 'HTTP Host', none: '无证据'
+    http: 'HTTP Host', stun_software: 'STUN 软件标识', disco_magic: 'Disco 报文标识', none: '无证据'
+  };
+  const protocols = {
+    stun_binding: 'STUN Binding 请求', turn_control: 'TURN 控制请求', dns: '疑似 DNS',
+    quic: '疑似 QUIC', dot: '疑似 DoT', udp_41641: 'UDP/41641 提示',
+    ssdp: 'SSDP 发现', syncthing_discovery: 'Syncthing 本地发现', tailscale_disco: 'Tailscale 发现'
   };
   const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
   const reason = value => own(reasons, value) ? reasons[value] : String(value || '未知原因');
@@ -30,10 +36,16 @@
   const known = row => Number(row.id) > 0;
   const lower = value => String(value == null ? '' : value).toLowerCase();
 
-  // Protocol hints never change the service ID, raw evidence or export.
-  // Keep port-only search terms in sync with app/records_page.h.
+  // Protocol hints never change the service ID or application evidence.
+  // Keep search terms in sync with app/records_page.h.
   function protocolLabel(row) {
-    if ((row.id !== 0 && row.id !== '0') || row.reason === 'count_only') return '';
+    if (row.reason === 'count_only') return '';
+    // An explicit empty value suppresses the legacy port-only fallback.
+    if (own(row, 'protocol')) {
+      if (!row.protocol) return '';
+      return own(protocols, row.protocol) ? protocols[row.protocol] : String(row.protocol);
+    }
+    if (row.id !== 0 && row.id !== '0') return '';
     if (row.gap === 'stun_binding' || row.gap === 'turn_control') return gapLabel(row);
     if (row.proto === 'udp' && Number(row.port) === 3478) return '疑似 STUN/TURN';
     if (row.proto === 'tcp' && Number(row.port) === 853) return '疑似 DoT';
@@ -46,7 +58,7 @@
       if ((mode === 'unknown' && known(row)) || (mode === 'known' && !known(row))) return false;
       const words = [row.client, row.dst, row.host, row.proto, row.port, row.sport, row.id,
         row.name, row.reason, reason(row.reason), row.gap, gapLabel(row), row.evidence, evidence(row.evidence),
-        protocolLabel(row)]
+        row.protocol, row.protocol_confidence, protocolLabel(row)]
         .map(lower).join(' ');
       return terms.every(term => words.includes(term));
     });
@@ -74,7 +86,7 @@
     for (const row of rows) {
       if (row.id !== 0 || !row.client || !row.dst || !row.port || !row.proto) continue;
       const key = JSON.stringify([row.client, row.ifindex, row.dst, row.proto, row.port,
-        row.host || '', row.evidence, row.reason, row.gap || '']);
+        row.host || '', row.evidence, row.reason, row.gap || '', row.protocol || '', row.protocol_confidence || '']);
       if (!groups.has(key)) groups.set(key, { row, count: 0 });
       groups.get(key).count++;
     }
@@ -222,7 +234,8 @@
   }
 
   function serialize(rows, type) {
-    const columns = rows.some(row => row.ifindex != null) ? fields.concat('ifindex') : fields;
+    const columns = fields.slice();
+    if (rows.some(row => row.ifindex != null)) columns.splice(columns.indexOf('protocol'), 0, 'ifindex');
     if (type === 'ndjson') {
       return rows.map(row => {
         const record = {};

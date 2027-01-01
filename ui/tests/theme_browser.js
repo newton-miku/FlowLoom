@@ -310,6 +310,20 @@ async function test(browser, width, scheme) {
       if (width === 1440) await wanBreakpoints(page, scheme, [320, 640, 641, 870, 871, 960, 1100, 1440]);
       if (width === 2560) await wanBreakpoints(page, scheme, [2560]);
     } else if (tab === 'rules') {
+      const protocols = page.locator('[data-fl-protocols]');
+      assert.equal(await protocols.locator('.fl-gap-row').count(), 9);
+      assert.match(await protocols.innerText(), /Tailscale 发现/);
+      await protocols.focus();
+      const scroll = await protocols.evaluate(el => {
+        if (el.scrollWidth > el.clientWidth + 1 ||
+            el.getBoundingClientRect().bottom > el.nextElementSibling.getBoundingClientRect().top) return -1;
+        el.scrollTop = 300;
+        return el.scrollTop;
+      });
+      assert.ok(scroll >= 0 && (width > 400 || scroll > 0), name + ' protocol panel fits');
+      await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());
+      assert.deepEqual(await protocols.evaluate(el => [el.scrollTop, el === document.activeElement]), [scroll, true]);
+      assert.deepEqual(await check(page, name + '-protocols'), cards, name + ' protocol refresh movement');
       const rule = action => page.locator('[data-fl-action=rule-' + action + ']');
       assert.ok(await rule('apply').isDisabled());
       assert.match(await page.locator('.fl-dns').innerText(), /窗口内未见应答/);

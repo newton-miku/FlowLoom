@@ -545,12 +545,20 @@
 .fl-rule-metrics .fl-placeholder { margin-block: 5px; max-width: 82px; }
 .fl-rule-diagnostics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fl-rule-diagnostic { display: grid; grid-template-rows: auto 144px 1fr; }
+.fl-protocol-panel { grid-column: 1 / -1; grid-template-rows: auto 180px 1fr; }
+.fl-protocol-confidence { margin-left: 8px; color: var(--fl-muted); font-size: 11px; line-height: 16px; }
+[data-fl-protocols] {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 335px), 1fr));
+  align-content: start; column-gap: 26px; padding-right: 9px;
+}
+[data-fl-protocols] > .fl-empty, [data-fl-protocols] > .fl-gap-placeholder { grid-column: 1 / -1; }
+[data-fl-protocols] > .fl-empty { min-height: 180px; }
 .fl-rule-diagnostic p { margin-top: 14px; }
 .fl-capacity { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .fl-capacity > div { min-width: 0; padding: 11px 12px; background: var(--fl-bg); border-radius: var(--fl-radius-inner); }
 .fl-capacity strong { height: 24px; margin-top: 3px; font-size: 18px; line-height: 24px; }
 .fl-capacity .fl-placeholder { margin-block: 4px; }
-[data-fl-gaps], [data-fl-rule-catalog] { min-width: 0; overflow: auto; scrollbar-color: var(--fl-line) transparent; }
+[data-fl-gaps], [data-fl-protocols], [data-fl-rule-catalog] { min-width: 0; overflow: auto; scrollbar-color: var(--fl-line) transparent; }
 [data-fl-gaps] { padding-right: 9px; }
 .fl-gap-row { min-height: 36px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-content: start; font-size: 12px; line-height: 19px; }
 .fl-gap-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -582,7 +590,7 @@
 .fl-gap-row > i { grid-column: 1 / -1; border-radius: 3px; background: var(--fl-bg); }
 .fl-gap-row > i > i { display: block; height: 4px; border-radius: inherit; background: var(--fl-primary); }
 .fl-gap-placeholder { display: grid; gap: 20px; }
-[data-fl-gaps] .fl-empty, [data-fl-rule-catalog] .fl-empty { display: grid; place-items: center; height: 100%; font-size: 13px; }
+[data-fl-gaps] .fl-empty, [data-fl-protocols] .fl-empty, [data-fl-rule-catalog] .fl-empty { display: grid; place-items: center; height: 100%; font-size: 13px; }
 .fl-rule-tools { display: grid; grid-template-columns: minmax(144px, 18%) minmax(0, 1fr); gap: 10px; margin-bottom: 16px; }
 .fl-shell .fl-rule-tools input, .fl-shell .fl-rule-tools select, .fl-shell .fl-setting select {
   width: 100%; min-width: 0; max-width: none; height: 38px; margin: 0; padding: 6px 12px;
@@ -590,7 +598,7 @@
   color: var(--fl-ink); font-size: 13px; line-height: 20px; text-overflow: ellipsis;
 }
 .fl-shell .fl-rule-tools select, .fl-shell .fl-setting select { padding-right: 23px; }
-.fl-rule-tools :focus-visible, [data-fl-gaps]:focus-visible, [data-fl-rule-catalog]:focus-visible,
+.fl-rule-tools :focus-visible, [data-fl-gaps]:focus-visible, [data-fl-protocols]:focus-visible, [data-fl-rule-catalog]:focus-visible,
 .fl-settings-layout :focus-visible, .fl-setting .fl-switch input:focus-visible + span {
   outline: 2px solid var(--fl-primary); outline-offset: 2px;
 }

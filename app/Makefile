@@ -17,6 +17,7 @@ flowloomd$(EXE): flowloomd.c events.h l0.h records_page.h ../observer/event_abi.
 
 test: all
 	$(PYTHON) -B tests/replay.py ./flowloomd$(EXE)
+	$(PYTHON) -B tests/tailscale_replay.py ./flowloomd$(EXE)
 	$(PYTHON) -B tests/catalog_replay.py ./flowloomd$(EXE)
 	$(PYTHON) -B tests/rules_reload.py ./flowloomd$(EXE)
 	$(if $(IS_MINGW),@echo "Linux AF_UNIX socket test skipped on MinGW",@$(PYTHON) -B tests/socket_integration.py ./flowloomd)

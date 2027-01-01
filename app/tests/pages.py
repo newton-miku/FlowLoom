@@ -99,6 +99,10 @@ def check_ring(state):
         assert start["rows"][0]["down_bytes"] == "700", start
         assert len(page(state, scope="unknown", query="udp 53 无端点规则 未匹配端点",
                         clients="192.0.2.10")["rows"]) == 64
+        hints = page(state, query="疑似 DNS PORT_HINT")["rows"]
+        assert len(hints) == 64 and all(r["protocol"] == "dns" and
+                                        r["protocol_confidence"] == "port_hint" for r in hints)
+        assert not page(state, query="dns header")["rows"]
         seen = [int(r["seq"]) for r in start["rows"]]
         cursor = start["next"]
         end = capacity
@@ -142,6 +146,19 @@ def check_ring(state):
         assert not page(state, scope="unknown")["rows"]
         assert not page(state, ids="1002")["rows"]
         assert page(state)["rows"][0]["seq"] == "1"
+        send([flow(5002, port=3478), flow(5003, port=3478, flags=1),
+              flow(5004, dst="223.5.5.5"), flow(5005, port=3478, flags=3),
+              flow(5006, port=41641, flags=4)])
+        wait_for(status, lambda s: s["detail_count"] == 6)
+        assert not page(state, query="疑似 STUN/TURN")["rows"]
+        assert [r["sport"] for r in page(state, scope="unknown",
+                query="stun_binding 请求 header")["rows"]] == [35003]
+        assert [r["sport"] for r in page(state, scope="known",
+                query="stun_software 软件标识 header")["rows"]] == [35005]
+        assert [r["sport"] for r in page(state, scope="known",
+                query="disco_magic 报文标识 tailscale_disco")["rows"]] == [35006]
+        assert [r["sport"] for r in page(state, scope="known",
+                query="223.5.5.5 疑似 DNS 服务端点 port_hint")["rows"]] == [35004]
         print("detail paging passed", capacity, "rows, max 64/page, continuous export and gap checks")
 
 
@@ -224,6 +241,8 @@ def check_restore(state):
         assert 0 < current["detail_left"] <= 130 and current["detail_count"] == 2
         assert current["stats"]["flows"] == 0 and not path.exists()
         assert [r["sport"] for r in page(state)["rows"]] == [30002, 30001]
+        assert len(page(state, query="疑似 DNS port_hint")["rows"]) == 2
+        assert current["protocols"] == []
         assert page(state)["evicted"] == 13
         assert [r["sport"] for r in page(state, "oldest")["rows"]] == [30001, 30002]
     for bad, mode, iface in [(data, 0o644, "lan"), (data, 0o600, "lan,iot"),

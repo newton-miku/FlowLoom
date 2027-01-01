@@ -119,10 +119,21 @@ vendor-specific tunnels and switch layouts before enabling observation.
 Multi-LAN observation disables service learning. A scoped client filter uses
 `address@ifindex` so equal IP addresses on different links stay separate.
 
-`observe` samples eligible new TCP 443 and
-853 handshakes. Enabling `http=1` also samples TCP 80 prefixes, which can
-contain private headers and data. `count` disables application identification
-and payload sampling. UDP contributes endpoint metadata and counters only.
+`observe` samples eligible new TCP 443 and 853 handshakes for TLS SNI.
+Enabling `http=1` also samples TCP 80 prefixes for HTTP Host. Those prefixes
+can contain private headers and data. The observer uses bounded UDP/53
+header reads for DNS health. For the first visible uplink datagram it also
+checks UDP/3478 STUN/TURN headers and eligible Tailscale signatures on
+UDP/3478 and UDP/41641. Only a signature code leaves the kernel alongside
+the ordinary UDP metadata and counters. DNS question names, DNS answers
+and raw UDP payloads stay out of these events.
+
+In **应用识别 → 规则与诊断** the protocol panel includes tentative port
+hints. They cannot classify an application or create a routing lease.
+The UDP Tailscale path requires a matching signature and catalogue entry
+and is ineligible for learning. `count` disables all payload checks,
+application recognition and protocol hints. It still counts flows and
+can include IPs and ports when detail recording is explicitly enabled.
 
 Detailed records are off by default. The LuCI timer allows up to seven days.
 `detail_rows=auto` chooses a conservative capacity from available memory,

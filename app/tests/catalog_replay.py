@@ -68,7 +68,7 @@ def endpoint_cases(endpoints):
             yield (addr, "tcp", 853, client_hello(other), other, 0, "tls_sni")
 
 
-def attribution_cases():
+def attribution_cases(version):
     # Independent expectations, deliberately sharing the same tuple. If the
     # catalogue assigns a host to the wrong owner, its own fixtures cannot tell.
     dst = "198.51.100.20"
@@ -79,8 +79,41 @@ def attribution_cases():
         ("tpstelemetry.tencent.com", 0), ("derp10c.tailscale.com", 1005),
         ("raw.githubusercontent.com", 1001), ("unlisted.feishu.cn", 0),
         ("unlisted.doubao.com", 0), ("unlisted.tailscale.com", 0),
+        ("pc-mon.zijieapi.com", 0), ("is.snssdk.com", 0), ("g.alicdn.com", 0),
+        ("game.gtimg.cn", 0), ("cdn-launcher.qq.com", 0), ("webstatic.mihoyo.com", 0),
+        ("connectivitycheck.gstatic.cn", 0), ("v10.events.data.microsoft.com", 0),
+        ("v20.events.data.microsoft.com", 0), ("microsoftpersonalcontent.com", 0),
+        ("other.microsoftpersonalcontent.com", 0), ("other.mail.qq.com", 0),
+        ("other.weixin.qq.com.cn", 0), ("other.video.qq.com", 0),
     ):
         yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
+    # Each v7 service has an independent positive fixture. The same SNI
+    # stays unknown on older images, on the wrong port or as plain HTTP.
+    for host, sid in (
+        ("api-normal.doubao.com", 1003), ("ime.doubao.com", 1003),
+        ("shurufa.doubao.com", 1003), ("dns.weixin.qq.com.cn", 1012),
+        ("wx.mail.qq.com", 1064), ("my.microsoftpersonalcontent.com", 1027),
+        ("item.taobao.com", 1010), ("detail.tmall.com", 1116),
+        ("api.m.jd.com", 1011), ("pbaccess.video.qq.com", 1014),
+        ("link.bilibili.com", 1015), ("st.music.163.com", 1018),
+        ("acg.youku.com", 1070), ("mesh.if.iqiyi.com", 1069),
+        ("play.douyu.com", 1071), ("api.slack.com", 1024),
+        ("www.zoom.com", 1025), ("docs.pypi.org", 1032),
+        ("config.figma.com", 1037), ("about.gitlab.com", 1042),
+        ("status.bitbucket.org", 1043), ("table.dingtalk.com", 1046),
+        ("passport.weibo.com", 1050), ("cdn.meeting.tencent.com", 1061),
+        ("docs.gtimg.com", 1062), ("i2.y.qq.com", 1063),
+        ("webapi.amap.com", 1044), ("api.aliyundrive.com", 1066),
+        ("365.wps.cn", 1073), ("ainote.kdocs.cn", 1074),
+        ("dnf.gamebbs.qq.com", 1101), ("repo.df.qq.com", 1103),
+        ("home.console.aliyun.com", 1109), ("ark.volcengine.com", 1112),
+        ("console.bce.baidu.com", 1113), ("vipmail.163.com", 1115),
+        ("i.meituan.com", 1118),
+    ):
+        yield (dst, "tcp", 443, client_hello(host), host, sid if version >= 7 else 0, "tls_sni")
+        yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
+        request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
+        yield (dst, "tcp", 80, request, host, 0, "http_host")
     for host, sid in (
         ("file2.wx.qq.com", 1012), ("res.wx.qq.com", 1012), ("szextshort.weixin.qq.com", 1012),
         ("xtshort.weixin.qq.com", 1012), ("extshort.weixin.qq.com", 1012),
@@ -164,7 +197,7 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
     data = json.loads(Path(source).read_bytes())
     names = {s["id"]: s["name"] for s in data["services"]}
     names[0] = ""
-    cases = (list(attribution_cases()) + list(domain_cases(data["services"])) +
+    cases = (list(attribution_cases(data["version"])) + list(domain_cases(data["services"])) +
              list(endpoint_cases(data["endpoints"])))
     totals = Counter()
     work = ROOT / ".local" if sys.platform == "win32" else None

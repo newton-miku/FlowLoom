@@ -182,16 +182,37 @@ magic cookie, four-byte alignment and exact payload length following
 [RFC 8489 §5](https://www.rfc-editor.org/rfc/rfc8489#section-5).
 It recognizes Binding and four [TURN methods](https://www.rfc-editor.org/rfc/rfc8656#section-17)
 in request form. Allocate, CreatePermission and ChannelBind also need
-space for their mandatory attributes. The check skips the transaction
-ID and all attributes. It cannot verify a session, its owner or the
-contents of those attributes. A reply or a later packet cannot upgrade
-this observation. `count` mode skips the check.
+space for their mandatory attributes. Generic Binding and TURN headers
+alone cannot identify an application. A reply or a later packet cannot
+upgrade this observation. `count` mode skips both checks below.
+
+For a Binding request with exactly 40 payload bytes, the kernel compares
+16 additional bytes at offset 20 with the fixed attribute layout of
+[Tailscale's STUN request](https://github.com/tailscale/tailscale/blob/main/net/stun/stun.go).
+SOFTWARE must contain exactly `tailnode` and the next attribute must be
+a four-byte FINGERPRINT. The transaction ID and CRC value are skipped.
+This format match (`stun_software`) still counts as a Binding request in
+the protocol breakdown.
+
+For other UDP traffic with source or destination port 41641, except
+destinations 53 and 3478, the first visible uplink datagram can match
+[Tailscale disco](https://github.com/tailscale/tailscale/blob/main/disco/disco.go).
+The kernel reads only the six-byte magic after checking for at least
+80 payload bytes, enough for the wrapper, authentication tag and inner
+message header. The key, nonce and encrypted contents are skipped.
+This match (`disco_magic`) counts as `tailscale_disco`. An ordinary
+WireGuard packet or port number alone cannot identify Tailscale.
+
+Both signatures identify a wire format. They do not authenticate a sender,
+verify a session, or create a routing lease. The daemon checks the active
+catalogue for service 1005 named Tailscale before assigning the application.
 
 The request kind occupies unused TCP sequence storage in the existing
-64-byte meter. For UDP/3478 only, event `flags` 1 and 2 represent a Binding
-or TURN control request header respectively. The kernel's TCP sampling
-flags remain separate. An unrecognized header leaves the normal UDP
-diagnostic and sends no payload.
+64-byte meter. UDP events require `issued=0` for evidence. Exact `flags`
+values 1, 2 and 3 on destination 3478 represent Binding, TURN control and
+tailnode Binding respectively. Value 4 is reserved for a disco match on
+the eligible tuples above. The kernel's TCP sampling flags remain separate.
+No UDP payload is sent to userspace.
 
 ## Visibility and verification
 

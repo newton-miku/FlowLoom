@@ -10,6 +10,6 @@
   "records_page_max_rows": 64,
   "detail_seconds": {"min": 0, "max": 604800},
   "records_max_rows": 256,
-  "unknown_export": ["client", "dst", "sport", "port", "proto", "host", "id", "name", "reason", "evidence", "flows", "up_bytes", "down_bytes", "last", "gap"],
+  "unknown_export": ["client", "dst", "sport", "port", "proto", "host", "id", "name", "reason", "evidence", "flows", "up_bytes", "down_bytes", "last", "gap", "protocol", "protocol_confidence"],
   "semantics": {"last_zero": "unknown", "detail_zero": "clear_and_stop", "restart": "clear_detail", "disabled": "keep_settings_and_policy"}
 }

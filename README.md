@@ -105,9 +105,11 @@ applicable source license takes precedence over the software license.
 
 The built-in v5 catalogue contains 131 services, 639 domain rules and
 66 public DNS endpoint rules. It includes strict child-domain ownership for
-the WeChat roots and OOPZ. The signed v6 update adds 109 exact TLS hosts for
-the same services. See the [rule sources](docs/RULE_SOURCES.md) for coverage
-and the reproducible build procedure.
+the WeChat roots and OOPZ. The signed v7 update retains the 109 additional
+hosts from v6 and adds 95 exact TLS names across 35 services. Its 909 rules
+cover 843 host conditions and the same 66 DNS endpoints. See the
+[rule sources](docs/RULE_SOURCES.md) for coverage and the reproducible build
+procedure.
 
 Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
 

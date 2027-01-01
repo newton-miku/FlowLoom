@@ -1,6 +1,6 @@
 {
   "base": 5,
-  "version": 6,
+  "version": 7,
   "hosts": [
     {
       "id": 150001,
@@ -546,6 +546,481 @@
       "id": 150109,
       "service": 1085,
       "domain": "ko.wikipedia.org"
+    },
+    {
+      "id": 150110,
+      "service": 1003,
+      "domain": "api-normal.doubao.com"
+    },
+    {
+      "id": 150111,
+      "service": 1003,
+      "domain": "ime.doubao.com"
+    },
+    {
+      "id": 150112,
+      "service": 1003,
+      "domain": "shurufa.doubao.com"
+    },
+    {
+      "id": 150113,
+      "service": 1012,
+      "domain": "dns.weixin.qq.com.cn"
+    },
+    {
+      "id": 150114,
+      "service": 1064,
+      "domain": "wx.mail.qq.com"
+    },
+    {
+      "id": 150115,
+      "service": 1027,
+      "domain": "my.microsoftpersonalcontent.com"
+    },
+    {
+      "id": 150116,
+      "service": 1010,
+      "domain": "item.taobao.com"
+    },
+    {
+      "id": 150117,
+      "service": 1010,
+      "domain": "cart.taobao.com"
+    },
+    {
+      "id": 150118,
+      "service": 1010,
+      "domain": "s.taobao.com"
+    },
+    {
+      "id": 150119,
+      "service": 1010,
+      "domain": "favorite.taobao.com"
+    },
+    {
+      "id": 150120,
+      "service": 1010,
+      "domain": "pcdetail.taobao.com"
+    },
+    {
+      "id": 150121,
+      "service": 1010,
+      "domain": "goods.taobao.com"
+    },
+    {
+      "id": 150122,
+      "service": 1010,
+      "domain": "web.m.taobao.com"
+    },
+    {
+      "id": 150123,
+      "service": 1010,
+      "domain": "market.m.taobao.com"
+    },
+    {
+      "id": 150124,
+      "service": 1116,
+      "domain": "detail.tmall.com"
+    },
+    {
+      "id": 150125,
+      "service": 1116,
+      "domain": "chaoshi.tmall.com"
+    },
+    {
+      "id": 150126,
+      "service": 1116,
+      "domain": "book.tmall.com"
+    },
+    {
+      "id": 150127,
+      "service": 1116,
+      "domain": "car.tmall.com"
+    },
+    {
+      "id": 150128,
+      "service": 1011,
+      "domain": "api.m.jd.com"
+    },
+    {
+      "id": 150129,
+      "service": 1011,
+      "domain": "cart.jd.com"
+    },
+    {
+      "id": 150130,
+      "service": 1011,
+      "domain": "search.jd.com"
+    },
+    {
+      "id": 150131,
+      "service": 1011,
+      "domain": "list.jd.com"
+    },
+    {
+      "id": 150132,
+      "service": 1011,
+      "domain": "myjd.jd.com"
+    },
+    {
+      "id": 150133,
+      "service": 1011,
+      "domain": "h5.m.jd.com"
+    },
+    {
+      "id": 150134,
+      "service": 1011,
+      "domain": "app.jd.com"
+    },
+    {
+      "id": 150135,
+      "service": 1011,
+      "domain": "help.jd.com"
+    },
+    {
+      "id": 150136,
+      "service": 1011,
+      "domain": "club.jd.com"
+    },
+    {
+      "id": 150137,
+      "service": 1011,
+      "domain": "i-search.jd.com"
+    },
+    {
+      "id": 150138,
+      "service": 1011,
+      "domain": "pro.jd.com"
+    },
+    {
+      "id": 150139,
+      "service": 1014,
+      "domain": "pbaccess.video.qq.com"
+    },
+    {
+      "id": 150140,
+      "service": 1014,
+      "domain": "tpbaccess.video.qq.com"
+    },
+    {
+      "id": 150141,
+      "service": 1014,
+      "domain": "film.qq.com"
+    },
+    {
+      "id": 150142,
+      "service": 1015,
+      "domain": "link.bilibili.com"
+    },
+    {
+      "id": 150143,
+      "service": 1015,
+      "domain": "passport.bilibili.com"
+    },
+    {
+      "id": 150144,
+      "service": 1018,
+      "domain": "st.music.163.com"
+    },
+    {
+      "id": 150145,
+      "service": 1018,
+      "domain": "y.music.163.com"
+    },
+    {
+      "id": 150146,
+      "service": 1070,
+      "domain": "acg.youku.com"
+    },
+    {
+      "id": 150147,
+      "service": 1069,
+      "domain": "mesh.if.iqiyi.com"
+    },
+    {
+      "id": 150148,
+      "service": 1069,
+      "domain": "static.iqiyi.com"
+    },
+    {
+      "id": 150149,
+      "service": 1071,
+      "domain": "play.douyu.com"
+    },
+    {
+      "id": 150150,
+      "service": 1071,
+      "domain": "v.douyu.com"
+    },
+    {
+      "id": 150151,
+      "service": 1071,
+      "domain": "yuba.douyu.com"
+    },
+    {
+      "id": 150152,
+      "service": 1024,
+      "domain": "api.slack.com"
+    },
+    {
+      "id": 150153,
+      "service": 1025,
+      "domain": "www.zoom.com"
+    },
+    {
+      "id": 150154,
+      "service": 1032,
+      "domain": "docs.pypi.org"
+    },
+    {
+      "id": 150155,
+      "service": 1032,
+      "domain": "blog.pypi.org"
+    },
+    {
+      "id": 150156,
+      "service": 1037,
+      "domain": "config.figma.com"
+    },
+    {
+      "id": 150157,
+      "service": 1037,
+      "domain": "developers.figma.com"
+    },
+    {
+      "id": 150158,
+      "service": 1037,
+      "domain": "help.figma.com"
+    },
+    {
+      "id": 150159,
+      "service": 1037,
+      "domain": "status.figma.com"
+    },
+    {
+      "id": 150160,
+      "service": 1042,
+      "domain": "about.gitlab.com"
+    },
+    {
+      "id": 150161,
+      "service": 1043,
+      "domain": "status.bitbucket.org"
+    },
+    {
+      "id": 150162,
+      "service": 1046,
+      "domain": "page.dingtalk.com"
+    },
+    {
+      "id": 150163,
+      "service": 1046,
+      "domain": "table.dingtalk.com"
+    },
+    {
+      "id": 150164,
+      "service": 1050,
+      "domain": "passport.weibo.com"
+    },
+    {
+      "id": 150165,
+      "service": 1061,
+      "domain": "cdn.meeting.tencent.com"
+    },
+    {
+      "id": 150166,
+      "service": 1062,
+      "domain": "docs.gtimg.com"
+    },
+    {
+      "id": 150167,
+      "service": 1062,
+      "domain": "docs.idqqimg.com"
+    },
+    {
+      "id": 150168,
+      "service": 1063,
+      "domain": "i2.y.qq.com"
+    },
+    {
+      "id": 150169,
+      "service": 1063,
+      "domain": "u6.y.qq.com"
+    },
+    {
+      "id": 150170,
+      "service": 1044,
+      "domain": "m.amap.com"
+    },
+    {
+      "id": 150171,
+      "service": 1044,
+      "domain": "map.amap.com"
+    },
+    {
+      "id": 150172,
+      "service": 1044,
+      "domain": "webapi.amap.com"
+    },
+    {
+      "id": 150173,
+      "service": 1044,
+      "domain": "awaken.amap.com"
+    },
+    {
+      "id": 150174,
+      "service": 1066,
+      "domain": "api.aliyundrive.com"
+    },
+    {
+      "id": 150175,
+      "service": 1066,
+      "domain": "auth.aliyundrive.com"
+    },
+    {
+      "id": 150176,
+      "service": 1066,
+      "domain": "pages.aliyundrive.com"
+    },
+    {
+      "id": 150177,
+      "service": 1073,
+      "domain": "365.wps.cn"
+    },
+    {
+      "id": 150178,
+      "service": 1073,
+      "domain": "aippt.wps.cn"
+    },
+    {
+      "id": 150179,
+      "service": 1073,
+      "domain": "linux.wps.cn"
+    },
+    {
+      "id": 150180,
+      "service": 1073,
+      "domain": "mac.wps.cn"
+    },
+    {
+      "id": 150181,
+      "service": 1073,
+      "domain": "open.wps.cn"
+    },
+    {
+      "id": 150182,
+      "service": 1073,
+      "domain": "help.wps.cn"
+    },
+    {
+      "id": 150183,
+      "service": 1073,
+      "domain": "meeting.wps.cn"
+    },
+    {
+      "id": 150184,
+      "service": 1073,
+      "domain": "vip.wps.cn"
+    },
+    {
+      "id": 150185,
+      "service": 1073,
+      "domain": "docer.wps.cn"
+    },
+    {
+      "id": 150186,
+      "service": 1074,
+      "domain": "ainote.kdocs.cn"
+    },
+    {
+      "id": 150187,
+      "service": 1101,
+      "domain": "dnf.gamebbs.qq.com"
+    },
+    {
+      "id": 150188,
+      "service": 1101,
+      "domain": "dnf.lv.game.qq.com"
+    },
+    {
+      "id": 150189,
+      "service": 1101,
+      "domain": "dnfcity.qq.com"
+    },
+    {
+      "id": 150190,
+      "service": 1101,
+      "domain": "act1.hdnf.qq.com"
+    },
+    {
+      "id": 150191,
+      "service": 1103,
+      "domain": "repo.df.qq.com"
+    },
+    {
+      "id": 150192,
+      "service": 1109,
+      "domain": "developer.aliyun.com"
+    },
+    {
+      "id": 150193,
+      "service": 1109,
+      "domain": "help.aliyun.com"
+    },
+    {
+      "id": 150194,
+      "service": 1109,
+      "domain": "home.console.aliyun.com"
+    },
+    {
+      "id": 150195,
+      "service": 1109,
+      "domain": "market.aliyun.com"
+    },
+    {
+      "id": 150196,
+      "service": 1109,
+      "domain": "status.aliyun.com"
+    },
+    {
+      "id": 150197,
+      "service": 1109,
+      "domain": "beian.aliyun.com"
+    },
+    {
+      "id": 150198,
+      "service": 1112,
+      "domain": "ark.volcengine.com"
+    },
+    {
+      "id": 150199,
+      "service": 1112,
+      "domain": "console.volcengine.com"
+    },
+    {
+      "id": 150200,
+      "service": 1112,
+      "domain": "signin.volcengine.com"
+    },
+    {
+      "id": 150201,
+      "service": 1113,
+      "domain": "console.bce.baidu.com"
+    },
+    {
+      "id": 150202,
+      "service": 1115,
+      "domain": "vipmail.163.com"
+    },
+    {
+      "id": 150203,
+      "service": 1115,
+      "domain": "gzy.mail.163.com"
+    },
+    {
+      "id": 150204,
+      "service": 1118,
+      "domain": "i.meituan.com"
     }
   ]
 }

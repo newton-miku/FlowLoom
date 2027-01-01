@@ -27,6 +27,7 @@
 #define MAX_DEVICES 128u
 #define MAX_LEASES 256u
 #define MAX_REASON 32u
+#define TAILSCALE_SERVICE_ID 1005u
 #define MAX_LINE FLOWLOOM_EVENT_MAX_LINE
 #define MAX_DETAIL 604800u
 #define LEASE_SECONDS 60u
@@ -64,6 +65,60 @@ static const char *const gap_names[] = {
     "http_disabled", "no_syn_ack", "no_client_data", "no_host", "stun_binding", "turn_control"
 };
 _Static_assert(sizeof(gap_names) / sizeof(gap_names[0]) == GAP_COUNT, "gap labels");
+/* Protocol hints are independent of application attribution.  A port hint
+ * never changes service_id or the known/unknown denominator. */
+enum protocol_kind {
+    PROTO_NONE, PROTO_STUN_BINDING, PROTO_TURN_CONTROL, PROTO_DNS, PROTO_QUIC,
+    PROTO_DOT, PROTO_UDP_41641, PROTO_SSDP, PROTO_SYNCTHING_DISCOVERY,
+    PROTO_TAILSCALE_DISCO, PROTOCOL_COUNT
+};
+struct protocol_info { const char *id, *label, *confidence; };
+static const struct protocol_info protocol_info[] = {
+    [PROTO_NONE] = {"", "", ""},
+    [PROTO_STUN_BINDING] = {"stun_binding", "STUN Binding 请求", "header"},
+    [PROTO_TURN_CONTROL] = {"turn_control", "TURN 控制请求", "header"},
+    [PROTO_DNS] = {"dns", "疑似 DNS", "port_hint"},
+    [PROTO_QUIC] = {"quic", "疑似 QUIC", "port_hint"},
+    [PROTO_DOT] = {"dot", "疑似 DoT", "port_hint"},
+    [PROTO_UDP_41641] = {"udp_41641", "UDP/41641 提示", "port_hint"},
+    [PROTO_SSDP] = {"ssdp", "SSDP 发现", "address_port"},
+    [PROTO_SYNCTHING_DISCOVERY] = {"syncthing_discovery", "Syncthing 本地发现", "address_port"},
+    [PROTO_TAILSCALE_DISCO] = {"tailscale_disco", "Tailscale 发现", "header"}
+};
+_Static_assert(sizeof(protocol_info) / sizeof(protocol_info[0]) == PROTOCOL_COUNT,
+               "protocol labels");
+
+static enum protocol_kind protocol_for(const struct fl_key *k, unsigned request)
+{
+    static const unsigned char ssdp4[] = {239, 255, 255, 250};
+    static const unsigned char ssdp6[16] = {0xff, 0x02, [15] = 0x0c};
+    static const unsigned char site6[16] = {0xff, 0x05, [15] = 0x0c};
+    static const unsigned char broadcast[] = {255, 255, 255, 255};
+    static const unsigned char discovery6[16] = {0xff, 0x12, [14] = 0x83, 0x84};
+    const unsigned char *dst = k->remote;
+    if (k->proto != 17) return k->proto == 6 && k->port == 853 ? PROTO_DOT : PROTO_NONE;
+    if (request == FL_TAILSCALE_DISCO && fl_disco_ports(k)) return PROTO_TAILSCALE_DISCO;
+    switch (k->port) {
+    case FL_STUN_PORT:
+        if (request == FL_STUN_BINDING || request == FL_STUN_TAILSCALE_BINDING)
+            return PROTO_STUN_BINDING;
+        if (request == FL_TURN_CONTROL) return PROTO_TURN_CONTROL;
+        break;
+    case 53: return PROTO_DNS;
+    case 443: return PROTO_QUIC;
+    case FL_DISCO_PORT: return PROTO_UDP_41641;
+    case 1900:
+        if (k->family == 4 ? !memcmp(dst, ssdp4, 4) :
+            !memcmp(dst, ssdp6, 16) || !memcmp(dst, site6, 16)) return PROTO_SSDP;
+        break;
+    case 21027:
+        /* A directed IPv4 broadcast is ambiguous without a subnet mask. */
+        if (k->family == 4 ? !memcmp(dst, broadcast, 4) : !memcmp(dst, discovery6, 16))
+            return PROTO_SYNCTHING_DISCOVERY;
+        break;
+    }
+    return PROTO_NONE;
+}
 struct sample {
     struct fl_handshake handshake;
     unsigned owner, copied;
@@ -73,13 +128,14 @@ struct flow {
     u64 cookie, born, up, down, first, touched, record;
     unsigned slot, device, service, ordinal, generation;
     /* These indices share the space previously used by one unsigned flag. */
-    unsigned char finalized, reason_index, gap_index;
+    unsigned char finalized, reason_index, gap_index, protocol_index;
     const char *error;
 };
-_Static_assert(MAX_REASON <= UINT8_MAX && GAP_COUNT <= UINT8_MAX, "anonymous counter indices");
+_Static_assert(MAX_REASON <= UINT8_MAX && GAP_COUNT <= UINT8_MAX &&
+               PROTOCOL_COUNT <= UINT8_MAX, "anonymous counter indices");
 struct detail {
     struct fl_key key;
-    enum gap gap;
+    unsigned char gap, protocol_index;
     u64 up, down, last, cookie, born;
     struct fl_result result;
 };
@@ -104,6 +160,7 @@ struct state {
     struct device devices[MAX_DEVICES];
     struct reason reasons[MAX_REASON];
     struct tally gaps[GAP_COUNT];
+    struct tally protocols[PROTOCOL_COUNT];
     struct detail *rows;
     unsigned detail_capacity, detail_requested;
     u64 next_memory_check, replay_seconds;
@@ -185,7 +242,7 @@ static int decimal(const char *p, u64 *n)
     return ev_uint(&p, end, n) && p == end;
 }
 
-static int restore_row(char *line, struct detail *d)
+static int restore_row(char *line, struct detail *d, int observe)
 {
     char *field[14];
     char *p = line;
@@ -222,6 +279,17 @@ static int restore_row(char *line, struct detail *d)
     d->gap = GAP_COUNT;
     for (unsigned j = 0; j < GAP_COUNT; ++j)
         if (!strcmp(field[11], gap_names[j])) { d->gap = (enum gap)j; break; }
+    /* Legacy snapshots carry generic STUN evidence in the gap field.
+     * A restored application signature must also match its tuple. */
+    unsigned request = d->gap == STUN_BINDING ? FL_STUN_BINDING :
+                       d->gap == TURN_CONTROL ? FL_TURN_CONTROL : FL_STUN_NONE;
+    if (d->result.service_id == TAILSCALE_SERVICE_ID && !strcmp(d->result.reason, "none") &&
+        d->gap == GAP_COUNT && !d->result.host[0]) {
+        if (!strcmp(d->result.evidence, "stun_software")) request = FL_STUN_TAILSCALE_BINDING;
+        else if (!strcmp(d->result.evidence, "disco_magic")) request = FL_TAILSCALE_DISCO;
+    }
+    d->protocol_index = observe && strcmp(d->result.reason, "count_only") ?
+                        protocol_for(&d->key, fl_udp_evidence(&d->key, 0, request)) : PROTO_NONE;
     return 1;
 }
 
@@ -250,7 +318,7 @@ static int read_restore(struct state *s, FILE *in)
     for (unsigned i = 0; i < count; ++i) {
         if (!fgets(line, sizeof(line), in) || !strchr(line, '\n')) return 0;
         struct detail discard = {0};
-        if (!restore_row(line, i < keep ? &s->rows[keep - 1u - i] : &discard)) return 0;
+        if (!restore_row(line, i < keep ? &s->rows[keep - 1u - i] : &discard, s->observe)) return 0;
     }
     return fgetc(in) == EOF && !ferror(in);
 }
@@ -383,6 +451,21 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) return "missing_fragment";
     if (k->proto != 6 || (!e->value[E_ISSUED] && k->port == 853) || (k->port != 443 && k->port != 853 && k->port != 80)) {
         if (e->value[E_ISSUED]) return "unsupported";
+        if (e->udp_kind == FL_STUN_TAILSCALE_BINDING || e->udp_kind == FL_TAILSCALE_DISCO) {
+            struct fl_service item;
+            /* A custom catalogue may omit or reassign this service ID.
+             * Never learn a reusable address from a discovery datagram. */
+            if (fl_service_by_id(&s->rules, TAILSCALE_SERVICE_ID, &item) &&
+                !strcmp(item.service, "Tailscale")) {
+                r->service_id = item.service_id;
+                strcpy(r->service, item.service);
+                strcpy(r->category, item.category);
+                strcpy(r->evidence, e->udp_kind == FL_TAILSCALE_DISCO ? "disco_magic" : "stun_software");
+                r->status = FL_HIT;
+                r->learnable = 0;
+                return NULL;
+            }
+        }
         if (fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT) {
             r->learnable = 0;
             return NULL;
@@ -390,10 +473,9 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
         enum gap g = TCP_OTHER;
         if (k->proto == 17) {
             g = k->port == 443 ? UDP_443 : k->port == 53 ? UDP_53 : UDP_OTHER;
-            /* These flags describe a request header only. Never infer an
-             * application, a successful session or a routable endpoint. */
-            if (k->port == FL_STUN_PORT && flags == FL_STUN_BINDING) g = STUN_BINDING;
-            if (k->port == FL_STUN_PORT && flags == FL_TURN_CONTROL) g = TURN_CONTROL;
+            if (e->udp_kind == FL_STUN_BINDING || e->udp_kind == FL_STUN_TAILSCALE_BINDING)
+                g = STUN_BINDING;
+            if (e->udp_kind == FL_TURN_CONTROL) g = TURN_CONTROL;
         }
         *gap = g;
         return "no_endpoint_rule";
@@ -504,6 +586,10 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
         }
     }
     f->gap_index = gap < GAP_COUNT ? (unsigned char)(gap + 1u) : 0;
+    if (s->observe) {
+        f->protocol_index = protocol_for(&f->key, e->udp_kind);
+        if (f->protocol_index) ++s->protocols[f->protocol_index].flows;
+    }
     f->device = device_index(s, &f->key);
     if (f->device) ++s->devices[f->device - 1].t.flows;
     ++s->total.flows;
@@ -516,6 +602,7 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
         struct detail *d = &s->rows[row_slot(s, f->record)];
         d->key = f->key;
         d->gap = gap;
+        d->protocol_index = f->protocol_index;
         d->cookie = f->cookie;
         d->born = f->born;
         d->result = result;
@@ -561,6 +648,7 @@ static void ingest(struct state *s, const char *buf, size_t len)
     if (e.value[E_UP] < f->up || e.value[E_DOWN] < f->down) { ++s->rejected; return; }
     u64 up = e.value[E_UP] - f->up, down = e.value[E_DOWN] - f->down;
     increment(&s->total, up, down);
+    if (f->protocol_index) increment(&s->protocols[f->protocol_index], up, down);
     if (f->device) increment(&s->devices[f->device - 1].t, up, down);
     if (f->service) increment(&s->services[f->service - 1], up, down);
     else {
@@ -609,6 +697,8 @@ static void write_detail(FILE *out, const struct detail *d, int multiple, u64 se
     json(out, r->service);
     fprintf(out, ",\"reason\":"); json(out, r->reason);
     fprintf(out, ",\"gap\":"); json(out, d->gap < GAP_COUNT ? gap_names[d->gap] : "");
+    const struct protocol_info *p = &protocol_info[d->protocol_index];
+    fprintf(out, ",\"protocol\":\"%s\",\"protocol_confidence\":\"%s\"", p->id, p->confidence);
     fprintf(out, ",\"evidence\":"); json(out, *r->evidence ? r->evidence : "none");
     if (seq) fprintf(out, ",\"seq\":\"%llu\"", seq);
     if (multiple) fprintf(out, ",\"ifindex\":%u", k->ifindex);
@@ -737,6 +827,15 @@ static void status(FILE *out, const struct state *s)
         if (!s->gaps[i].flows) continue;
         fprintf(out, "%s{\"reason\":\"%s\"", seen++ ? "," : "", gap_names[i]);
         tally(out, &s->gaps[i]);
+    }
+    fprintf(out, "],\"protocols\":[");
+    seen = 0;
+    for (unsigned i = 1; i < PROTOCOL_COUNT; ++i) {
+        if (!s->protocols[i].flows) continue;
+        const struct protocol_info *p = &protocol_info[i];
+        fprintf(out, "%s{\"id\":\"%s\",\"label\":\"%s\",\"confidence\":\"%s\"",
+                seen++ ? "," : "", p->id, p->label, p->confidence);
+        tally(out, &s->protocols[i]);
     }
     fprintf(out, "]}\n");
 }

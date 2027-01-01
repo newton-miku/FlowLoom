@@ -1447,6 +1447,8 @@
     var wanFocus = focused && focused.matches && focused.matches('[data-fl-wan-toggle]');
     var gapList = this.root.querySelector && this.root.querySelector('[data-fl-gaps]');
     var gapScroll = gapList ? gapList.scrollTop : 0;
+    var protocols = this.root.querySelector && this.root.querySelector('[data-fl-protocols]');
+    var protocolScroll = protocols ? protocols.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
     var ruleScroll = ruleCatalog ? ruleCatalog.scrollTop : 0;
     if (!readonly && this.state.detailContext) body += this.accessDialog();
@@ -1486,6 +1488,11 @@
       }
       var nextGaps = this.root.querySelector('[data-fl-gaps]');
       if (nextGaps) nextGaps.scrollTop = gapScroll;
+      var nextProtocols = this.root.querySelector('[data-fl-protocols]');
+      if (nextProtocols) {
+        nextProtocols.scrollTop = protocolScroll;
+        if (protocols && focused === protocols) nextProtocols.focus({ preventScroll: true });
+      }
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
       if (nextRuleCatalog) nextRuleCatalog.scrollTop = ruleScroll;
     }
@@ -2062,6 +2069,33 @@
       '<p>按' + (ranked.byBytes ? '流量' : '连接数') + '降序。细分已计入“缺少证据”和“无端点规则”，无需相加。</p>',
       'fl-rule-diagnostic fl-reason-panel');
   };
+  App.prototype.protocols = function (items, reserve) {
+    var rows = (Array.isArray(items) ? items : []).filter(function (x) { return x && x.id; });
+    if (!reserve && !rows.length) return '';
+    var ranked = rankedReasons(this.state.status.mode === 'count' ? [] : rows);
+    var content;
+    if (this.state.loading) {
+      content = '<div class="fl-gap-placeholder">' + skeleton('82%') + skeleton('72%') +
+        skeleton('65%') + skeleton('46%') + '</div>';
+    } else if (!ranked.rows.length) {
+      content = empty(this.failed ? '暂时无法读取协议统计' : this.state.status.mode === 'count' ?
+        '仅计数模式不分析协议' : Array.isArray(items) ? '暂无协议线索' : '当前核心未提供协议统计');
+    } else {
+      content = ranked.rows.map(function (x) {
+        var row = x.row, label = esc(row.label || row.id);
+        var confidence = row.confidence === 'header' ? '报文头' :
+          row.confidence === 'address_port' ? '地址和端口' : row.confidence === 'port_hint' ? '端口提示' : '来源未知';
+        return '<div class="fl-gap-row"><span title="' + label + ' · ' + confidence + '">' + label +
+          '<small class="fl-protocol-confidence">' + esc(confidence) + '</small></span>' +
+          reasonValue(row) + '<i aria-hidden="true"><i style="width:' +
+          reasonPercentage(x.weight, ranked.total).toFixed(2) + '%"></i></i></div>';
+      }).join('');
+    }
+    return card('协议线索 <small>独立于应用识别</small>',
+      '<div data-fl-protocols tabindex="0" aria-label="协议线索统计">' + content + '</div>' +
+      '<p>协议流量可能与应用统计重叠，不单独计入应用识别率。仅凭端口无法确定应用。</p>',
+      'fl-rule-diagnostic fl-protocol-panel');
+  };
   App.prototype.filterRules = function (services) {
     var self = this, query = String(this.ruleSearch || '').trim().toLowerCase();
     return services.filter(function (x) {
@@ -2373,7 +2407,8 @@
       '<span class="fl-sync" data-fl-refreshing>' + sync + '</span>') +
       card('当前规则库 <small>分流模块 ' + (available == null ? '—' : available ? '可用' : '未安装') + '</small>',
         summary + this.ruleUpdates(), 'fl-rule-summary') +
-      '<div class="fl-grid fl-rule-diagnostics">' + this.capacity(s, true) + this.gaps(s.gaps, true) + '</div>' +
+      '<div class="fl-grid fl-rule-diagnostics">' + this.capacity(s, true) + this.gaps(s.gaps, true) +
+      this.protocols(s.protocols, true) + '</div>' +
       card('服务目录 <small data-fl-rule-count aria-live="polite">' +
         (loading ? '正在读取' : num(rows.length) + ' / ' + num(services.length) + ' 项') + '</small>',
         toolbar + '<div data-fl-rule-catalog tabindex="0" aria-label="服务列表">' + this.ruleCatalogRows(rows) + '</div>',

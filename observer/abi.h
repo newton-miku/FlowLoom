@@ -40,11 +40,17 @@ enum fl_flags {
     FL_SAMPLE = 1, FL_ACKED = 2, FL_CLOSED = 4, FL_LOST = 8,
     FL_LIMIT = 16, FL_MIDSTREAM = 32, FL_NO_COPY = 64, FL_EXHAUSTED = 128
 };
-/* Only the UDP/3478 event uses the two TCP-only bits for request evidence.
- * Keep this separate from meter.flags, which controls sampling and expiry. */
-enum fl_stun_kind { FL_STUN_NONE = 0, FL_STUN_BINDING = 1, FL_TURN_CONTROL = 2 };
+/* UDP evidence is an exact enum on the wire. Keep it separate from the
+ * meter.flags bitset, which controls TCP sampling and expiry. */
+enum fl_udp_kind {
+    FL_STUN_NONE = 0, FL_STUN_BINDING = 1, FL_TURN_CONTROL = 2,
+    FL_STUN_TAILSCALE_BINDING = 3, FL_TAILSCALE_DISCO = 4
+};
 #define FL_STUN_PORT 3478u
 #define FL_STUN_HEADER 20u
+#define FL_TAILSCALE_STUN_SIZE 40u
+#define FL_DISCO_PORT 41641u
+#define FL_DISCO_MIN_SIZE (6u + 32u + 24u + 16u + 2u)
 #define FL_DNS_WINDOW_MS 3000u
 #define FL_DNS_NS (FL_DNS_WINDOW_MS * 1000000ull)
 enum fl_dns_state { FL_DNS_IDLE, FL_DNS_PENDING, FL_DNS_BLOCKED, FL_DNS_DONE };
@@ -65,7 +71,7 @@ struct fl_meter {
             fl_u32 server_end;
         };
         struct fl_dns_slot dns;
-        fl_u32 stun;
+        fl_u32 udp_kind;
     };
 };
 _Static_assert(FL_SLOW_SAMPLE_NS <= 0xffffffffu && FL_SLOW_SAMPLE_NS >= FL_MAX_SAMPLE_NS &&
@@ -158,6 +164,45 @@ fl_stun_request(fl_u16 type, fl_u16 length, fl_u32 magic, fl_u32 payload)
         (type == 0x0008 && length >= 12) || /* CreatePermission: XOR-PEER-ADDRESS */
         (type == 0x0009 && length >= 20))   /* ChannelBind: also CHANNEL-NUMBER */
         return FL_TURN_CONTROL;
+    return FL_STUN_NONE;
+}
+
+/* Called only after the Binding header check. Compare the SOFTWARE TLV
+ * and the FINGERPRINT header in Tailscale's fixed-size request. Skip
+ * transaction ID and CRC value entirely. This is a format signature. */
+static inline __attribute__((always_inline)) int
+fl_tailnode_attributes(const fl_u8 a[16])
+{
+    return a[0] == 0x80 && a[1] == 0x22 && a[2] == 0 && a[3] == 8 &&
+           a[4] == 't' && a[5] == 'a' && a[6] == 'i' && a[7] == 'l' &&
+           a[8] == 'n' && a[9] == 'o' && a[10] == 'd' && a[11] == 'e' &&
+           a[12] == 0x80 && a[13] == 0x28 && a[14] == 0 && a[15] == 4;
+}
+
+/* DNS occupies the same union. STUN has a separate positive signature. */
+static inline __attribute__((always_inline)) int
+fl_disco_ports(const struct fl_key *k)
+{
+    return k->proto == 17 && k->port != 53 && k->port != FL_STUN_PORT &&
+           (k->sport == FL_DISCO_PORT || k->port == FL_DISCO_PORT);
+}
+
+static inline __attribute__((always_inline)) int
+fl_disco_magic(const fl_u8 p[6])
+{
+    return p[0] == 0x54 && p[1] == 0x53 && p[2] == 0xf0 &&
+           p[3] == 0x9f && p[4] == 0x92 && p[5] == 0xac;
+}
+
+/* Restrict overloaded flags at both ends of the event socket. Never
+ * interpret TCP flags, DNS state, fragments or error bits as signatures. */
+static inline unsigned
+fl_udp_evidence(const struct fl_key *k, unsigned issued, unsigned kind)
+{
+    if (k->proto != 17 || issued) return FL_STUN_NONE;
+    if (k->port == FL_STUN_PORT && (kind == FL_STUN_BINDING ||
+        kind == FL_TURN_CONTROL || kind == FL_STUN_TAILSCALE_BINDING)) return kind;
+    if (kind == FL_TAILSCALE_DISCO && fl_disco_ports(k)) return kind;
     return FL_STUN_NONE;
 }
 

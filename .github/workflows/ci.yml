@@ -43,6 +43,14 @@ jobs:
         run: python3 -B engine/tests/exchange_test.py
       - name: Test parser, replay and Linux datagram service
         run: make test-core
+      - name: Rebuild the stable update and replay it with the daemon
+        run: |
+          python3 -B -S engine/tests/update_test.py --stable rulesets/stable
+          python3 -B -S engine/tools/update_rules.py \
+            --flr "$RUNNER_TEMP/latest.flr" --json "$RUNNER_TEMP/latest.json"
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with engine/build/services.flr
+          python3 -B app/tests/catalog_replay.py ./app/flowloomd \
+            "$RUNNER_TEMP/latest.flr" "$RUNNER_TEMP/latest.json"
       - name: Check daemon RSS limits on all four profiles
         run: python3 -B app/tests/memory.py
       - name: Rebuild and rerun core tests under ASan and UBSan

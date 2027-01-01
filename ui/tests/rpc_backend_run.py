@@ -161,11 +161,16 @@ esac
     assert call("status")["online"] is False
     state = runtime / "status.json"
     records = runtime / "records.json"
-    snapshot_rows = b'{"rows":[{"dst":"192.0.2.5"}],"evicted":0}\n'
-    state.write_bytes(b'{"online":true,"mode":"observe","detail_left":60}\n')
+    hints = [dict(id="dns", label="疑似 DNS", confidence="port_hint",
+                  flows=1, up_bytes="120", down_bytes="250")]
+    detail = dict(dst="192.0.2.5", host="example.test", protocol="dns", protocol_confidence="port_hint")
+    snapshot_rows = (json.dumps(dict(rows=[detail], evicted=0)) + "\n").encode()
+    state.write_bytes((json.dumps(dict(online=True, mode="observe", detail_left=60,
+                                        protocols=hints), ensure_ascii=False) + "\n").encode())
     records.write_bytes(snapshot_rows)
     (runtime / "catalog.json").write_text('{"services":[{"id":1001}]}\n')
     assert call("status")["online"] is True
+    assert call("status")["protocols"] == hints
     assert call("records")["rows"] == []  # no enabled configuration
     assert not call("detail", {"seconds": 604800}, expect_ok=False)["ok"]
     assert not (runtime / "detail.request").exists()
@@ -197,7 +202,7 @@ esac
                          b"learning=0\r\nhttp=0\r\nenabled=true")
     assert call("settings") == dict(enabled=True, interface="br-lan", profile="small",
                                     mode="observe", learning=False, http=False, detail_rows="256", l0=None)
-    assert call("records")["rows"][0]["dst"] == "192.0.2.5"
+    assert call("records")["rows"][0] == detail
     assert core_log.read_text().splitlines()[-1] == "running daemon"
     # The default service check must use the daemon instance specifically.
     # Neither a live observer nor a malformed procd reply permits access.
@@ -355,7 +360,7 @@ esac
     assert not page_input.exists()
     records.unlink()  # the live IPC does not depend on a legacy snapshot
     sample = {"ok": True, "total": 300, "capacity": 512, "evicted": 4, "gap": False,
-              "rows": [{"seq": "8801", "dst": "192.0.2.5"}], "epoch": "test-1", "next": "a:1_b-c.d"}
+              "rows": [dict(detail, seq="8801")], "epoch": "test-1", "next": "a:1_b-c.d"}
     reply.write_bytes(json.dumps(sample).encode())
     assert call("records_page", params) == sample
     assert page_input.read_bytes() == b"\n64\nall\n\n\n\n"
