@@ -682,8 +682,12 @@ static void status(FILE *out, const struct state *s)
             s->total.up, s->total.down, s->unknown_up, s->unknown_down,
             h[E_PACKETS], s->total.flows, s->known, s->total.flows - s->known,
             add(h[E_DROPPED], s->rejected), s->evicted, s->rejected, s->orphaned, s->busy);
-    for (unsigned i = E_TABLE_FULL; i < E_FIELDS; ++i)
+    for (unsigned i = E_TABLE_FULL; i < E_DNS_WINDOW; ++i)
         fprintf(out, "%s\"%s\":%llu", i == E_TABLE_FULL ? "" : ",", ev_field_names[i], h[i]);
+    int dns = s->observe && h[E_DNS_WINDOW] == FL_DNS_WINDOW_MS;
+    fprintf(out, "},\"dns\":{\"enabled\":%s", BOOL(dns));
+    for (unsigned i = E_DNS_WINDOW; i < E_FIELDS; ++i)
+        fprintf(out, ",\"%s\":%llu", ev_field_names[i] + 4, dns ? h[i] : 0ull);
     fprintf(out, "},\"services\":[");
     int seen = 0;
     for (unsigned i = 0; i < s->rules.count; ++i) {

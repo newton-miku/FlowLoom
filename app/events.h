@@ -13,7 +13,9 @@ enum ev_event_field {
     E_BYTES, E_UP, E_DOWN, E_ISSUED, E_FLAGS,
     E_DROPPED, E_PACKETS, E_TABLE_FULL, E_LIMITED,
     E_UNSUPPORTED, E_TRUNCATED, E_FRAGMENTED, E_STARTED,
-    E_PID, E_REPLACED, E_FIELDS
+    E_PID, E_REPLACED,
+    E_DNS_WINDOW, E_DNS_REQUESTS, E_DNS_RESPONSES, E_DNS_MATCHED, E_DNS_TIMEOUT,
+    E_DNS_AMBIGUOUS, E_DNS_FILTERED, E_DNS_MALFORMED, E_DNS_UNMATCHED, E_FIELDS
 };
 typedef unsigned long long ev_u64;
 struct ev_event {
@@ -28,7 +30,8 @@ static const char *const ev_field_names[E_FIELDS] = {
     "family","ifindex","vlan","offset","ordinal","fragment","bytes",
     "up_bytes","down_bytes","issued","flags","dropped","packets",
     "table_full","limited","unsupported","truncated","fragmented","started",
-    "observer_pid","replaced"
+    "observer_pid","replaced","dns_window_ms","dns_requests","dns_responses",
+    "dns_matched","dns_timeout","dns_ambiguous","dns_filtered","dns_malformed","dns_unmatched"
 };
 #define E_BIT(k) (1ull << (k))
 static void ev_spaces(const char **p, const char *end)
@@ -120,6 +123,15 @@ static int ev_parse_event(const char *line, size_t len, struct ev_event *e)
             E_BIT(E_UNSUPPORTED)|E_BIT(E_TRUNCATED)|
             E_BIT(E_FRAGMENTED)|E_BIT(E_STARTED)|
             E_BIT(E_PID)|E_BIT(E_REPLACED);
+        /* A legacy observer has no DNS counters. Reject partial snapshots. */
+        const ev_u64 dns = E_BIT(E_DNS_WINDOW)|E_BIT(E_DNS_REQUESTS)|
+            E_BIT(E_DNS_RESPONSES)|E_BIT(E_DNS_MATCHED)|E_BIT(E_DNS_TIMEOUT)|
+            E_BIT(E_DNS_AMBIGUOUS)|E_BIT(E_DNS_FILTERED)|
+            E_BIT(E_DNS_MALFORMED)|E_BIT(E_DNS_UNMATCHED);
+        if (seen & dns) {
+            if (e->value[E_DNS_WINDOW] != FL_DNS_WINDOW_MS) return 0;
+            required |= dns;
+        }
         return (seen & ~optional) == required && e->value[E_PID] <= UINT32_MAX;
     }
     required |= E_BIT(E_CLIENT)|E_BIT(E_DST)|E_BIT(E_PROTO)|

@@ -119,8 +119,50 @@ static void prefix_limits_and_reordering(void)
     assert(m.flags == FL_EXHAUSTED && m.issued == FL_FRAGMENTS);
 }
 
+static void dns_transactions(void)
+{
+    struct fl_dns_counts c = {0};
+    struct fl_dns_slot a = {0}, b = {0};
+    assert(fl_dns_kind(0, 0x0100, 1, 30) == FL_DNS_QUERY);
+    assert(fl_dns_kind(1, 0x8183, 1, 30) == FL_DNS_REPLY);
+    assert(fl_dns_kind(1, 0x0100, 1, 30) == FL_DNS_SKIP);
+    assert(fl_dns_kind(1, 0x8380, 1, 30) == FL_DNS_SKIP);
+    assert(fl_dns_kind(0, 0x0100, 1, 11) == FL_DNS_BAD);
+    assert(fl_dns_kind(0, 0x0103, 1, 30) == FL_DNS_BAD);
+    assert(fl_dns_kind(0, 0x0130, 1, 30) == FL_DNS_QUERY);
+    assert(fl_dns_kind(0, 0x0100, 2, 30) == FL_DNS_SKIP);
+    assert(fl_dns_kind(0, 0x1100, 1, 30) == FL_DNS_SKIP);
+    assert(fl_dns_kind(0, 0x0100, 1, 16) == FL_DNS_BAD);
+    assert(fl_dns_kind(0, 0x0140, 1, 30) == FL_DNS_BAD);
+    fl_dns_observe(&c, &a, 1, FL_DNS_QUERY, 0);
+    fl_dns_observe(&c, &b, 2, FL_DNS_QUERY, 0);
+    fl_dns_observe(&c, &a, 3, FL_DNS_REPLY, 1);
+    fl_dns_observe(&c, &a, 4, FL_DNS_REPLY, 0);
+    fl_dns_observe(&c, &a, 5, FL_DNS_REPLY, 0);
+    fl_dns_observe(&c, &b, 1, FL_DNS_REPLY, 0);
+    assert(c.matched == 1 && c.unmatched == 3 && c.responses == 4);
+    assert(!fl_dns_expired(&b, FL_DNS_NS + 1));
+    assert(fl_dns_expired(&b, FL_DNS_NS + 2));
+    fl_dns_observe(&c, &b, FL_DNS_NS + 2, FL_DNS_REPLY, 0);
+    assert(c.timeout == 1 && c.unmatched == 4);
+    fl_dns_observe(&c, &a, 6, FL_DNS_QUERY, 0);
+    fl_dns_observe(&c, &a, 7, FL_DNS_REPLY, 0);
+    assert(c.ambiguous == 1 && c.matched == 1);
+    fl_dns_observe(&c, &a, FL_DNS_NS + 6, FL_DNS_QUERY, 0xffff);
+    fl_dns_observe(&c, &a, FL_DNS_NS + 7, FL_DNS_QUERY, 8);
+    fl_dns_observe(&c, &a, FL_DNS_NS + 8, FL_DNS_REPLY, 8);
+    assert(c.ambiguous == 3 && c.requests == 5 && c.matched == 1);
+    fl_dns_observe(&c, 0, 9, FL_DNS_REPLY, 8);
+    fl_dns_observe(&c, 0, 9, FL_DNS_SKIP, 8);
+    fl_dns_observe(&c, 0, 9, FL_DNS_BAD, 8);
+    assert(c.unmatched == 7 && c.filtered == 1 && c.malformed == 1);
+    assert(c.responses == c.matched + c.unmatched);
+    assert(c.requests == c.matched + c.timeout + c.ambiguous);
+}
+
 int main(void)
 {
+    dns_transactions();
     deadlines_and_grace();
     first_sample_fixes_deadline();
     first_fragment_requires_server_ack();

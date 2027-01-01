@@ -36,14 +36,27 @@ enum fl_flags {
     FL_SAMPLE = 1, FL_ACKED = 2, FL_CLOSED = 4, FL_LOST = 8,
     FL_LIMIT = 16, FL_MIDSTREAM = 32, FL_NO_COPY = 64, FL_EXHAUSTED = 128
 };
+#define FL_DNS_WINDOW_MS 3000u
+#define FL_DNS_NS (FL_DNS_WINDOW_MS * 1000000ull)
+enum fl_dns_state { FL_DNS_IDLE, FL_DNS_PENDING, FL_DNS_BLOCKED, FL_DNS_DONE };
+struct fl_dns_slot {
+    fl_u64 since;
+    fl_u16 id, state;
+};
 struct fl_meter {
     struct bpf_spin_lock lock;
     fl_u8 flags, issued;
     fl_u16 copied;
     fl_u64 cookie, born, last, up_bytes, down_bytes;
-    fl_u32 client_seq, server_seq;
-    fl_u32 sample_end_ns; /* relative to born, fixed by the first reservation */
-    fl_u32 server_end;
+    /* UDP uses the otherwise idle TCP sequence space, never another IP map. */
+    union {
+        struct {
+            fl_u32 client_seq, server_seq;
+            fl_u32 sample_end_ns; /* relative to born */
+            fl_u32 server_end;
+        };
+        struct fl_dns_slot dns;
+    };
 };
 _Static_assert(FL_MAX_SAMPLE_NS <= 0xffffffffu && FL_MAX_SAMPLE_NS >= FL_BASE_NS,
                "sample horizon must fit the relative timestamp");
@@ -139,13 +152,71 @@ fl_reverse(struct fl_key *r, const struct fl_key *k, fl_u32 idx)
     r->sport = k->port;
     r->port = k->sport;
 }
+struct fl_dns_counts {
+    fl_u64 requests, responses, matched, timeout;
+    fl_u64 ambiguous, filtered, malformed, unmatched;
+};
 struct fl_health {
     fl_u64 up_bytes, down_bytes, packets, started;
     fl_u64 unsupported, truncated, fragmented, table_full;
     fl_u64 lost, limited, replaced, copies;
     fl_u64 serial, second;
     fl_u32 starts, bytes;
+    struct fl_dns_counts dns;
 };
+static inline __attribute__((always_inline)) int
+fl_dns_expired(const struct fl_dns_slot *d, fl_u64 now)
+{
+    return d->state == FL_DNS_PENDING && now >= d->since && now - d->since >= FL_DNS_NS;
+}
+
+enum fl_dns_kind { FL_DNS_SKIP, FL_DNS_BAD, FL_DNS_QUERY, FL_DNS_REPLY };
+/* Examine only ID, flags and QDCOUNT. One root label and type/class need
+ * five bytes even for an empty question. Never copy a question or answer. */
+static inline __attribute__((always_inline)) unsigned
+fl_dns_kind(int down, fl_u16 flags, fl_u16 qd, fl_u32 payload)
+{
+    /* Only bit 6 remains reserved. DNSSEC can set AD and CD. */
+    if (payload < 12 || (flags & 0x0040u)) return FL_DNS_BAD;
+    if ((flags & 0x7a00u) || ((flags >> 15) != (unsigned)down) || qd != 1)
+        return FL_DNS_SKIP;
+    if (payload < 17 || (!down && (flags & 0x000fu))) return FL_DNS_BAD;
+    return down ? FL_DNS_REPLY : FL_DNS_QUERY;
+}
+
+/* Executed under this generation's meter lock. Outstanding requests on
+ * the same socket can overlap. Sacrifice matches rather than guessing.
+ * Keep an ambiguous generation quiet until a full window has elapsed. */
+static inline __attribute__((always_inline)) void
+fl_dns_observe(struct fl_dns_counts *c, struct fl_dns_slot *d, fl_u64 now,
+               unsigned kind, fl_u16 id)
+{
+    if (kind == FL_DNS_BAD) { c->malformed++; return; }
+    if (kind == FL_DNS_SKIP) { c->filtered++; return; }
+    if (d && d->state && now >= d->since && now - d->since >= FL_DNS_NS) {
+        if (d->state == FL_DNS_PENDING) c->timeout++;
+        d->state = FL_DNS_IDLE;
+    }
+    if (kind == FL_DNS_REPLY) {
+        c->responses++;
+        if (d && d->state == FL_DNS_PENDING && d->id == id && now >= d->since) {
+            c->matched++;
+            d->state = FL_DNS_DONE;
+            d->since = now;
+        } else c->unmatched++;
+        return;
+    }
+    if (!d) { c->filtered++; return; }
+    c->requests++;
+    if (d->state == FL_DNS_PENDING || d->state == FL_DNS_BLOCKED ||
+        (d->state == FL_DNS_DONE && d->id == id) || now < d->since) {
+        c->ambiguous += d->state == FL_DNS_PENDING ? 2 : 1;
+        d->state = FL_DNS_BLOCKED;
+    } else d->state = FL_DNS_PENDING;
+    d->id = id;
+    if (now > d->since) d->since = now;
+}
+
 /* Called under the meter lock. The end of the last segment cannot tell us
  * which earlier bytes were seen or whether a retransmit agrees. Send every
  * in-prefix overlap for comparison, subject to both physical copy limits. */
@@ -169,5 +240,5 @@ fl_reserve_prefix(struct fl_meter *m, struct fl_health *h,
 _Static_assert(sizeof(struct fl_key) == 44, "key layout");
 _Static_assert(sizeof(struct fl_meter) == 64, "meter layout");
 _Static_assert(__builtin_offsetof(struct fl_fragment, bytes) == FL_HEADER, "event layout");
-_Static_assert(sizeof(struct fl_health) == 120, "health layout");
+_Static_assert(sizeof(struct fl_health) == 184, "health layout");
 #endif

@@ -44,6 +44,10 @@ def assert_delivery(snapshot, sent, tracked):
     # datagrams has its own socket, unique port and synchronous reply.
     stats, health = snapshot["stats"], snapshot["health"]
     assert snapshot["online"], snapshot
+    counts = snapshot["dns"]
+    assert counts["requests"] == counts["matched"] == tracked, snapshot
+    assert counts["filtered"] == counts["unmatched"] == sent - tracked, snapshot
+    assert counts["responses"] == sent and counts["timeout"] == 0, snapshot
     assert health["started"] == stats["flows"] == stats["known"] == tracked, snapshot
     assert int(stats["packets"]) == 2 * sent, snapshot
     assert health["table_full"] == stats["dropped"] == sent - tracked, snapshot

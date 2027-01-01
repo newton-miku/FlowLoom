@@ -88,6 +88,8 @@ INLINE int parse(struct __sk_buff *s, int down, struct packet *pkt)
         pkt->size = transport-h;
     } else if (k->proto == 17) {
         if (transport<8 || p+8>end || be16(p+4)<8 || be16(p+4)>transport) return 2;
+        pkt->start = l2 + ip + 8;
+        pkt->size = be16(p+4) - 8;
     } else return 1;
     if (p+4 > end) return 2;
     k->sport = be16(p+(down?2:0));
@@ -171,13 +173,30 @@ INLINE int observe(struct __sk_buff *s, int down)
     if (down) h->down_bytes += len;
     else h->up_bytes += len;
 
+    int dns = opt->observe && pkt.k.proto == 17 && pkt.k.port == 53;
+    unsigned kind = FL_DNS_BAD;
+    fl_u16 id = 0;
+    if (dns) {
+        fl_u8 head[6];
+        if (pkt.size >= 12 && !load(s, pkt.start, head, sizeof(head))) {
+            id = be16(head);
+            kind = fl_dns_kind(down, be16(head+2), be16(head+4), pkt.size);
+        }
+    }
     if (!m) {
         // Only clients initiate an observation. A reply alone cannot create one.
-        if (down) return TCX_NEXT;
+        if (down) {
+            if (dns) fl_dns_observe(&h->dns, 0, now, kind, id);
+            return TCX_NEXT;
+        }
         struct fl_meter empty = {};
         put(&meters_v2,&pkt.k,&empty,1); // BPF_NOEXIST
         m = lookup(&meters_v2,&pkt.k);
-        if (!m) { h->table_full++; return TCX_NEXT; }
+        if (!m) {
+            if (dns) h->dns.filtered++;
+            h->table_full++;
+            return TCX_NEXT;
+        }
     }
     fl_u32 core = cpu();
     fl_u64 sec = now / FL_SECOND_NS;
@@ -192,7 +211,10 @@ INLINE int observe(struct __sk_buff *s, int down)
     if (!down && (!m->cookie ||
         (syn && ((m->flags & (FL_MIDSTREAM|FL_CLOSED)) || m->client_seq!=pkt.seq+1)) ||
         (pkt.k.proto==17 && now>m->last+30*FL_SECOND_NS))) {
-        if (m->cookie) h->replaced++;
+        if (m->cookie) {
+            if (dns && fl_dns_expired(&m->dns, now)) h->dns.timeout++;
+            h->replaced++;
+        }
         if (h->serial < 0xffffffffffffull && core < 65536) {
             m->cookie = (++h->serial << 16) | core;
             m->born = now;
@@ -200,7 +222,7 @@ INLINE int observe(struct __sk_buff *s, int down)
             m->issued = m->copied = 0;
             m->sample_end_ns = 0;
             m->up_bytes = m->down_bytes = 0;
-            m->client_seq = pkt.seq + 1;
+            m->client_seq = pkt.k.proto == 6 ? pkt.seq + 1 : 0;
             m->server_seq = 0;
             m->server_end = 0;
             h->started++;
@@ -213,6 +235,10 @@ INLINE int observe(struct __sk_buff *s, int down)
                 } else { m->flags = FL_LIMIT; h->limited++; }
             }
         } else { m->flags = FL_LOST; h->lost++; }
+    }
+    if (dns) {
+        if (!m->cookie || now < m->born || m->flags & FL_LOST) h->dns.filtered++;
+        else fl_dns_observe(&h->dns, &m->dns, now, kind, id);
     }
     if (now > m->last) m->last = now;
     if (down) m->down_bytes += len;

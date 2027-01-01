@@ -386,18 +386,20 @@ def verify_count(path, as_client):
             pass
         with tcp(as_client, 443, client_hello("api.github.com")):
             pass
+        udp(as_client, next(iter(DNS)))
         ports = set()
         deadline = time.monotonic() + 8
-        while len(ports) < 2 and time.monotonic() < deadline:
+        while len(ports) < 3 and time.monotonic() < deadline:
             event = json.loads(receiver.recv(16384))
             assert event["event"] in {"health", "final", "meter"}, event["event"]
+            assert not any(k.startswith("dns_") for k in event), event
             if event["event"] != "health":
                 assert event["issued"] == 0 and "fragment" not in event, event
                 assert event["up_bytes"] > 0 and event["down_bytes"] > 0, event
                 if event["event"] == "final":
                     assert event["port"] not in ports, event
                     ports.add(event["port"])
-        assert ports == {80, 443}, ports
+        assert ports == {53, 80, 443}, ports
         print("TCX count mode passed: no fragments, including with --http")
 
 
@@ -421,6 +423,9 @@ def verify_routed(state):
         rows = json.loads(records.read_bytes())["rows"]
         assert first["stats"]["known"] == first["stats"]["flows"] == 2, (first, rows)
         assert first["stats"]["packets"] == "4", first
+        assert first["dns"] == dict(enabled=True, window_ms=3000, requests=2, responses=2,
+                                    matched=2, timeout=0, ambiguous=0, filtered=0,
+                                    malformed=0, unmatched=0), first
         assert first["health"]["started"] == 2, first
         assert len(rows) == 2 and {r["dst"] for r in rows} == set(DNS), rows
         for r in rows:

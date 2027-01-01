@@ -48,6 +48,7 @@ struct observer {
     struct fl_health *per_cpu;
     struct delivery *sent;
     fl_u64 dropped, last_full, pressure_until, retry_until;
+    fl_u64 dns_expired, dns_retired, dns_floor;
 };
 
 static fl_u64 mono_ns(void)
@@ -179,7 +180,9 @@ invalid:
     return 0;
 }
 
-static int send_health(struct observer *o, fl_u64 now)
+static int publish_meters(struct observer *o, fl_u64 now);
+
+static int publish_tick(struct observer *o, fl_u64 now)
 {
     __u32 zero = 0;
     struct fl_health h = {0};
@@ -194,10 +197,21 @@ static int send_health(struct observer *o, fl_u64 now)
         h.truncated += p->truncated; h.fragmented += p->fragmented;
         h.started += p->started; h.replaced += p->replaced;
         h.lost += p->lost;
+        h.dns.requests += p->dns.requests;
+        h.dns.responses += p->dns.responses;
+        h.dns.matched += p->dns.matched;
+        h.dns.timeout += p->dns.timeout;
+        h.dns.ambiguous += p->dns.ambiguous;
+        h.dns.filtered += p->dns.filtered;
+        h.dns.malformed += p->dns.malformed;
+        h.dns.unmatched += p->dns.unmatched;
     }
     if (h.table_full != o->last_full) o->pressure_until = now + 6 * TICK_NS;
     o->last_full = h.table_full;
-    char line[768];
+    if (o->sock < 0) (void)reconnect(o);
+    /* Publish health first. A full meter batch can fill the Unix socket.
+     * Timeout snapshots incorporate the last completed meter scan. */
+    char line[1024];
     int n = snprintf(line, sizeof(line),
         "{\"abi\":%u,\"event\":\"health\",\"dropped\":%llu,"
         "\"packets\":%llu,\"up_bytes\":%llu,\"down_bytes\":%llu,"
@@ -208,8 +222,25 @@ static int send_health(struct observer *o, fl_u64 now)
         h.down_bytes, h.table_full, h.limited, h.unsupported, h.truncated,
         h.fragmented, h.started, (unsigned)getpid(), h.replaced);
     if (n < 0 || (size_t)n >= sizeof(line)) return -1;
-    if (o->sock < 0) (void)reconnect(o);
+    if (o->observe) {
+        int m = snprintf(line + n - 1, sizeof(line) - (size_t)n + 1,
+            ",\"dns_window_ms\":%u,\"dns_requests\":%llu,\"dns_responses\":%llu,"
+            "\"dns_matched\":%llu,\"dns_timeout\":%llu,\"dns_ambiguous\":%llu,"
+            "\"dns_filtered\":%llu,\"dns_malformed\":%llu,\"dns_unmatched\":%llu}",
+            FL_DNS_WINDOW_MS, h.dns.requests, h.dns.responses, h.dns.matched,
+            o->dns_floor, h.dns.ambiguous, h.dns.filtered, h.dns.malformed,
+            h.dns.unmatched);
+        if (m < 0 || (size_t)n - 1 + m >= sizeof(line)) return -1;
+        n += m - 1;
+    }
     deliver(o, line, (size_t)n, 0);
+    /* Count silent expiries during the existing locked scan. Outstanding
+     * entries, retired entries and TCX-expired entries are disjoint. Read
+     * TCX totals first so a concurrent transition can only lag one tick. */
+    o->dns_expired = o->dns_retired;
+    if (publish_meters(o, now)) return -1;
+    h.dns.timeout += o->dns_expired;
+    if (h.dns.timeout > o->dns_floor) o->dns_floor = h.dns.timeout;
     return 0;
 }
 
@@ -230,6 +261,9 @@ static void publish_one(struct observer *o, const struct fl_key *k,
                         const struct fl_meter *m, fl_u64 now)
 {
     if (!fl_final_due(m, now)) return;
+    int expired = o->observe && k->proto == 17 && k->port == 53 &&
+                  fl_dns_expired(&m->dns, now);
+    if (expired) o->dns_expired++;
     struct delivery *d = delivery_slot(o->sent, o->profile->slots, m);
     int known = d->cookie == m->cookie && d->born == m->born;
     if (known) d->seen = now;
@@ -250,6 +284,7 @@ static void publish_one(struct observer *o, const struct fl_key *k,
     if (!bpf_map_lookup_elem_flags(o->meters, k, &current, BPF_F_LOCK) &&
         current.cookie == m->cookie && current.born == m->born && current.last == m->last &&
         !bpf_map_delete_elem(o->meters, k)) {
+        if (expired) o->dns_retired++;
         if (known) d->seen = 0;
         if (pending) ++o->dropped;
     }
@@ -273,6 +308,7 @@ static int publish_meters(struct observer *o, fl_u64 now)
             if (rc && error != ENOENT) {
                 if (error != EINVAL && error != EOPNOTSUPP && error != ENOSPC) return -1;
                 o->batch = 0;
+                o->dns_expired = o->dns_retired;
                 break;
             }
             for (__u32 i = 0; i < count; ++i) publish_one(o, &keys[i], &meters[i], now);
@@ -362,8 +398,9 @@ static int run(struct observer *o)
                     return 1;
                 }
             // Drain ready fragments before finalizing any generation.
-            if (ring_buffer__consume(o->ring) < 0 || send_health(o, now) ||
-                publish_meters(o, now)) { perror("observer: tick"); return 1; }
+            if (ring_buffer__consume(o->ring) < 0 || publish_tick(o, now)) {
+                perror("observer: tick"); return 1;
+            }
             next = now + TICK_NS;
         }
         now = mono_ns();

@@ -113,6 +113,32 @@ def check_eviction(binary, state):
     assert packet["client"] not in json.dumps(result) and packet["dst"] not in json.dumps(result)
 
 
+def check_dns(binary, state):
+    base = json.loads(health())
+    counters = dict(window_ms=3000, requests=9, responses=8, matched=5,
+                    timeout=2, ambiguous=2, filtered=1, malformed=3, unmatched=3)
+    live = dict(base, **{"dns_" + k: v for k, v in counters.items()})
+    disabled = dict(enabled=False, **dict.fromkeys(counters, 0))
+
+    def replay(mode, *events):
+        subprocess.run([str(binary), "--input", "-", "--state-dir", str(state),
+                        "--rules", str(RULES), "--mode", mode],
+                       input="".join(json.dumps(e) + "\n" for e in events), text=True, check=True)
+        result = json.loads((state / "status.json").read_bytes())
+        assert result["services"] == [] and result["stats"]["flows"] == 0, result
+        assert not any(k.startswith("dns_") for k in result["health"]), result
+        return result
+
+    # Legacy health omits all DNS fields. Partial snapshots must never replace
+    # complete snapshots. Repeated health events are absolute, not deltas.
+    partial = [{k: v for k, v in live.items() if k != "dns_" + m} for m in counters]
+    result = replay("observe", base, live, live, *partial, dict(live, dns_window_ms=1))
+    assert result["dns"] == dict(enabled=True, **counters), result
+    assert result["stats"]["rejected"] == len(counters) + 1, result
+    assert replay("observe", live, base)["dns"] == disabled
+    assert replay("count", live)["dns"] == disabled
+
+
 def main():
     binary = (Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "flowloomd").resolve()
     local_tmp = ROOT.parent / ".local"
@@ -151,6 +177,7 @@ def main():
         assert github["down_bytes"] == "240", records
         check_cumulative(binary, Path(td) / "cumulative")
         check_eviction(binary, Path(td) / "eviction")
+        check_dns(binary, Path(td) / "dns")
     print("app replay passed")
 
 if __name__ == "__main__":
