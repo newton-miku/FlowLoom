@@ -27,7 +27,7 @@ function harness() {
       appendChild(el) {
         const url = el.href || el.src;
         assert.ok(url.startsWith(prefix));
-        assert.ok(url.endsWith('?v=test%26version&flowloom=11'));
+        assert.ok(url.endsWith('?v=test%26version&flowloom=12'));
         const file = url.slice(prefix.length).split('?')[0];
         requested.push(file);
         queueMicrotask(() => {
@@ -85,7 +85,7 @@ async function main() {
   assert.deepEqual([...declared.keys()].sort(), methods.sort());
   for (const method of methods) {
     const params = { configure: contract.configure_params, records_page: contract.records_page_params,
-      route: ['action', 'config'], detail: ['seconds'] };
+      route: ['action', 'config'], detail: ['seconds'], rule_update: ['action'] };
     assert.deepEqual(declared.get(method), params[method] || [], method);
   }
   assert.equal(declared.get('getNetworkDevices').length, 0);
@@ -108,7 +108,7 @@ async function main() {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(root.innerHTML, /data-fl-tab="overview"/);
     const writable = permission === true;
-    const expected = writable ? [...contract.read, 'settings', 'policy', 'devices'] : contract.read;
+    const expected = ['status', 'catalog', ...(writable ? ['settings', 'policy', 'devices'] : []), 'wan_status'];
     assert.deepEqual(called, expected);
     assert.equal(root.innerHTML.includes('data-fl-tab="capture"'), writable);
     const app = root._flowloom;

@@ -247,6 +247,9 @@
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
     this.ruleCategory = 'all'; this.ruleSearch = '';
+    this.ruleInfo = null; this.ruleReadAt = 0; this.rulePoll = null;
+    this.rulePending = ''; this.ruleError = ''; this.ruleEpoch = 0;
+    this.wan = null; this.wanReadAt = 0;
     this.interfaces = {}; this.observers = null;
     this.captureDraft = {}; this.saving = false;
     this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, deviceInfo: {}, notice: '', loading: true, selectedDeviceKey: '', detailContext: null };
@@ -282,6 +285,7 @@
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
       if (t && !self.page) {
         self.discardAccess();
+        if (self.state.tab === 'rules') self.cancelRuleWatch();
         if (self.state.tab === 'unknown' && !self.detailPending) {
           ++self.detailId;
           self.cancelPages();
@@ -293,7 +297,7 @@
         self.state.records = {};
         self.render();
         if (self.state.tab === 'unknown') self.readDetails();
-        else if (self.state.tab === 'capture') self.refresh();
+        else if (['capture', 'rules', 'overview'].includes(self.state.tab)) self.refresh();
         return;
       }
       var filter = e.target.closest && e.target.closest('[data-fl-link-filter]');
@@ -419,6 +423,7 @@
   };
   App.prototype.destroy = function () {
     this.active = false;
+    this.cancelRuleWatch();
     this.discardAccess();
     var doc = scope.document;
     if (this.onResume && doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', this.onResume);
@@ -552,6 +557,7 @@
   };
   App.prototype.revokePrivate = function () {
     this.privateRevoked = true;
+    this.cancelRuleWatch();
     this.discardAccess();
     ++this.permissionId;
     ++this.refreshId;
@@ -738,7 +744,72 @@
       if (current()) this.resetAccess(c, 'error');
     }
   };
-  App.prototype.refresh = function () {
+  // Optional read methods were added independently of the core status RPC.
+  // A missing method must not interrupt accounting or be treated as zero.
+  App.prototype.optionalStatus = function (method) {
+    return this.call(method).then(function (value) {
+      return value && value.supported === true ? value : { supported: false };
+    }).catch(function () { return { supported: false, failed: true }; });
+  };
+  App.prototype.cancelRuleWatch = function () {
+    if (this.rulePoll) clearTimeout(this.rulePoll);
+    this.rulePoll = null;
+    this.ruleReadAt = 0;
+    this.rulePending = this.ruleError = '';
+    ++this.ruleEpoch;
+  };
+  // The worker performs verification asynchronously. Only its status needs
+  // fast polling, and only while this page and the current session survive.
+  App.prototype.watchRules = function () {
+    if (this.rulePoll || !this.active || this.privateRevoked || this.state.tab !== 'rules' ||
+        !this.ruleInfo || this.ruleInfo.busy !== true) return;
+    var self = this, epoch = this.ruleEpoch;
+    this.rulePoll = setTimeout(async function () {
+      if (epoch !== self.ruleEpoch) return;
+      if (scope.document && scope.document.hidden) {
+        self.rulePoll = null;
+        return; // Normal visible-page polling resumes the job.
+      }
+      var info = await self.optionalStatus('rule_status');
+      if (!self.active || epoch !== self.ruleEpoch || self.state.tab !== 'rules') return;
+      self.rulePoll = null;
+      self.ruleInfo = info;
+      self.ruleReadAt = Date.now();
+      if (info.busy === true) {
+        self.watchRules();
+        return;
+      }
+      self.rulePending = '';
+      self.ruleReadAt = 0;
+      await self.refresh(true);
+    }, 1800);
+  };
+  App.prototype.updateRules = async function (action) {
+    var info = this.ruleInfo;
+    if (!this.active || !this.canWrite || this.failed || this.state.tab !== 'rules' ||
+        !info || !info.supported || this.rulePending || this.rulePoll || info.busy === true ||
+        typeof this.api.rule_update !== 'function' ||
+        !['check', 'apply', 'auto_on', 'auto_off', 'restore'].includes(action)) return;
+    if (action === 'apply' && !info.available) return;
+    if ((action === 'auto_on' && info.auto) || (action === 'auto_off' && !info.auto)) return;
+    if (action === 'restore' && !scope.confirm('恢复内置规则并暂停自动更新？')) return;
+    if (action === 'auto_on' && !scope.confirm('允许路由器每天联网检查并自动应用通过验证的规则？')) return;
+    var epoch = ++this.ruleEpoch;
+    this.rulePending = action;
+    this.ruleError = '';
+    this.render();
+    var result;
+    try { result = await this.call('rule_update', [action]); }
+    catch (e) { result = { ok: false, message: '未确认任务提交结果，请刷新后核对。' }; }
+    if (!this.active || epoch !== this.ruleEpoch || !this.canWrite || this.state.tab !== 'rules') return;
+    this.rulePending = '';
+    if (!result || result.ok !== true)
+      this.ruleError = String(result && result.message || '未能提交规则更新，请稍后重试。');
+    // A fast worker may already have finished. Force a fresh catalogue even
+    // when restoring a rule set with the same number of services.
+    return this.refresh(true);
+  };
+  App.prototype.refresh = function (force) {
     var self = this;
     if (!this.active) return Promise.resolve();
     if (this.privateRevoked && this.writeAllowed) {
@@ -760,6 +831,12 @@
     }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
     var started = Date.now(), status, inventoryChanged;
+    var epoch = this.ruleEpoch;
+    var needsRules = tab === 'rules' && !this.rulePending && !this.rulePoll &&
+      (force === true || !this.ruleInfo || this.ruleInfo.busy === true ||
+        started < this.ruleReadAt || started - this.ruleReadAt >= 45000 || !this.ruleReadAt);
+    var needsWan = tab === 'overview' && (force === true || !this.wan ||
+      started < this.wanReadAt || started - this.wanReadAt >= 30000);
     var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
     var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
@@ -769,7 +846,7 @@
       if (!self.active || id !== self.refreshId) return;
       status = normalize(snapshot);
       var oldRules = self.state.status.rules, rules = status.rules;
-      var cached = self.page && rules && oldRules && oldRules.version === rules.version &&
+      var cached = force !== true && self.page && rules && oldRules && oldRules.version === rules.version &&
         oldRules.count === rules.count && (self.state.catalog.services || []).length;
       var currentEpoch = status && status.device_epoch ? String(status.device_epoch) : '';
       inventoryChanged = currentEpoch !== String(self.state.status.device_epoch || '') ||
@@ -788,7 +865,9 @@
           if (!info || String(info.device_epoch || '') !== currentEpoch ||
               (info.interface && info.interface !== status.interface) || !Array.isArray(info.devices)) return null;
           return { snapshot: info, fetchedAt: Date.now() };
-        }).catch(function () { return null; }) : null
+        }).catch(function () { return null; }) : null,
+        needsWan ? self.optionalStatus('wan_status') : null,
+        needsRules ? self.optionalStatus('rule_status') : null
       ]);
     }).then(function (a) {
       if (!self.active || id !== self.refreshId) return;
@@ -799,6 +878,11 @@
         self.state.deviceInfo = {};
       }
       self.state.status = status; self.state.catalog = normalize(a[0]);
+      if (a[5]) { self.wan = a[5]; self.wanReadAt = started; }
+      if (a[6] && epoch === self.ruleEpoch) {
+        self.ruleInfo = a[6]; self.ruleReadAt = started;
+        self.watchRules();
+      }
       if (needsSettings) {
         self.state.settings = normalize(a[1]);
         Object.keys(self.captureDraft).forEach(function (key) {
@@ -855,7 +939,9 @@
     var self = this;
     this.timer = setInterval(function () {
       if (!self.active || self.privateRevoked || (typeof document !== 'undefined' && document.hidden)) return;
-      if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
+      if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) {
+        if (!self.refreshing && !self.rulePending && !self.rulePoll) self.refresh();
+      }
       else if (self.state.tab === 'unknown') {
         if (!self.pagingJob && !self.searchTimer && !self.readingDetails) self.readDetails(false, null, null, 'poll');
       }
@@ -870,8 +956,12 @@
       if (notice) { notice.textContent = ''; notice.hidden = true; }
       return;
     }
-    if (name === 'refresh') return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh();
+    if (name === 'refresh') {
+      if (s.tab === 'rules') this.ruleError = '';
+      return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh(true);
+    }
     if (!this.canWrite || (this.failed && !(name === 'capture-stop' && this.stopRequested))) return;
+    if (name.indexOf('rule-') === 0) return this.updateRules(name.slice(5));
     if (name === 'access-refresh') return this.readAccess();
     if (name === 'access-next' || name === 'access-prev') return this.readAccess(null, name.slice(7));
     if ((name === 'page-next' || name === 'page-prev') && s.tab === 'unknown')
