@@ -62,9 +62,14 @@ case "$1" in
 esac
 EOF
 echo '#!/bin/sh' >"$t/bin/init"
-echo '[ "$*" = "running daemon" ]' >>"$t/bin/init"
+echo '[ "$*" = "running daemon" ] && [ ! -f "$TEST/offline" ]' >>"$t/bin/init"
 cat >"$t/bin/ubus" <<'EOF'
 #!/bin/sh
+if [ "$5 $6" = "service list" ]; then
+    [ -e "$TEST/unreachable" ] && exit 1
+    if [ -f "$TEST/disabled" ]; then echo '{"flowloom":{}}'; else echo '{}'; fi
+    exit 0
+fi
 [ "$4 $5" = "service signal" ] || exit 1
 if [ -e "$TEST/fail-signal" ]; then rm "$TEST/fail-signal"; exit 1; fi
 read -r v <"$TEST/run/active.flr"
@@ -75,8 +80,13 @@ chmod +x "$t"/bin/*
 field() { rules status | jsonfilter -e "@.$1"; }
 task() {
     [ "$(rules "$1" | jsonfilter -e '@.ok')" = true ]
-    # Wait for the async worker to release its file description.
-    flock -w 12 "$t/run/rules.lock" true
+    # BusyBox flock lacks -w. Wait for the worker without holding its lock.
+    wait_left=12
+    until flock -n "$t/run/rules.lock" true; do
+        [ "$wait_left" -gt 0 ] || exit 1
+        wait_left=$((wait_left - 1))
+        sleep 1
+    done
     [ "$(field result)" = "$2" ] || { rules status; exit 1; }
 }
 version() {
@@ -126,5 +136,46 @@ version 3
 rm "$t/contacted"
 task restore success
 [ ! -e "$t/contacted" ]
+version 2
+
+# Losing a signature while the daemon is running only changes the verified
+# start-up choice. Its active link and mapped image are still external.
+task apply success
+version 3
+rm "$t/store/slot-a/manifest.sig" "$t/contacted"
+[ "$(field version)" = 2 ] && [ "$(field result)" = error ] || exit 1
+task restore success
+version 2
+[ "$(readlink "$t/run/active.flr")" = "$t/base/services.flr" ]
+[ ! -e "$t/contacted" ]
+
+# Simulate a worker interrupted between a successful reload and committing
+# the state file. Even the original built-in link might have been put back.
+cp "$t/store/state" "$t/before"
+task apply success
+version 3
+cp "$t/before" "$t/store/state"
+ln -sf "$t/base/services.flr" "$t/run/active.flr"
+rm "$t/contacted"
+touch "$t/fail-signal"
+task restore error
+[ ! -e "$t/fail-signal" ]
+task restore success
+version 2
+[ ! -e "$t/contacted" ]
+[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "3 $digest" ]
+
+# A failed service query is not proof that the daemon has stopped.
+touch "$t/offline" "$t/unreachable"
+task restore error
+rm "$t/unreachable"
+task restore success
+version 2
+touch "$t/disabled"
+rm "$t/run/active.flr"
+mkdir "$t/run/active.flr"
+task restore error
+rmdir "$t/run/active.flr"
+task restore success
 version 2
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

@@ -197,8 +197,19 @@ fetch() {
 notify() {
     # Target only the daemon. Never signal the observer or restart a service,
     # and never send HUP to a pre-hot-reload binary.
-    local old new values i=0
-    "$init" running daemon >/dev/null 2>&1 || return 0
+    local old new values i=0 services_json running
+    if ! "$init" running daemon >/dev/null 2>&1; then
+        [ "$action" = restore ] || return 0
+        # rc.common also returns false when procd cannot be queried. Confirm
+        # a stopped service before treating restoration as an offline choice.
+        services_json=$(ubus -S -t 3 call service list '{"name":"flowloom"}') || return 1
+        # A stopped service is absent. A disabled one can be registered
+        # without instances. ubus -S emits compact JSON in either case.
+        case "$services_json" in '{}'|'{"flowloom":{}}') return 0 ;; esac
+        running=$(printf '%s' "$services_json" | jsonfilter -e '@.flowloom.instances.daemon.running') || return 1
+        [ "$running" = false ] && return 0
+        [ "$running" = true ] || return 1
+    fi
     old=$(jsonfilter -e '@.rules.generation' 2>/dev/null <"$run/status.json") &&
         uint "$old" && [ "$old" -gt 0 ] || return 1
     ubus -t 3 call service signal '{"name":"flowloom","instance":"daemon","signal":1}' >/dev/null || return 1
@@ -218,8 +229,10 @@ switch_to() {
     local target=$1 pick=$2 flag=$3 min=$4 sha=$5 wanted=$6
     exec 8>>"$run/rules-switch.lock"
     flock 8 || fail '无法锁定规则切换'
-    if [ "$target" != "$current" ]; then
-        point "$target" || fail '创建活动规则链接失败'
+    # selected() describes the verified startup choice. A damaged slot or
+    # interrupted update can leave a different link or in-memory image.
+    if [ "$action" = restore ] || [ "$target" != "$current" ]; then
+        [ ! -d "$link" ] && point "$target" && [ -L "$link" ] || fail '创建活动规则链接失败'
         if ! notify "$wanted"; then
             point "$current" && notify "$previous" || fail '引擎未确认切换，已保留原启动配置，请检查运行状态'
             fail '引擎未确认新规则，已恢复原规则'
