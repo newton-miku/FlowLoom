@@ -8,6 +8,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const contract = require('./contract.json');
 const resources = path.join(__dirname, '../htdocs/luci-static/resources');
+const makefile = fs.readFileSync(path.join(__dirname, '../../openwrt/Makefile'), 'utf8');
+const release = makefile.match(/^PKG_RELEASE[ \t]*:=[ \t]*(\d+)[ \t]*\r?$/m);
+assert.ok(release, 'Expected a numeric PKG_RELEASE in openwrt/Makefile');
 
 function harness() {
   const requested = [], removed = [], declared = new Map(), called = [];
@@ -27,7 +30,8 @@ function harness() {
       appendChild(el) {
         const url = el.href || el.src;
         assert.ok(url.startsWith(prefix));
-        assert.ok(url.endsWith('?v=test%26version&flowloom=12'));
+        assert.ok(url.endsWith('?v=test%26version&flowloom=' + release[1]),
+          'FlowLoom asset URL must match PKG_RELEASE ' + release[1] + ': ' + url);
         const file = url.slice(prefix.length).split('?')[0];
         requested.push(file);
         queueMicrotask(() => {
