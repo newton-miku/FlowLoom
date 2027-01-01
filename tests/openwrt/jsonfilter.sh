@@ -41,6 +41,8 @@ extract_ipk() {
 
 extract_ipk "$BASE" jsonfilter_2025.04.18~8a86fb78-r1_x86_64.ipk \
     57beef1acd71b6ba696d0a8d006cadf822d3684a96927071bb2b4e54305cc6ad
+extract_ipk "$BASE" usign_2020.05.23~f1f65026-r1_x86_64.ipk \
+    c6ede6241936ceecc261ef0f9497512f0a3d6fc3e3642b249a589ddd7a73517f
 extract_ipk "$BASE" libjson-c5_0.18-r1_x86_64.ipk \
     f2d69c8ddc3d86c87b640d40dc3f8180a826c58c347e04c8c68204f9df5685f3
 extract_ipk "$BASE" libubox20240329_2025.07.23~49056d17-r1_x86_64.ipk \
@@ -67,3 +69,21 @@ export PATH="$work/bin:$PATH"
 [ "$(printf '%s' '{"enabled":true}' | jsonfilter -e '@.enabled')" = true ]
 python3 "$ROOT/ui/tests/rpc_backend_run.py"
 sh "$ROOT/tests/openwrt/rules.sh"
+
+# Check the actual public release independently of the updater test doubles.
+# The management job receives only the same public verification key as an IPK.
+cat >"$work/bin/usign" <<'EOF'
+#!/bin/sh
+set -eu
+root=$FLOWLOOM_TEST_JSONFILTER_ROOT
+exec /lib/ld-musl-x86_64.so.1 --library-path "$root/lib:$root/usr/lib" \
+    "$root/usr/bin/usign" "$@"
+EOF
+chmod 700 "$work/bin/usign"
+make -C "$ROOT/app" all
+python3 -B "$ROOT/tools/publish_rules.py" --verify --usign "$work/bin/usign"
+python3 -B -S "$ROOT/engine/tools/update_rules.py" --flr "$work/latest.flr" --json "$work/latest.json"
+sum=$(sha256sum <"$work/latest.flr")
+cmp "$ROOT/rulesets/stable/${sum%% *}.flr" "$work/latest.flr"
+test "${sum%% *}" = "$(awk '{print $6}' "$ROOT/rulesets/stable/manifest")"
+python3 -B "$ROOT/app/tests/catalog_replay.py" "$ROOT/app/flowloomd" "$work/latest.flr" "$work/latest.json"
