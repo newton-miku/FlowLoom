@@ -784,6 +784,19 @@
       await self.refresh(true);
     }, 1800);
   };
+  // A worker can exit after switching the daemon but before persisting the
+  // selection. Keep the button and the action guard on the same decision.
+  function ruleRecovery(status, info) {
+    var rules = status.rules || {}, warning = '';
+    if (rules.reload_error)
+      warning = '引擎重新加载规则失败。';
+    else if (status.online && rules.version != null && info.version != null && rules.version !== info.version)
+      warning = '引擎正在使用 v' + num(rules.version) + '，与本地所选 v' + num(info.version) + ' 不一致。';
+    return {
+      warning: warning,
+      canRestore: info.source !== 'builtin' || info.auto === true || info.result === 'error' || !!warning
+    };
+  }
   App.prototype.updateRules = async function (action) {
     var info = this.ruleInfo;
     if (!this.active || !this.canWrite || this.failed || this.refreshing || this.state.tab !== 'rules' ||
@@ -792,7 +805,8 @@
         !['check', 'apply', 'auto_on', 'auto_off', 'restore'].includes(action)) return;
     if (action === 'apply' && info.available !== true) return;
     if ((action === 'auto_on' && info.auto) || (action === 'auto_off' && !info.auto)) return;
-    if (action === 'restore' && !scope.confirm('恢复内置规则并暂停自动更新？')) return;
+    if (action === 'restore' && (!ruleRecovery(this.state.status, info).canRestore ||
+        !scope.confirm('恢复内置规则并暂停自动更新？'))) return;
     if (action === 'auto_on' && !scope.confirm('允许路由器每天联网检查并自动应用通过验证的规则？')) return;
     var epoch = ++this.ruleEpoch;
     this.rulePending = action;
@@ -2273,9 +2287,10 @@
     var checked = known && u.checked_at > 0 ? '上次检查 ' + recordTime(u.checked_at) : '尚未检查';
     var warning = this.ruleError || (u.result === 'error' && u.message) ||
       (broken && '定时任务未运行，请暂停后重新开启自动更新。');
-    var rules = s.rules || {};
-    if (s.online && (rules.reload_error || (rules.version != null && known && rules.version !== u.version)))
-      warning = warning || '引擎尚未载入所选规则，请核对当前版本。';
+    var recovery = ruleRecovery(s, u);
+    var writable = this.canWrite && typeof this.api.rule_update === 'function';
+    if (known && recovery.warning)
+      warning = recovery.warning + (warning || (writable && u.source === 'builtin' ? '可尝试恢复内置规则。' : ''));
     var progress = { check: '正在检查更新…', apply: '正在验证并安装规则…', restore: '正在恢复内置规则…',
       auto_on: '正在开启自动更新…', auto_off: '正在暂停自动更新…' };
     var action = this.rulePending || u.action;
@@ -2283,7 +2298,7 @@
       job ? (Object.prototype.hasOwnProperty.call(progress, action) ? progress[action] : '正在处理…') :
       warning || u.message || (u.available ? '有可用更新' : '检查时由路由器联网获取签名清单。');
     var controls = '';
-    if (this.canWrite && typeof this.api.rule_update === 'function') {
+    if (writable) {
       function button(name, label, disabled, primary) {
         return '<button type="button" class="fl-button' + (primary ? ' primary' : '') +
           '" data-fl-action="rule-' + name + '"' + (busy || disabled ? ' disabled' : '') + '>' + label + '</button>';
@@ -2292,7 +2307,7 @@
         button('check', '检查更新', false, !u.available) +
         button('apply', '安装更新', u.available !== true, u.available === true) +
         button(auto ? 'auto_off' : 'auto_on', auto ? '暂停自动更新' : '开启自动更新') +
-        button('restore', '恢复内置', u.source === 'builtin' && !auto && u.result !== 'error') + '</div>';
+        button('restore', '恢复内置', !recovery.canRestore) + '</div>';
     }
     return '<div class="fl-update"><div class="fl-update-meta">' +
       [local, remote, checked, state].map(function (text) {

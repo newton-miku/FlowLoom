@@ -312,13 +312,14 @@ async function ruleUpdates() {
   assert.deepEqual(reads, ['status', 'catalog', 'rule_status']);
   assert.match(root.innerHTML, /内置 v3/);
   assert.match(root.innerHTML, /data-fl-action="rule-apply" disabled/);
+  assert.match(root.innerHTML, /data-fl-action="rule-restore" disabled/);
   await app.refresh();
   assert.deepEqual(reads.slice(3), ['status'], 'ordinary polls should reuse the catalogue and update status');
   await app.action('rule-apply');
   await app.action('rule-auto_on');
   await app.action('rule-restore');
   await app.action('rule-unknown');
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 1, 'consistent built-in state must not prompt for a redundant restore');
   assert.deepEqual(updates, []);
   const submitted = app.action('rule-check');
   await app.action('rule-check');
@@ -383,6 +384,41 @@ async function ruleUpdates() {
   readonly.app.destroy();
 }
 
+async function ruleRecovery() {
+  for (const runtime of [{ version: 4, reload_error: '' }, { version: 3, reload_error: 'invalid_image' }]) {
+    for (const canWrite of [true, false]) {
+      const { app, api, root, context } = mount('rules', canWrite);
+      const calls = [];
+      let active = runtime;
+      api.status = () => ({ online: true, rules: active });
+      api.rule_status = () => ({ supported: true, source: 'builtin', version: 3, auto: false, result: 'idle' });
+      context.confirm = () => { calls.push('confirm'); return true; };
+      api.rule_update = action => {
+        calls.push(action);
+        active = { version: 3, reload_error: '' };
+        return { ok: true };
+      };
+      await flush();
+      await app.action('refresh');
+      assert.match(root.innerHTML, runtime.reload_error ? /重新加载规则失败/ : /正在使用 v4，与本地所选 v3 不一致/);
+      if (canWrite) {
+        assert.match(root.innerHTML, /data-fl-action="rule-restore">/);
+        assert.match(root.innerHTML, /可尝试恢复内置规则/);
+      } else {
+        assert.doesNotMatch(root.innerHTML, /data-fl-action="rule-restore"|可尝试恢复内置规则/);
+      }
+      await app.action('rule-restore');
+      if (canWrite) {
+        assert.match(root.innerHTML, /data-fl-action="rule-restore" disabled/);
+        assert.doesNotMatch(root.innerHTML, /重新加载规则失败|与本地所选|可尝试恢复内置规则/);
+        await app.action('rule-restore');
+      }
+      assert.deepEqual(calls, canWrite ? ['confirm', 'restore'] : []);
+      app.destroy();
+    }
+  }
+}
+
 async function dnsAndWan() {
   const { app, root, api, reads } = mount('overview', false);
   const measured = { online: true, mode: 'observe', rules: { version: 3, count: 42 },
@@ -443,6 +479,7 @@ async function dnsAndWan() {
   await interfacesAndCapacity();
   await rules();
   await ruleUpdates();
+  await ruleRecovery();
   await dnsAndWan();
   console.log('Rules updates, permissions, DNS visibility, WAN reference, search, settings and refresh passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
