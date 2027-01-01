@@ -47,10 +47,11 @@ The build runs offline and does not fetch upstream lists.
 * [Weixin](https://weixin.qq.com/), [WeChat Web](https://wx.qq.com/) and
   [WeChat](https://www.wechat.com/) link to their service hosts. A match
   denotes a WeChat service, including embedded pages and resources. It
-  cannot establish the client process or a QR scan. The reviewed
-  `tajs.qq.com` host and its bounded child names are also assigned to WeChat
-  because they occur in the supplied WeChat login/QR flow. The parent
-  `qq.com` remains outside the catalogue.
+  cannot establish the client process or a QR scan.
+* [AlloyTeam's website guide](https://github.com/AlloyTeam/alloyteam.github.com#readme)
+  uses `tajs.qq.com/stats` for website analytics. A request to this shared
+  host alone cannot identify WeChat. The catalogue leaves `tajs.qq.com`
+  and its subdomains unassigned.
 * [OOPZ](https://www.oopz.cn/) uses `oopz.cn` and subdomains. Both this
   service and WeChat have learning disabled.
 * [Tencent DNSPod](https://cloud.tencent.com/document/product/302/110786)
