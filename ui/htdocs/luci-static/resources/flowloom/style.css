@@ -427,6 +427,7 @@
 @container records (max-width: 841px) { .fl-record-hint { display: block; } }
 .fl-access-table :is(th,td) { overflow-wrap: anywhere; text-align: left; font-variant-numeric: tabular-nums; }
 .fl-access-table :is(th,td):first-child { width: 21%; }
+.fl-access-table td:nth-child(2) small { word-break: keep-all; text-wrap: balance; }
 .fl-access-table :is(th,td):nth-child(6) { width: 19%; }
 .fl-access-table :is(th,td):last-child { width: 6%; }
 /* Until three columns fit, use the scrollport width for the first two.
@@ -435,7 +436,7 @@
 @container record-columns (max-width: 404px) {
   .fl-root .fl-shell .fl-access-table.fl-table-wrap table { min-width: max(840px, calc(100cqi + 550px)); }
   .fl-access-table :is(th,td):first-child { width: calc(100cqi - 110px); }
-  .fl-access-table :is(th,td):nth-child(2) { width: 110px; }
+  .fl-access-table :is(th,td):nth-child(2) { width: 110px; padding-inline: 5px; }
 }
 .fl-access-table .fl-pill { max-width: 100%; white-space: normal; }
 .fl-access-dialog .fl-access-table th { position: sticky; top: 0; z-index: 1; background: var(--fl-card); }

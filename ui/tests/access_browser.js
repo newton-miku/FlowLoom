@@ -93,11 +93,21 @@ async function checkRecordRefresh(page, width) {
   await root.evaluate(async el => {
     const app = el._flowloom, data = structuredClone(await app.api.records());
     data.rows[0].host = 'refreshed.example.net';
+    Object.assign(data.rows[1], {
+      host: '', proto: 'udp', port: 3478, gap: 'stun_binding', reason: 'no_endpoint_rule', evidence: 'none'
+    });
     app.api.records = () => data;
     await app.readDetails();
   });
   assert.deepEqual(await table.evaluate(el => [el === document.activeElement, el.scrollLeft]), [true, offset]);
   assert.equal(await table.locator('tbody strong').first().textContent(), 'refreshed.example.net');
+  const hint = table.locator('tbody td:nth-child(2) small').filter({ hasText: 'STUN Binding 请求' });
+  assert.equal(await hint.evaluate(el => {
+    const end = document.createRange();
+    end.setStart(el.firstChild, el.firstChild.length - 2);
+    end.setEnd(el.firstChild, el.firstChild.length);
+    return end.getClientRects().length;
+  }), 1, 'Keep both characters of 请求 on the same line');
   const search = page.locator('[data-fl-record-search]');
   await search.fill('refreshed.example.net');
   await root.evaluate(el => el._flowloom.readDetails());
