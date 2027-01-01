@@ -73,6 +73,37 @@ static void test_http_and_overlap(void)
     assert(result.reason == FLOWLOOM_REASON_OVERLAP);
 }
 
+static void test_retransmit_ranges(void)
+{
+    const char request[] = "GET / HTTP/1.1\r\nHost: api.github.com\r\n\r\n";
+    struct flowloom_engine e;
+    struct flowloom_result result;
+    size_t n = strlen(request);
+
+    flowloom_engine_init(&e, NULL, FLOWLOOM_PROTO_HTTP, 80u);
+    assert(flowloom_engine_feed(&e, 0u, request, n, 0u) == FLOWLOOM_PENDING);
+    /* A byte-identical full retransmission is harmless. */
+    assert(flowloom_engine_feed(&e, 0u, request, n, 0u) == FLOWLOOM_PENDING);
+    assert(flowloom_engine_finish(&e, &result) == FLOWLOOM_IDENTIFIED);
+    assert(!strcmp(result.host, "api.github.com"));
+
+    flowloom_engine_init(&e, NULL, FLOWLOOM_PROTO_HTTP, 80u);
+    assert(flowloom_engine_feed(&e, 0u, request, 12u, 0u) == FLOWLOOM_PENDING);
+    assert(flowloom_engine_feed(&e, 8u, request + 8u, n - 8u, 0u) == FLOWLOOM_PENDING);
+    assert(flowloom_engine_feed(&e, 0u, request, 12u, 0u) == FLOWLOOM_PENDING);
+    assert(flowloom_engine_finish(&e, &result) == FLOWLOOM_IDENTIFIED);
+    assert(!strcmp(result.host, "api.github.com"));
+
+    flowloom_engine_init(&e, NULL, FLOWLOOM_PROTO_HTTP, 80u);
+    assert(flowloom_engine_feed(&e, 0u, request, n, 0u) == FLOWLOOM_PENDING);
+    {
+        char changed[sizeof(request)];
+        memcpy(changed, request, n);
+        changed[n / 2u] ^= 1;
+        assert(flowloom_engine_feed(&e, 0u, changed, n, 0u) == FLOWLOOM_CONFLICT);
+        assert(flowloom_engine_finish(&e, &result) == FLOWLOOM_CONFLICT);
+    }
+}
 static void check_prefix(const void *packet, size_t n, uint8_t protocol, uint16_t reason)
 {
     struct flowloom_engine e;
@@ -251,6 +282,7 @@ static void test_http_duplicate_and_endpoint(void)
 int main(void)
 {
     test_http_and_overlap();
+    test_retransmit_ranges();
     test_tls_and_ech();
     test_tls_lengths();
     test_http_syntax();
@@ -258,3 +290,4 @@ int main(void)
     puts("engine tests passed");
     return 0;
 }
+

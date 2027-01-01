@@ -263,9 +263,12 @@ int fl_buffer(const struct fl_rules *r, struct fl_handshake *h, uint32_t offset,
         return -1;
     uint8_t protocol = evidence == FL_TLS ? FLOWLOOM_PROTO_TLS : FLOWLOOM_PROTO_HTTP;
     if (!h->initialized) {
-        /* Endpoint-only FLR files have an empty domain view. Keep parsing the
-         * handshake so a valid hostname yields no_rule rather than malformed. */
-        /* The slot is already zeroed by the caller or fl_clear(). */
+        /* Start a fresh generation even if only the initialized flag was
+         * reset. Bytes can only be read after their coverage bit is set.
+         * The slot owner still wipes the whole payload at release. */
+        memset(h->core.present, 0, sizeof(h->core.present));
+        h->core.max_end = 0;
+        h->core.finished = h->core.conflict = h->core.saw_fin = 0;
         h->core.rules = &r->file.view;
         h->core.protocol_hint = protocol;
         h->core.port = port;

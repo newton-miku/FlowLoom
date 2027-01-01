@@ -22,10 +22,10 @@ static void mark_present(struct flowloom_engine *e, unsigned n)
     e->present[n >> 3u] |= (uint8_t)(1u << (n & 7u));
 }
 
-/* Called only for a nonempty range at or beyond max_end. Preserve the
- * preceding bits in the first byte, including any gaps before this range. */
-static void append_range(struct flowloom_engine *e, unsigned start,
-                         const uint8_t *data, unsigned length)
+/* Called for a nonempty, entirely new range. Preserve any surrounding bits
+ * in the first and last byte, including those belonging to later fragments. */
+static void copy_range(struct flowloom_engine *e, unsigned start,
+                       const uint8_t *data, unsigned length)
 {
     unsigned end = start + length;
     unsigned first = start / 8u, last = (end - 1u) / 8u;
@@ -37,16 +37,48 @@ static void append_range(struct flowloom_engine *e, unsigned start,
     } else {
         e->present[first] |= left;
         memset(e->present + first + 1u, 0xff, last - first - 1u);
-        e->present[last] = right;
+        e->present[last] |= right;
     }
-    e->max_end = (uint16_t)end;
+    if (end > e->max_end) e->max_end = (uint16_t)end;
+}
+
+/* Test runs of bitmap bytes in native words. memcpy permits unaligned
+ * accesses on targets that would trap on a cast to a uint64_t pointer. */
+static int bitmap_run(const uint8_t *p, unsigned size, uint8_t value)
+{
+    uint64_t expected = value ? UINT64_MAX : 0;
+    while (size >= sizeof(expected)) {
+        uint64_t word;
+        memcpy(&word, p, sizeof(word));
+        if (word != expected) return 0;
+        p += sizeof(word);
+        size -= sizeof(word);
+    }
+    while (size--) if (*p++ != value) return 0;
+    return 1;
+}
+
+/* Return 0 for an empty range, 1 for a repeat, -1 for mixed coverage. */
+static int range_coverage(const struct flowloom_engine *e, unsigned start, unsigned len)
+{
+    unsigned end = start + len;
+    unsigned first = start / 8u, last = (end - 1u) / 8u;
+    uint8_t left = (uint8_t)(0xffu << (start % 8u));
+    uint8_t right = (uint8_t)(0xffu >> (7u - (end - 1u) % 8u));
+    int seen = byte_present(e, start);
+    uint8_t expected = seen ? 0xffu : 0;
+    if (first == last)
+        return ((e->present[first] ^ expected) & left & right) ? -1 : seen;
+    if (((e->present[first] ^ expected) & left) ||
+        ((e->present[last] ^ expected) & right) ||
+        !bitmap_run(e->present + first + 1u, last - first - 1u, expected)) return -1;
+    return seen;
 }
 
 static int prefix_complete(const struct flowloom_engine *e)
 {
     unsigned n = e->max_end / 8u, tail = e->max_end % 8u;
-    for (unsigned i = 0; i < n; ++i)
-        if (e->present[i] != 0xffu) return 0;
+    if (!bitmap_run(e->present, n, 0xffu)) return 0;
     return !tail || e->present[n] == (1u << tail) - 1u;
 }
 
@@ -305,8 +337,17 @@ int flowloom_engine_feed(struct flowloom_engine *e, uint32_t offset,
         e->finished = OVER_BUDGET;
         return FLOWLOOM_UNKNOWN;
     }
-    if (offset >= e->max_end) {
-        if (len) append_range(e, offset, p, (unsigned)len);
+    if (!len) return FLOWLOOM_PENDING;
+    int coverage = offset >= e->max_end ? 0 : range_coverage(e, offset, (unsigned)len);
+    if (coverage == 0) {
+        copy_range(e, offset, p, (unsigned)len);
+        return FLOWLOOM_PENDING;
+    }
+    if (coverage == 1) {
+        if (memcmp(e->bytes + offset, p, len)) {
+            e->conflict = 1u;
+            return FLOWLOOM_CONFLICT;
+        }
         return FLOWLOOM_PENDING;
     }
     for (i = 0u; i < len; ++i) {
