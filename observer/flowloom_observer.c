@@ -250,9 +250,12 @@ static int send_meter(struct observer *o, const struct fl_key *k,
     char line[512];
     int n = identity(line, sizeof(line), kind, k, m->cookie, m->born);
     if (n < 0 || (size_t)n >= sizeof(line)) return 0;
+    unsigned flags = m->flags;
+    if (!flags && o->observe && k->proto == 17 && k->port == FL_STUN_PORT)
+        flags = m->stun;
     int more = snprintf(line + n, sizeof(line) - n,
         "\"up_bytes\":%llu,\"down_bytes\":%llu,\"issued\":%u,\"flags\":%u}",
-        m->up_bytes, m->down_bytes, fl_issued(m), m->flags);
+        m->up_bytes, m->down_bytes, fl_issued(m), flags);
     if (more < 0 || (size_t)n + more >= sizeof(line)) return 0;
     return deliver(o, line, (size_t)n + more, 1);
 }

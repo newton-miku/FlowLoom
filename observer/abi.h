@@ -36,6 +36,11 @@ enum fl_flags {
     FL_SAMPLE = 1, FL_ACKED = 2, FL_CLOSED = 4, FL_LOST = 8,
     FL_LIMIT = 16, FL_MIDSTREAM = 32, FL_NO_COPY = 64, FL_EXHAUSTED = 128
 };
+/* Only the UDP/3478 event uses the two TCP-only bits for request evidence.
+ * Keep this separate from meter.flags, which controls sampling and expiry. */
+enum fl_stun_kind { FL_STUN_NONE = 0, FL_STUN_BINDING = 1, FL_TURN_CONTROL = 2 };
+#define FL_STUN_PORT 3478u
+#define FL_STUN_HEADER 20u
 #define FL_DNS_WINDOW_MS 3000u
 #define FL_DNS_NS (FL_DNS_WINDOW_MS * 1000000ull)
 enum fl_dns_state { FL_DNS_IDLE, FL_DNS_PENDING, FL_DNS_BLOCKED, FL_DNS_DONE };
@@ -56,6 +61,7 @@ struct fl_meter {
             fl_u32 server_end;
         };
         struct fl_dns_slot dns;
+        fl_u32 stun;
     };
 };
 _Static_assert(FL_MAX_SAMPLE_NS <= 0xffffffffu && FL_MAX_SAMPLE_NS >= FL_BASE_NS,
@@ -105,6 +111,23 @@ fl_set_sample_end(struct fl_meter *m, fl_u64 now)
 static inline int fl_final_due(const struct fl_meter *m, fl_u64 now)
 {
     return m->cookie && now >= m->born && now - m->born >= fl_cutoff_ns(m) + FL_GRACE_NS;
+}
+
+/* RFC 8489 section 5 and RFC 8656 sections 7, 8, 10, 12 and 17. Match the
+ * entire message type to exclude indications, replies and reserved bits.
+ * Test the space required by mandatory attributes without reading them. */
+static inline __attribute__((always_inline)) unsigned
+fl_stun_request(fl_u16 type, fl_u16 length, fl_u32 magic, fl_u32 payload)
+{
+    if (magic != 0x2112a442u || (length & 3u) || payload != FL_STUN_HEADER + length)
+        return FL_STUN_NONE;
+    if (type == 0x0001) return FL_STUN_BINDING;
+    if ((type == 0x0003 && length >= 8) ||  /* Allocate: REQUESTED-TRANSPORT */
+        type == 0x0004 ||                    /* Refresh: LIFETIME is optional */
+        (type == 0x0008 && length >= 12) || /* CreatePermission: XOR-PEER-ADDRESS */
+        (type == 0x0009 && length >= 20))   /* ChannelBind: also CHANNEL-NUMBER */
+        return FL_TURN_CONTROL;
+    return FL_STUN_NONE;
 }
 
 /* Once one client fragment has been issued, later client ACKs may advance as

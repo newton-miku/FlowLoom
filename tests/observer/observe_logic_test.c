@@ -160,9 +160,35 @@ static void dns_transactions(void)
     assert(c.requests == c.matched + c.timeout + c.ambiguous);
 }
 
+static void stun_fixed_headers(void)
+{
+    /* The observer deliberately inspects only the fixed 20-byte STUN header.
+     * It must reject replies, indications, bad alignment, bad cookies and
+     * UDP payload lengths that do not cover the advertised message. */
+    assert(fl_stun_request(0x0001, 0, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_BINDING);
+    assert(fl_stun_request(0x0101, 0, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0011, 0, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0001, 2, 0x2112a442u, FL_STUN_HEADER + 2) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0001, 0, 0x2112a443u, FL_STUN_HEADER) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0001, 4, 0x2112a442u, FL_STUN_HEADER) == FL_STUN_NONE);
+
+    /* TURN method codes are classified as control evidence only when the
+     * fixed header advertises enough room for their mandatory attributes.
+     * No attribute bytes are copied or parsed by the BPF program. */
+    assert(fl_stun_request(0x0003, 8, 0x2112a442u, 28) == FL_TURN_CONTROL);
+    assert(fl_stun_request(0x0003, 4, 0x2112a442u, 24) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0004, 0, 0x2112a442u, 20) == FL_TURN_CONTROL);
+    assert(fl_stun_request(0x0008, 12, 0x2112a442u, 32) == FL_TURN_CONTROL);
+    assert(fl_stun_request(0x0008, 8, 0x2112a442u, 28) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0009, 20, 0x2112a442u, 40) == FL_TURN_CONTROL);
+    assert(fl_stun_request(0x0009, 16, 0x2112a442u, 36) == FL_STUN_NONE);
+    assert(fl_stun_request(0x0010, 20, 0x2112a442u, 40) == FL_STUN_NONE);
+}
+
 int main(void)
 {
     dns_transactions();
+    stun_fixed_headers();
     deadlines_and_grace();
     first_sample_fixes_deadline();
     first_fragment_requires_server_ack();

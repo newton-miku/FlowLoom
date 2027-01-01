@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from samples import all_samples, check_reassembly, health, http_flow, SAMPLE_FLOWS, SAMPLE_KNOWN
+from samples import all_samples, check_reassembly, client_hello, health, http_flow, SAMPLE_FLOWS, SAMPLE_KNOWN
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT.parent / "engine" / "build" / "services.flr"
@@ -139,6 +139,52 @@ def check_dns(binary, state):
     assert replay("count", live)["dns"] == disabled
 
 
+def check_protocols(binary, state):
+    cases = [
+        # flags 1 and 2 mean request evidence only for UDP to port 3478.
+        ("udp", 3478, 1, b"", "stun_binding"),
+        ("udp", 3478, 2, b"", "turn_control"),
+        ("udp", 3478, 3, b"", "udp_other"),
+        ("udp", 3478, 0, b"", "udp_other"),
+        ("udp", 3479, 1, b"", "udp_other"),
+        ("tcp", 3478, 2, b"", "tcp_other"),
+        ("tcp", 853, 32, b"", "endpoint"),
+        ("tcp", 853, 96, b"", "midstream"),
+        ("tcp", 853, 65, b"", "seq_unverified"),
+        ("tcp", 853, 32, b"x", "midstream"),
+        ("tcp", 853, 3, client_hello("unlisted.example"), "no_rule"),
+        ("tcp", 853, 3, client_hello("dns.alidns.com")[:-1], "truncated"),
+        ("tcp", 853, 3, b"invalid", "malformed"),
+        ("tcp", 853, 3, client_hello("name.test")[:52] + b"\xfe\x0d" +
+         client_hello("name.test")[54:], "ech_outer_only"),
+        ("tcp", 853, 32, b"", "midstream"),  # unlisted address
+    ]
+    events = []
+    for i, (proto, port, flags, payload, want) in enumerate(cases, 1):
+        key = dict(abi=1, client="192.0.2.10", dst="223.5.5.5" if i < len(cases) else "192.0.2.1",
+                   proto=proto, sport=53001, port=port, cookie=i, born=3000 + i)
+        if payload:
+            events.append(dict(key, event="fragment", fragment=payload.hex(), offset=0, ordinal=1))
+        final = dict(key, event="final", up_bytes=10, down_bytes=30, issued=int(bool(payload)), flags=flags)
+        events.extend([final, dict(final, event="meter", up_bytes=50, down_bytes=60)])
+    for mode in ("observe", "count"):
+        subprocess.run([str(binary), "--input", "-", "--state-dir", str(state), "--rules", str(RULES),
+                        "--mode", mode, "--detail-seconds", "60"],
+                       input="".join(json.dumps(e) + "\n" for e in events), text=True, check=True)
+        status = json.loads((state / "status.json").read_bytes())
+        rows = json.loads((state / "records.json").read_bytes())["rows"]
+        assert len(rows) == status["stats"]["flows"] == len(cases) and not status["stats"]["rejected"]
+        check_accounting(status, rows)
+        for case, row in zip(cases, reversed(rows)):
+            expected = case[-1] if mode == "observe" else "count_only"
+            assert row["id"] == (2002 if expected == "endpoint" else 0), row
+            assert (row["gap"] or (row["evidence"] if row["id"] else row["reason"])) == expected, row
+        for kind in ("stun_binding", "turn_control"):
+            gaps = [g for g in status["gaps"] if g["reason"] == kind]
+            assert gaps == ([dict(reason=kind, flows=1, up_bytes="50", down_bytes="60")]
+                            if mode == "observe" else []), gaps
+
+
 def main():
     binary = (Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "flowloomd").resolve()
     local_tmp = ROOT.parent / ".local"
@@ -178,6 +224,7 @@ def main():
         check_cumulative(binary, Path(td) / "cumulative")
         check_eviction(binary, Path(td) / "eviction")
         check_dns(binary, Path(td) / "dns")
+        check_protocols(binary, Path(td) / "protocols")
     print("app replay passed")
 
 if __name__ == "__main__":

@@ -56,11 +56,12 @@ struct reason { struct tally t; char text[32]; };
 /* Anonymous subcounts remain available when individual records are off. */
 enum gap {
     UDP_443, UDP_53, UDP_OTHER, TCP_OTHER, MIDSTREAM, SEQ_UNVERIFIED,
-    HTTP_DISABLED, NO_SYN_ACK, NO_CLIENT_DATA, NO_HOST, GAP_COUNT
+    HTTP_DISABLED, NO_SYN_ACK, NO_CLIENT_DATA, NO_HOST, STUN_BINDING, TURN_CONTROL,
+    GAP_COUNT
 };
 static const char *const gap_names[] = {
     "udp_443", "udp_53", "udp_other", "tcp_other", "midstream", "seq_unverified",
-    "http_disabled", "no_syn_ack", "no_client_data", "no_host"
+    "http_disabled", "no_syn_ack", "no_client_data", "no_host", "stun_binding", "turn_control"
 };
 _Static_assert(sizeof(gap_names) / sizeof(gap_names[0]) == GAP_COUNT, "gap labels");
 struct sample {
@@ -365,14 +366,21 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (!s->rules.archive) return "no_rule";
     if (f->error) return f->error;
     unsigned flags = (unsigned)e->value[E_FLAGS];
+    const struct fl_key *k = &f->key;
     if (flags & (FL_LIMIT | FL_EXHAUSTED)) return "budget";
     if (flags & FL_LOST) return "truncated";
     if (flags & (FL_MIDSTREAM | FL_NO_COPY)) {
+        /* An already established TCP/853 connection may have no visible
+         * handshake. An exact endpoint can identify its DNS provider only.
+         * Keep all partial, unverified or conflicting samples unknown. */
+        if (k->proto == 6 && k->port == 853 && flags == FL_MIDSTREAM &&
+            !e->value[E_ISSUED] && !f->ordinal &&
+            fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
+            return NULL;
         *gap = flags & FL_MIDSTREAM ? MIDSTREAM : SEQ_UNVERIFIED;
         return "no_evidence";
     }
     if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) return "missing_fragment";
-    const struct fl_key *k = &f->key;
     if (k->proto != 6 || (!e->value[E_ISSUED] && k->port == 853) || (k->port != 443 && k->port != 853 && k->port != 80)) {
         if (e->value[E_ISSUED]) return "unsupported";
         if (fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT) {
@@ -380,8 +388,13 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
             return NULL;
         }
         enum gap g = TCP_OTHER;
-        if (k->proto == 17)
+        if (k->proto == 17) {
             g = k->port == 443 ? UDP_443 : k->port == 53 ? UDP_53 : UDP_OTHER;
+            /* These flags describe a request header only. Never infer an
+             * application, a successful session or a routable endpoint. */
+            if (k->port == FL_STUN_PORT && flags == FL_STUN_BINDING) g = STUN_BINDING;
+            if (k->port == FL_STUN_PORT && flags == FL_TURN_CONTROL) g = TURN_CONTROL;
+        }
         *gap = g;
         return "no_endpoint_rule";
     }
@@ -396,6 +409,14 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     int rc = fl_finish(&s->rules, &s->samples[f->slot - 1].handshake, r);
     if (rc == FL_HIT && r->service_id) return NULL;
     if (rc < 0) return "malformed";
+    /* The TLS parser reserves no_evidence for a complete ClientHello
+     * without SNI. Never override a name, ECH or parser failure by IP. */
+    if (k->port == 853 && rc == FL_UNKNOWN && !strcmp(r->reason, "no_evidence")) {
+        if (fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
+            return NULL;
+        *gap = NO_HOST;
+        return "no_evidence";
+    }
     if (!r->reason[0] || !strcmp(r->reason, "no_evidence")) {
         *gap = NO_HOST;
         return "no_evidence";

@@ -2,7 +2,8 @@
 
 The `gaps` array in `status.json` subdivides two of the entries in `reasons`.
 Each finalized flow with `no_endpoint_rule` contributes to one of `udp_443`,
-`udp_53`, `udp_other` and `tcp_other`. Each flow with `no_evidence` contributes
+`udp_53`, `udp_other`, `tcp_other`, `stun_binding` and `turn_control`.
+Each flow with `no_evidence` contributes
 to one of `midstream`, `seq_unverified`, `http_disabled`, `no_syn_ack`,
 `no_client_data` and `no_host`. The categories describe what was visible at
 the selected interface within the sample window. Do not add them again to
@@ -12,6 +13,16 @@ and decimal strings `up_bytes` and `down_bytes`. A final verdict contributes
 one flow. Later cumulative meter events contribute the new bytes only.
 The parent totals match `stats.unknown_up_bytes` and
 `stats.unknown_down_bytes`, even when a detail row has been evicted.
+
+UDP/3478 request headers can explain an unidentified flow. The two
+[header diagnostics](../observer/README.md#stun-and-turn-request-headers)
+keep the application unknown and cannot create a routing lease.
+For TCP/853 the daemon can look up a listed DNS provider by address,
+transport and port when there is no sample, including a clean midstream
+observation, or after a complete ClientHello without SNI. The result
+carries `endpoint` evidence and cannot be learned. A hostname, ECH,
+invalid data, missing fragments, copy failures or unverified sequences
+prevent this fallback. Port hints in the UI are separate from recognition.
 
 `flowloomd` receives one JSON object per AF_UNIX datagram over a mode-0600
 socket. Offline replay uses one JSON object per line. Events use the public

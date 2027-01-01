@@ -94,9 +94,9 @@ fragments and 8,192 bytes per flow including retransmissions. Each copy
 also counts against the per-CPU byte limit. The daemon checks every overlap
 and counts identical positions only once. The first fragment must acknowledge
 the SYN-ACK exactly. Later ACKs can advance within observed server data,
-including across sequence-number wrap. For UDP, only endpoint metadata
-and counters leave the kernel. UDP/53 visibility uses six bytes from the
-fixed DNS header as described below.
+including across sequence-number wrap. For UDP, endpoint metadata,
+counters and a request kind can leave the kernel. The UDP/53 and UDP/3478
+checks below read only fields in fixed headers.
 
 The observer owns a 64 KiB kernel event ring, one scratch value per possible
 CPU, a fixed-size hash map and a bounded userspace delivery cache. The cache
@@ -162,6 +162,26 @@ counts other than one and requests without map capacity. `malformed`
 covers limited header and minimum-length checks. No validation of the
 question or response body is attempted. `count` mode skips the DNS read,
 omits the DNS health fields and exposes zero counts with `enabled=false`.
+
+## STUN and TURN request headers
+
+In `observe` mode, only the first visible uplink datagram of a new UDP/3478
+flow can establish a request kind. The kernel reads eight bytes if the
+payload fits a 20-byte header. It checks the complete message type,
+magic cookie, four-byte alignment and exact payload length following
+[RFC 8489 §5](https://www.rfc-editor.org/rfc/rfc8489#section-5).
+It recognizes Binding and four [TURN methods](https://www.rfc-editor.org/rfc/rfc8656#section-17)
+in request form. Allocate, CreatePermission and ChannelBind also need
+space for their mandatory attributes. The check skips the transaction
+ID and all attributes. It cannot verify a session, its owner or the
+contents of those attributes. A reply or a later packet cannot upgrade
+this observation. `count` mode skips the check.
+
+The request kind occupies unused TCP sequence storage in the existing
+64-byte meter. For UDP/3478 only, event `flags` 1 and 2 represent a Binding
+or TURN control request header respectively. The kernel's TCP sampling
+flags remain separate. An unrecognized header leaves the normal UDP
+diagnostic and sends no payload.
 
 ## Visibility and verification
 

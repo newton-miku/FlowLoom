@@ -125,6 +125,7 @@ static const char *page_label(const char *name, int evidence)
         {"duplicate_ordinal", "分片序号重复"}, {"count_only", "仅计数模式"},
         {"unknown", "未知原因"}, {"udp_443", "UDP 443 · 未匹配端点"},
         {"udp_53", "UDP 53 · 未匹配端点"}, {"udp_other", "其他 UDP 端口 · 未匹配端点"},
+        {"stun_binding", "STUN Binding 请求"}, {"turn_control", "TURN 控制请求"},
         {"tcp_other", "TCP · 未匹配端点"}, {"midstream", "从连接中途开始观察或 SYN 携带数据"},
         {"seq_unverified", "未能确认握手序列"}, {"http_disabled", "未开启 HTTP 观察"},
         {"no_syn_ack", "采样期间未见有效 SYN-ACK"}, {"no_client_data", "未收到客户端握手数据"},
@@ -158,10 +159,16 @@ static int page_match(const struct page_query *q, const struct detail *d)
     char words[1024], client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
     const char *gap = d->gap < GAP_COUNT ? gap_names[d->gap] : "";
     const char *ev = *r->evidence ? r->evidence : "none";
-    snprintf(words, sizeof(words), "%s %s %s %s %u %u %u %s %s %s %s %s %s %s",
+    const char *hint = "";
+    if (!id && strcmp(r->reason, "count_only") &&
+        d->gap != STUN_BINDING && d->gap != TURN_CONTROL) {
+        if (k->proto == 17 && k->port == FL_STUN_PORT) hint = "疑似 STUN/TURN";
+        if (k->proto == 6 && k->port == 853) hint = "疑似 DoT";
+    }
+    snprintf(words, sizeof(words), "%s %s %s %s %u %u %u %s %s %s %s %s %s %s %s",
         address(k->family, k->client, client), address(k->family, k->remote, dst),
         r->host, k->proto == 6 ? "tcp" : "udp", k->port, k->sport, id, r->service,
-        r->reason, page_label(r->reason, 0), gap, page_label(gap, 0), ev, page_label(ev, 1));
+        r->reason, page_label(r->reason, 0), gap, page_label(gap, 0), ev, page_label(ev, 1), hint);
     page_lower(words);
     for (unsigned i = 0; i < q->nterms; ++i)
         if (!strstr(words, q->terms[i])) return 0;

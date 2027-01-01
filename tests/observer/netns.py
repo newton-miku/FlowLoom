@@ -425,6 +425,54 @@ def verify_dns(state, as_client):
         print("TCX DNS passed: silent timeout, late reply, duplicate ID, no name or inference")
 
 
+BINDING = bytes.fromhex("000100002112a442") + b"test-id-1234"
+ALLOCATE = bytes.fromhex("00030008") + BINDING[4:] + bytes.fromhex("0019000411000000")
+
+
+def udp_probe(as_client, sport, payload, port=3478):
+    with socket.socket(type=socket.SOCK_DGRAM) as server:
+        server.settimeout(3)
+        server.bind((SERVER, port))
+        with as_client(), socket.socket(type=socket.SOCK_DGRAM) as client:
+            client.settimeout(3)
+            client.bind((CLIENT, sport))
+            for message in (payload, BINDING):
+                client.sendto(message, (SERVER, port))
+                assert server.recvfrom(512) == (message, (CLIENT, sport))
+            server.sendto(ALLOCATE, (CLIENT, sport))
+            assert client.recvfrom(512) == (ALLOCATE, (SERVER, port))
+
+
+def verify_stun(state, as_client):
+    # Only the first uplink datagram can provide request evidence. Neither
+    # the later Binding nor a reverse Allocate may change the verdict.
+    cases = [(BINDING, 3478, "stun_binding"), (ALLOCATE, 3478, "turn_control"),
+             (BINDING[:-1], 3478, "udp_other"), (BINDING, 3479, "udp_other"),
+             (BINDING + bytes(4), 3478, "udp_other"),
+             (b"\x01\x01" + BINDING[2:], 3478, "udp_other"),
+             (BINDING[:4] + bytes(16), 3478, "udp_other")]
+    with ExitStack() as stack:
+        daemon = start_daemon(stack, state)
+        observer = start_observer(stack, state / "events.sock")
+        ready(state, daemon, observer)
+        for i, (data, port, _) in enumerate(cases):
+            udp_probe(as_client, 25000 + i, data, port)
+        current = checked(state / "status.json", lambda s: s["stats"]["flows"] >= len(cases),
+                          daemon, observer)
+        assert current["stats"]["unknown"] == current["stats"]["flows"] == len(cases), current
+        assert not current["stats"]["rejected"] and not current["stats"]["dropped"]
+        records = checked(state / "records.json", lambda r: len(r["rows"]) == len(cases), daemon, observer)
+        rows = sorted(records["rows"], key=lambda r: r["sport"])
+        for i, ((data, port, gap), row) in enumerate(zip(cases, rows)):
+            assert row["sport"] == 25000 + i and row["port"] == port and row["gap"] == gap, row
+            assert row["reason"] == "no_endpoint_rule" and row["evidence"] == "none", row
+            assert int(row["up_bytes"]) == 84 + len(data) + len(BINDING), row
+            assert int(row["down_bytes"]) == 42 + len(ALLOCATE), row
+            assert not row["host"] and not row["id"], row
+        assert not (state / "learn.txt").read_bytes()
+        print("TCX UDP/3478 passed: Binding, Allocate, negative cases and no application learning")
+
+
 def verify_count(path, as_client):
     # Inspect the wire directly. A count-only daemon ignoring fragments would
     # not prove that payload never left the kernel in this mode.
@@ -439,19 +487,22 @@ def verify_count(path, as_client):
         with tcp(as_client, 443, client_hello("api.github.com")):
             pass
         udp(as_client, next(iter(DNS)))
+        udp_probe(as_client, 25010, BINDING)
         ports = set()
         deadline = time.monotonic() + 8
-        while len(ports) < 3 and time.monotonic() < deadline:
+        while len(ports) < 4 and time.monotonic() < deadline:
             event = json.loads(receiver.recv(16384))
             assert event["event"] in {"health", "final", "meter"}, event["event"]
             assert not any(k.startswith("dns_") for k in event), event
             if event["event"] != "health":
                 assert event["issued"] == 0 and "fragment" not in event, event
+                if event["port"] == 3478:
+                    assert event["flags"] == 0, event
                 assert event["up_bytes"] > 0 and event["down_bytes"] > 0, event
                 if event["event"] == "final":
                     assert event["port"] not in ports, event
                     ports.add(event["port"])
-        assert ports == {53, 80, 443}, ports
+        assert ports == {53, 80, 443, 3478}, ports
         print("TCX count mode passed: no fragments, including with --http")
 
 
@@ -521,6 +572,7 @@ def main():
         if sys.argv[1:] == ["--timing"]:
             return
         verify_dns(Path(td) / "dns", as_client)
+        verify_stun(Path(td) / "stun", as_client)
         verify_observation(Path(td) / "state", as_client)
         verify_count(Path(td) / "count.sock", as_client)
 
