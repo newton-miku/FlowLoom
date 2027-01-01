@@ -208,7 +208,7 @@ END {
             }
         }
         missing=0
-        for (d in direct) if (visible[d] && !measured[d] && (physical[d] || kind[d]=="vlan" ||
+        for (d in direct) if (direct[d] && visible[d] && !measured[d] && (physical[d] || kind[d]=="vlan" ||
             kind[d]=="bridge" || kind[d]=="bond")) missing=1
         print "end",missing
         exit 0

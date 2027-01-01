@@ -149,6 +149,10 @@ firewall.@zone[1].network='wan' 'wan6' 'cell' 'cellv6' 'secondary'
 EOF
     printf 'port eth1 14\nport eth2 17\nport lan4 15\nend 0\n' >"$T/ports"
     discover wan >"$T/actual"; cmp "$T/actual" "$T/ports"
+    # A switch CPU link with only one WAN child is still intentionally
+    # excluded. Its existence alone should never flag a missing WAN.
+    rmdir lan1/lower_eth0
+    discover wan >"$T/actual"; cmp "$T/actual" "$T/ports"
     mkdir eth2.20; echo 19 >eth2.20/ifindex; echo 1 >eth2.20/type
     echo "network.lan2.device='eth2.20'" >>"$T/network"
     printf 'port eth1 14\nport lan4 15\nend 1\n' >"$T/ports"
