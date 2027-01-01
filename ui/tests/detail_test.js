@@ -360,7 +360,7 @@ async function checkGaps() {
   const again = { ...handshake, sport: 50003 };
   const midstream = { ...legacy, sport: 50004, gap: 'midstream' };
   const rows = [legacy, blank, handshake, midstream, again];
-  for (const gap of ['udp_443', 'udp_53', 'udp_other', 'tcp_other', 'midstream',
+  for (const gap of ['udp_443', 'udp_53', 'udp_other', 'stun_binding', 'turn_control', 'tcp_other', 'midstream',
     'seq_unverified', 'http_disabled', 'no_syn_ack', 'no_client_data', 'no_host']) {
     const entry = { ...legacy, gap };
     const label = model.gapLabel(entry);
@@ -386,13 +386,35 @@ async function checkGaps() {
 
   const { api, app, tab, downloads, filenames } = harness();
   await flush();
+  const udp = { ...legacy, proto: 'udp', port: 3478, reason: 'no_endpoint_rule', gap: 'udp_other' };
+  const stun = { ...udp, gap: 'stun_binding' }, turn = { ...udp, gap: 'turn_control' };
+  const dot = { ...legacy, port: 853, gap: 'no_host' };
+  const protocols = [udp, stun, turn, dot];
+  for (const [row, label] of [[udp, '疑似 STUN/TURN'], [stun, 'STUN Binding 请求'],
+    [turn, 'TURN 控制请求'], [dot, '疑似 DoT']]) {
+    assert.equal(model.protocolLabel(row), label);
+    assert.deepEqual(model.matchRecords(protocols, 'unknown', label), [row]);
+    assert.ok(app.recordTable([row]).includes(label));
+    assert.equal(model.protocolLabel({ ...row, reason: 'count_only' }), '');
+    assert.equal(model.protocolLabel({ ...row, id: 2003 }), '');
+  }
+  assert.equal(model.protocolLabel({ ...udp, proto: 'tcp' }), '');
+  assert.equal(model.protocolLabel({ ...dot, proto: 'udp' }), '');
+  assert.doesNotMatch(app.recordTable([stun, turn]), /疑似|无证据/);
+  assert.doesNotMatch(app.recordTable([udp, dot]), /协议头匹配|DoH/);
+  assert.deepEqual(model.repeatedUnknown(protocols), []);
+  assert.deepEqual(model.serialize(protocols, 'ndjson').trim().split('\n')
+    .map(line => JSON.parse(line).gap), ['udp_other', 'stun_binding', 'turn_control', 'no_host']);
+  assert.doesNotMatch(model.serialize(protocols, 'csv'), /疑似/);
   api.remaining = 30;
-  api.rows = [...rows, { ...legacy, gap: '<future>' }];
+  api.rows = [...rows, { ...legacy, gap: '<future>' }, stun, stun, dot, dot];
   await tab('unknown');
   const page = app.unknown();
   assert.match(page, /data-fl-action="export-ndjson"/);
   const [summary, table] = page.split('id="fl-records-table"');
   for (const section of [summary, table]) {
+    assert.match(section, /STUN Binding 请求/);
+    assert.match(section, /疑似 DoT/);
     assert.match(section, /缺少证据/);
     assert.match(section, /采样期间未见有效 SYN-ACK/);
     assert.doesNotMatch(section, /未知原因/);

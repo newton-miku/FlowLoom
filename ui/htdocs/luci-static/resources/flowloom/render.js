@@ -1728,24 +1728,31 @@
       '<button type="button" class="fl-button" data-fl-action="access-ndjson">导出 NDJSON</button></div>' + warning + sample +
       '<div data-fl-access-rows>' + rows + '</div>';
   };
+  function recordEvidence(row, protocol) {
+    var gap = M.gapLabel(row);
+    if (protocol && gap === protocol) return '协议头匹配';
+    return evidence(row.evidence) + (gap ? ' · ' + gap : '');
+  }
   App.prototype.recordTable = function (rows, message) {
     rows = Array.isArray(rows) ? rows : [];
     if (!rows.length) return '<div class="fl-empty">' + esc(message || '当前筛选没有记录。') + '</div>';
     var interfaces = this.state.deviceInfo.interfaces || {};
     var body = rows.map(function (x) {
       var target = recordTarget(x), sub = x.host && x.dst && x.host !== x.dst ? x.dst : '';
+      var protocol = M.protocolLabel(x);
       // Optional breaks between DNS labels keep the copied hostname intact.
       var display = esc(target);
       if (x.host && display.length > 20) display = display.replace(/\./g, '.<wbr>');
       return '<tr><td><strong>' + display + '</strong>' +
         (sub ? '<small>' + esc(sub) + '</small>' : '') + '<small>' +
         esc(M.known(x) ? x.name || '#' + x.id : '未识别') + '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) +
-        ' / ' + esc(x.port == null ? '—' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td>' +
+        ' / ' + esc(x.port == null ? '—' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small>' +
+        (protocol ? '<small>' + esc(protocol) + '</small>' : '') + '</td>' +
         '<td>' + esc(x.client || '—') + (x.ifindex ? '<small>' +
         esc(x.observer || interfaces[x.ifindex] || '#' + x.ifindex) + '</small>' : '') + '</td>' +
         '<td>' + esc(trafficValue(x.up_bytes)) + ' ↑<br>' + esc(trafficValue(x.down_bytes)) + ' ↓</td><td>' +
         esc(recordTime(x.last)) + '</td><td>' + pill(reason(x.reason), Number(x.id) > 0 ? 'ok' : 'attention') +
-        '<small>' + esc(evidence(x.evidence)) + (x.gap ? ' · ' + esc(M.gapLabel(x)) : '') + '</small></td><td>' + num(x.flows) + '</td></tr>';
+        '<small>' + esc(recordEvidence(x, protocol)) + '</small></td><td>' + num(x.flows) + '</td></tr>';
     }).join('');
     return '<div class="fl-record-view"><div class="fl-record-hint">↔ 左右滑动查看客户端、流量和识别证据</div>' +
       '<div class="fl-table-wrap fl-access-table" tabindex="0" role="region" aria-label="访问明细表"><table><thead><tr><th>域名 / 目标 IP</th><th>协议 / 目标端口</th><th>客户端</th><th>上下行</th><th>最近访问</th><th>原因 / 证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
@@ -2156,10 +2163,6 @@
     var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;
     var endpoints = M.endpoints(filtered);
     var repeats = M.repeatedUnknown(filtered);
-    function gapLine(row) {
-      var label = M.gapLabel(row);
-      return label ? '<small>' + esc(label) + '</small>' : '';
-    }
     var summary = endpoints.length ? '<div class="fl-chip-list">' + endpoints.map(function (g) {
       var x = g.row;
       return '<span class="fl-service-chip"><b>' + esc(x.name || x.id) + '</b><small>' +
@@ -2170,12 +2173,12 @@
       summary += '<p class="fl-help fl-summary-note">同一客户端重复访问的未识别目标 · 显示最频繁的 ' +
         num(Math.min(5, repeats.length)) + ' 组，导出保留逐条明细和源端口。</p><div class="fl-chip-list">' +
         repeats.slice(0, 5).map(function (g) {
-          var x = g.row;
+          var x = g.row, protocol = M.protocolLabel(x);
           return '<span class="fl-service-chip"><b>' + esc(x.host || x.dst) + ' · ' +
             num(g.count) + ' 条</b><small>' + esc(x.client + ' → ' + x.dst + ' · ' +
             String(x.proto).toUpperCase() + '/' + x.port) + '</small><small>' +
-            esc(reason(x.reason)) + ' · ' + esc(evidence(x.evidence)) + '</small>' +
-            gapLine(x) + '</span>';
+            esc(reason(x.reason)) + ' · ' + esc(recordEvidence(x, protocol)) + '</small>' +
+            (protocol ? '<small>' + esc(protocol) + '</small>' : '') + '</span>';
         }).join('') + '</div>';
     }
     var disabled = this.canExport() ? '' : ' disabled';

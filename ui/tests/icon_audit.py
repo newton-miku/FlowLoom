@@ -33,6 +33,11 @@ def main():
     build_icons.sources(manifest)
     data = []
     for app in manifest["apps"]:
+        if app.get("added"):
+            after = measure(args.current, app)
+            data.append([app["id"], app["name"], "", app["file"], "", f"{after:.3%}",
+                         None, after > 0.02, "New service"])
+            continue
         old = app.get("previous", app)
         before, after = measure(args.previous, old), measure(args.current, app)
         reason = ("Official replacement" if "previous" in app else
@@ -49,8 +54,9 @@ def main():
         writer.writerow(["ID", "Name", "Previous", "Current", "Previous alpha < 220",
                          "Current alpha < 220", "Previous above 2%", "Current above 2%", "Display"])
         writer.writerows(data)
-    print(f"{len(data)} apps, {sum(x[2] != x[3] for x in data)} replacements. "
-          f"Above 2% transparent pixels (alpha < 220): {sum(x[6] for x in data)} -> {sum(x[7] for x in data)}.")
+    print(f"{len(data)} apps, {sum(bool(x[2]) and x[2] != x[3] for x in data)} replacements, "
+          f"{sum(not x[2] for x in data)} additions. "
+          f"Above 2% transparent pixels (alpha < 220): {sum(bool(x[6]) for x in data)} -> {sum(x[7] for x in data)}.")
 
 
 if __name__ == "__main__":

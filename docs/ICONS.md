@@ -1,6 +1,6 @@
 # Optional local artwork
 
-FlowLoom resolves 130 application names and 56 device brands to 182 distinct
+FlowLoom resolves 131 application names and 56 device brands to 183 distinct
 original images. Four brands reuse their application icon. The public
 [manifest](../tools/icon_sources.json) records source URLs, file names, sizes
 and SHA-256 hashes. Sources include vendor sites, their CDNs and publishers'
@@ -58,9 +58,10 @@ before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a
-no-op. For an exact match to the previous pack recorded in the manifest, the
-installer adds five new originals (340,212 bytes) and retains the originals
-under their old names. It also accepts an otherwise complete previous pack
+no-op. The installer adds the OOPZ icon (2,809 bytes) to a verified previous
+pack. Older installations also receive five updated originals (340,212 bytes).
+The installer retains the previous files under their old names.
+It also accepts an otherwise complete previous pack
 with some of those additions already present and verified. Interrupted
 additions are rolled back when possible. Symlinks, unrelated files, incomplete
 packs and unrecognized versions are refused. The installer never removes

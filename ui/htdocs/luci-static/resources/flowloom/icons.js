@@ -132,6 +132,7 @@
     [1124,"Signal","ico"],
     [1125,"TikTok","png"],
     [1126,"Grok","ico"],
+    [1127,"OOPZ","png"],
     [2001,"腾讯云 DNSPod","ico"],
     [2002,"阿里云公共 DNS","png"],
     [2003,"Google Public DNS","png"],

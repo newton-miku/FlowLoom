@@ -67,7 +67,7 @@ assert.equal(app({ id: 1001 }, { official: 1, firmware: 'true', resource }), app
 for (const [id, file, host] of [
   [1013, '1013.png', 'static-res.qq.com'], [1053, '1053.ico', 'www.deepseek.com'],
   [1073, '1073.ico', 'www.wps.cn'], [1094, '1094.ico', 'teams.public.onecdn.static.microsoft'],
-  [1122, '1122.png', 'www.gstatic.com'],
+  [1122, '1122.png', 'www.gstatic.com'], [1127, '1127.png', 'staticcdn.oopz.cn'],
   [1109, '1109.ico', 'img.alicdn.com'], [1110, '1110.ico', 'cloudcache.tencent-cloud.com'],
   [2001, '2001.ico', 'cloudcache.tencent-cloud.com'], [2002, '2002.png', 'alidns.com'],
   [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one']

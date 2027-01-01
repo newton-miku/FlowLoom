@@ -14,6 +14,7 @@
     duplicate_ordinal: '分片序号重复', count_only: '仅计数模式', unknown: '未知原因',
     udp_443: 'UDP 443 · 未匹配端点', udp_53: 'UDP 53 · 未匹配端点',
     udp_other: '其他 UDP 端口 · 未匹配端点', tcp_other: 'TCP · 未匹配端点',
+    stun_binding: 'STUN Binding 请求', turn_control: 'TURN 控制请求',
     midstream: '从连接中途开始观察或 SYN 携带数据', seq_unverified: '未能确认握手序列',
     http_disabled: '未开启 HTTP 观察', no_syn_ack: '采样期间未见有效 SYN-ACK',
     no_client_data: '未收到客户端握手数据', no_host: '握手或请求缺少主机名'
@@ -29,12 +30,23 @@
   const known = row => Number(row.id) > 0;
   const lower = value => String(value == null ? '' : value).toLowerCase();
 
+  // Protocol hints never change the service ID, raw evidence or export.
+  // Keep port-only search terms in sync with app/records_page.h.
+  function protocolLabel(row) {
+    if ((row.id !== 0 && row.id !== '0') || row.reason === 'count_only') return '';
+    if (row.gap === 'stun_binding' || row.gap === 'turn_control') return gapLabel(row);
+    if (row.proto === 'udp' && Number(row.port) === 3478) return '疑似 STUN/TURN';
+    if (row.proto === 'tcp' && Number(row.port) === 853) return '疑似 DoT';
+    return '';
+  }
+
   function matchRecords(rows, mode, search) {
     const terms = lower(search).trim().split(/\s+/).filter(Boolean);
     return rows.filter(row => {
       if ((mode === 'unknown' && known(row)) || (mode === 'known' && !known(row))) return false;
       const words = [row.client, row.dst, row.host, row.proto, row.port, row.sport, row.id,
-        row.name, row.reason, reason(row.reason), row.gap, gapLabel(row), row.evidence, evidence(row.evidence)]
+        row.name, row.reason, reason(row.reason), row.gap, gapLabel(row), row.evidence, evidence(row.evidence),
+        protocolLabel(row)]
         .map(lower).join(' ');
       return terms.every(term => words.includes(term));
     });
@@ -495,7 +507,7 @@
     return result;
   }
 
-  const model = { fields, known, reason, gapLabel, evidence, matchRecords, endpoints, serialize, duration,
+  const model = { fields, known, reason, gapLabel, protocolLabel, evidence, matchRecords, endpoints, serialize, duration,
     bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows,
     detailSizes, detailBudget, pageFilters, addressKey, bytePair, traffic, rates };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;

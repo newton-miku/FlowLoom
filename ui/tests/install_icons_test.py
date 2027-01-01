@@ -136,6 +136,37 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
     (logos / "test-brand.ico").unlink()
     assert b"upgraded" in run(data=upgrade, script=change, success=True)
     assert snapshot() == {**complete, **additions}
+    # An entirely new service must work both after an in-place upgrade
+    # retaining the previous pack and after a clean install of that release.
+    new = {"1127.png": b"new app"}
+    latest = installer.make_archive({**additions, **new})
+    extend = installer.remote_command(latest, len(additions) + 1, history, new)
+    for bad in ("../1127.png", "2001.png"):
+        try:
+            installer.remote_command(latest, 3, history, [bad])
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    before = snapshot()
+    run(data=latest, script=extend, hook="ln() { return 1; }")
+    assert snapshot() == before
+    assert b"upgraded" in run(data=latest, script=extend, success=True)
+    assert snapshot() == {**before, **new}
+    assert b"already installed" in run(data=latest, script=extend, success=True)
+    (logos / "1127.png").unlink()
+    (logos / "2001.ico").unlink()
+    run(data=latest, script=extend)  # incomplete older originals
+    (logos / "test-brand.png").unlink()
+    (logos / "1127.png").write_bytes(b"unverified")
+    run(data=latest, script=extend)
+    assert (logos / "1127.png").read_bytes() == b"unverified"
+    (logos / "1127.png").unlink()
+    assert b"upgraded" in run(data=latest, script=extend, success=True)
+    assert snapshot() == {".installed": b"", **additions, **new}
+    assert b"already installed" in run(data=latest, script=extend, success=True)
+    (logos / "1127.png").unlink()
+    for name, data in images.items():
+        (logos / name).write_bytes(data)
     for name in additions:
         (logos / name).unlink()
     previous = work / "previous"

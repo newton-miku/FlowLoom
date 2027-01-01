@@ -1029,6 +1029,15 @@
       "sha256": "948273de9d49e1f80dbab5a8784e4e6aad97583f2a5d8554e4841dd9073c1f79"
     },
     {
+      "id": 1127,
+      "name": "OOPZ",
+      "file": "1127.png",
+      "url": "https://staticcdn.oopz.cn/images/logo2.png",
+      "bytes": 2809,
+      "sha256": "08622caeef3faa0213c3425b07359f016b0baec818a62d82f2d1ff25502074c7",
+      "added": true
+    },
+    {
       "id": 2001,
       "name": "腾讯云 DNSPod",
       "file": "2001.ico",

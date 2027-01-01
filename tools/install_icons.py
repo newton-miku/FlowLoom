@@ -97,6 +97,12 @@ if [ -d logos ]; then
         # from a previous run. A count check excludes unrelated files.
         expected=@TOTAL@
         pending=
+        # A fresh previous pack has current filenames only. An in-place
+        # upgrade also retains every original from before the format change.
+        legacy=0
+        for old in @OLD_NAMES@; do
+            if [ -e "logos/$old" ]; then legacy=1; break; fi
+        done
         while read -r hash file; do
             case "$file" in
 @PREVIOUS@
@@ -134,14 +140,30 @@ echo 'Icon pack installed'
 """
 
 
-def remote_command(archive, count, previous=None):
+def remote_command(archive, count, previous=None, added=()):
     cases = []
+    old_names = []
+    for name in sorted(added):
+        if not build_icons.FILENAME.fullmatch(name) or name in (previous or {}):
+            raise ValueError(f"invalid new icon for {name}")
+        cases.append(f"""                {name})
+                    if [ -e "logos/$file" ]; then
+                        echo "$hash  $file"
+                    else
+                        expected=$((expected - 1))
+                        pending="$pending $file"
+                    fi ;;""")
     for name, old in sorted((previous or {}).items()):
         if (not build_icons.FILENAME.fullmatch(name) or not build_icons.FILENAME.fullmatch(old["file"])
                 or old["file"] == name or old["file"].partition(".")[0] != name.partition(".")[0]
                 or not re.fullmatch("[0-9a-f]{64}", old["sha256"])):
             raise ValueError(f"invalid previous icon for {name}")
+        old_names.append(old["file"])
         cases.append(f"""                {name})
+                    if [ "$legacy" = 0 ]; then
+                        echo "$hash  $file"
+                        continue
+                    fi
                     echo '{old["sha256"]}  {old["file"]}'
                     if [ -e "logos/$file" ]; then
                         expected=$((expected + 1))
@@ -150,6 +172,7 @@ def remote_command(archive, count, previous=None):
                         pending="$pending $file"
                     fi ;;""")
     return (INSTALL.replace("@DIGEST@", hashlib.sha256(archive).hexdigest())
+            .replace("@OLD_NAMES@", " ".join(old_names))
             .replace("@TOTAL@", str(count + 1)).replace("@PREVIOUS@", "\n".join(cases)))
 
 
@@ -180,7 +203,8 @@ def main():
         print("Dry run. Add --apply --host user@router to install.")
         return
     previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previous" in row}
-    command = remote_command(archive, len(artwork), previous)
+    added = [row["file"] for row in manifest["apps"] if row.get("added")]
+    command = remote_command(archive, len(artwork), previous, added)
     result = subprocess.run(ssh_command(args.host, command), input=archive)
     if result.returncode:
         raise SystemExit(f"SSH returned {result.returncode}. Check the router before retrying.")

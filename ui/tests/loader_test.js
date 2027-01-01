@@ -130,10 +130,13 @@ async function main() {
       { reason: 'no_host', flows: 1 }, { reason: 'udp_443', flows: 5 },
       { reason: 'no_client_data', flows: 3 }, { reason: 'midstream', flows: 4 },
       { reason: 'http_disabled', flows: 2 }, { reason: 'tcp_other', flows: 6 },
-      { reason: 'udp_53', flows: 7 }
+      { reason: 'udp_53', flows: 7 }, { reason: 'stun_binding', flows: 9 },
+      { reason: 'turn_control', flows: 8 }
     ];
     const diagnostics = app.rules();
     assert.ok(diagnostics.includes('UDP 53') && diagnostics.includes('缺少主机名'));
+    assert.match(diagnostics, /STUN Binding 请求/);
+    assert.match(diagnostics, /TURN 控制请求/);
     assert.ok(diagnostics.indexOf('UDP 53') < diagnostics.indexOf('UDP 443'));
     assert.equal(app.state.status.gaps[0].reason, 'no_host');
     assert.equal(app.gaps([]), '');

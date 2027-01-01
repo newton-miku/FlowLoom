@@ -56,6 +56,8 @@ def sources(manifest):
         if "id" in row:
             if stem != str(row["id"]):
                 raise ValueError(f"filename differs from ID for {file}")
+            if "added" in row and (row["added"] is not True or "previous" in row):
+                raise ValueError(f"invalid new icon for {file}")
             if "previous" in row:
                 old = row["previous"]
                 if (not isinstance(old, dict) or set(old) != {"file", "sha256"}
