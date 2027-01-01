@@ -202,7 +202,8 @@ async function check(page, width) {
 
   const category = page.locator('.fl-donut-item[data-fl-access]');
   assert.equal(await category.count(), 8);
-  assert.ok(await category.evaluateAll(items => items.every(x => x.offsetHeight >= 44)));
+  assert.ok(await category.evaluateAll(items => items.every(x =>
+    x.offsetHeight >= (matchMedia('(pointer: coarse)').matches ? 44 : 30))));
   await category.first().click();
   const categoryDialog = page.getByRole('dialog', { name: '分类详情' });
   await categoryDialog.waitFor({ state: 'visible' });
@@ -234,10 +235,9 @@ async function check(page, width) {
     assert.equal(await app.locator('tbody tr').count(), count);
     await page.keyboard.press('Escape');
   }
-  if (width < 600) {
-    const wrap = page.locator('.fl-donut-legend');
-    assert.equal(await wrap.evaluate(el => getComputedStyle(el).overflowY), 'auto');
-  }
+  const wrap = page.locator('.fl-donut-legend');
+  assert.equal(await wrap.evaluate(el => el.scrollHeight <= el.clientHeight &&
+    !/auto|scroll/.test(getComputedStyle(el).overflowY)), true);
   await page.locator('[data-fl-tab="services"]').click();
   await page.locator('tr[data-fl-access-key="2001"] td').last().click();
   assert.equal(await app.locator('tbody tr').count(), 3);

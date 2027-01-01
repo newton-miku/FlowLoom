@@ -1322,8 +1322,6 @@
     var gapScroll = gapList ? gapList.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
     var ruleScroll = ruleCatalog ? ruleCatalog.scrollTop : 0;
-    var legend = this.root.querySelector && this.root.querySelector('.fl-donut-legend');
-    var legendScroll = legend ? legend.scrollTop : 0;
     if (!readonly && this.state.detailContext) body += this.accessDialog();
     this.root.innerHTML = '<div class="fl-shell' + (this.page ? ' fl-native' : '') + '">' + header + nav +
       '<main class="fl-main"><div class="fl-feedback"><div class="fl-notice" data-fl-notice role="status"' +
@@ -1353,8 +1351,6 @@
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
       if (nextRuleCatalog) nextRuleCatalog.scrollTop = ruleScroll;
     }
-    var nextLegend = this.root.querySelector && this.root.querySelector('.fl-donut-legend');
-    if (nextLegend) nextLegend.scrollTop = legendScroll;
     if (restoreAccess)
       focusAccess(this.root, focused.getAttribute('data-fl-access'), focused.getAttribute('data-fl-access-key'));
     if (this.state.detailContext) {
@@ -1479,47 +1475,58 @@
       select(restore, restore >= end);
     }
   };
-  App.prototype.categoryBars = function (traffic) {
-    if (!traffic || !traffic.matched) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">—</div></div>' + empty('核心还没有提供可核对的应用账目') + '</div>', 'fl-category-card');
-    if (traffic.countOnly) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">—</div></div>' + empty('当前为仅计数模式，不采集应用分类') + '</div>', 'fl-category-card');
-    if (!traffic.categories.length) return card('流量分类', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-empty">0</div></div>' + empty('暂无已分类流量') + '</div>', 'fl-category-card');
-    var colors = ['#3767ee', '#16b9a3', '#f59e0b', '#a855f7', '#ef6474', '#0ea5e9', '#84cc16', '#f97316'];
+  App.prototype.categoryBars = function (traffic, loading) {
+    function panel(center, segments, legend) {
+      var svg = '<svg class="fl-donut-svg" viewBox="12 12 116 116" aria-hidden="true">' +
+        '<circle cx="70" cy="70" r="48" fill="none" stroke="var(--fl-line)" stroke-width="14"></circle>' +
+        segments + '</svg>';
+      return card('应用类别占比 <small>本次运行</small>', '<div class="fl-donut-layout"><div class="fl-donut">' +
+        '<div class="fl-donut-center">' + center + '</div>' + svg + '</div>' + legend + '</div>', 'fl-category-card');
+    }
+    if (loading) return panel(skeleton(), '', '<div class="fl-donut-legend" aria-hidden="true">' +
+      [55, 72, 42, 60, 74, 44, 55, 68].map(function (width) {
+        return '<div class="fl-donut-item"><i></i>' + skeleton(width + '%') + skeleton('36px') + '</div>';
+      }).join('') + '</div>');
+    if (!traffic || !traffic.matched) return panel('—', '', empty('核心还没有提供可核对的应用账目'));
+    if (traffic.countOnly) return panel('—', '', empty('当前为仅计数模式，不采集应用分类'));
+    if (!traffic.categories.length) return panel('0 B', '', empty('暂无已分类流量'));
+    var colors = ['#1777cf', '#49bbec', '#f49a17', '#ec5356', '#ac5ed5', '#28ad72', '#6076d4'];
     var knownItems = traffic.categories.filter(function (x) { return !x.unknown; });
     var unknownItem = traffic.categories.find(function (x) { return x.unknown; });
     var items = knownItems.slice(0, 6);
+    if (unknownItem) items.push(unknownItem);
+    // Sort the anonymous bucket alongside individual categories by bytes.
+    // Leave the aggregated tail last, exactly as in the detail filter.
+    items.sort(function (a, b) { return a.value === b.value ? 0 : a.value < b.value ? 1 : -1; });
     if (knownItems.length > 6) {
       var rest = knownItems.slice(6).reduce(function (sum, x) { return sum + x.value; }, typeof BigInt === 'function' ? BigInt(0) : 0);
       items.push({ name: '其他已识别', value: rest, other: true });
     }
-    if (unknownItem) items.push(unknownItem);
-    var total = traffic.total, clickable = this.canWrite && !this.failed;
-    var radius = 48, circumference = 2 * Math.PI * radius, offset = 0;
+    var total = traffic.total, clickable = this.canWrite && !this.failed && this.state.status.online === true;
+    var offset = 0;
     var segments = items.map(function (x, i) {
-      var pct = percentage(x.value, total), length = circumference * pct / 100;
-      var dash = length.toFixed(2) + ' ' + Math.max(0, circumference - length).toFixed(2);
+      var pct = percentage(x.value, total);
+      var label = pct < 0.1 ? '<0.1%' : pct >= 99.95 && items.length > 1 ? '>99.9%' :
+        Number(pct.toFixed(1)) + '%';
+      var color = x.other ? '#92969f' : colors[i];
       var type = x.other ? 'other' : x.unknown ? 'unknown' : 'category';
-      var trigger = clickable ? accessTrigger(type, x.name, x.name + '分类') : '';
+      var trigger = clickable ? accessTrigger(type, x.name, x.name + '分类，' + label + '，' + trafficValue(x.value) + '，') : '';
+      // Never round an arc up to a minimum size. A tiny slice still has
+      // a full-size keyboard and pointer target in the legend.
       var circle = '<circle class="fl-donut-segment"' + (clickable ? ' data-fl-access="' + type +
         '" data-fl-access-key="' + esc(x.name) + '" aria-hidden="true"' : '') +
-        ' cx="70" cy="70" r="' + radius + '" fill="none" stroke="' + colors[i % colors.length] +
-        '" stroke-width="14" stroke-linecap="butt" stroke-dasharray="' + dash + '" stroke-dashoffset="-' + offset.toFixed(2) +
-        '" style="--fl-bar:' + colors[i % colors.length] + '"></circle>';
-      offset += length;
-      return { html: circle, item: x, pct: pct, trigger: trigger, color: colors[i % colors.length] };
+        ' cx="70" cy="70" r="48" pathLength="100" fill="none" stroke="' + color +
+        '" stroke-width="14" stroke-linecap="butt" stroke-dasharray="' + pct + ' 100" stroke-dashoffset="-' + offset + '"></circle>';
+      offset += pct;
+      return { html: circle, item: x, label: label, trigger: trigger, color: color };
     });
-    var svg = '<svg class="fl-donut-svg" viewBox="0 0 140 140" role="img" aria-label="应用类型流量占比"><circle cx="70" cy="70" r="48" fill="none" stroke="var(--fl-line)" stroke-width="14"></circle>' +
-      segments.map(function (x) { return x.html; }).join('') + '</svg>';
     var legend = segments.map(function (x) {
       var item = x.item;
-      return '<div class="fl-donut-item"' + x.trigger + ' title="' + esc(item.name + ' · ' + trafficValue(item.value)) + '"><i style="background:' + x.color + '"></i><span>' + esc(item.name) +
-        '</span><b>' + (x.pct > 0 && x.pct < 0.05 ? '&lt;0.1' : x.pct.toFixed(1)) + '%</b><small>' + esc(trafficValue(item.value)) + '</small></div>';
+      return '<div class="fl-donut-item"' + x.trigger + ' title="' + esc(item.name + ' · ' + trafficValue(item.value)) +
+        '"><i style="--fl-bar:' + x.color + '"></i><span>' + esc(item.name) + '</span><b>' + esc(x.label) + '</b></div>';
     }).join('');
-    var scroll = segments.length > 5;
-    var list = '<div class="fl-donut-list"><div class="fl-donut-legend"' +
-      (scroll ? ' tabindex="0" role="region" aria-label="流量图例，可上下滚动"' : '') + '>' + legend + '</div>' +
-      (scroll ? '<div class="fl-donut-tip">↕ 上下滚动 · 共 ' + num(segments.length) + ' 项</div>' : '') + '</div>';
-    return card('流量分类 <small>' + (clickable ? '点击分类查看明细' : '应用类别占比') + '</small>', '<div class="fl-donut-layout"><div class="fl-donut"><div class="fl-donut-center"><strong>' +
-      esc(trafficValue(total)) + '</strong><span>总流量</span></div>' + svg + '</div>' + list + '</div>', 'fl-category-card');
+    return panel('<span>总流量</span><strong>' + esc(trafficValue(total)) + '</strong>',
+      segments.map(function (x) { return x.html; }).join(''), '<div class="fl-donut-legend">' + legend + '</div>');
   };
   App.prototype.ranking = function (title, rows, device) {
     var list = Array.isArray(rows) ? rows.slice(0, 5) : [];
@@ -1756,7 +1763,7 @@
       metric('上传', metricUp, '累计发送', 'upload') +
       metric('识别覆盖率', metricCoverage, coverageNote,
         traffic && traffic.coverage != null ? 'good' : 'attention', unknownAccess) + '</div>' +
-      '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + '</div><div>' + this.categoryBars(traffic) + '</div></div>' +
+      '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + '</div><div>' + this.categoryBars(traffic, skeleton) + '</div></div>' +
       '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div><div>' +
       this.ranking('应用流量排行', traffic && traffic.apps) + '</div></div>' +
       '<div class="fl-grid dashboard-grid support"><div>' + this.dashboardStatus(s, traffic) + '</div><div>' +

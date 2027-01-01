@@ -258,7 +258,7 @@ testAnonymousDevices();
 
 const html = app.overview();
 for (const text of ['<h1>仪表盘</h1>', '已计量总流量', '实时流量',
-  '流量分类', '应用流量排行', '设备流量排行', 'GitHub', '下载', '上传',
+  '应用类别占比', '应用流量排行', '设备流量排行', 'GitHub', '下载', '上传',
   'fl-donut', 'fl-app-icon', 'fl-device-rank']) {
   assert.ok(html.includes(text), text);
 }
