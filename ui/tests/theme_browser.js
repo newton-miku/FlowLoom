@@ -194,6 +194,10 @@ async function test(browser, width, scheme) {
       await ports.locator('summary').focus();
       await page.keyboard.press('Enter');
       assert.match(await ports.innerText(), /lan4/);
+      assert.match(await ports.innerText(), /交换芯片/);
+      assert.match(await ports.innerText(), /本次采样累计/);
+      assert.deepEqual(await ports.locator('b').evaluateAll(nodes => nodes
+        .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.innerText)), [], name + ' WAN labels');
       await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());
       assert.ok(await ports.evaluate(node => node.open && node.querySelector('summary') === document.activeElement));
       await check(page, name + '-ports');
