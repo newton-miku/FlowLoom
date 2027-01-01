@@ -55,8 +55,9 @@ The build runs offline and does not fetch upstream lists.
   lists `dot.pub` for DoT and `doh.pub` for DoH. These names only match
   TLS on TCP 853 and 443 respectively. The conventional DNS addresses
   are kept on port 53.
-* [Alibaba Cloud DNS](https://help.aliyun.com/zh/dns/what-is-public-dns),
-  [Google Public DNS](https://developers.google.com/speed/public-dns/docs/dns-over-tls)
+* [Alibaba Cloud DNS](https://alidns.com/),
+  [Google Public DNS](https://developers.google.com/speed/public-dns/docs/using)
+  and its [DoT setup](https://developers.google.com/speed/public-dns/docs/dns-over-tls)
   and [Cloudflare DoT](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/)
   inform the TCP 853 address list. An endpoint match gives the provider
   when a handshake name is unavailable. A port alone cannot establish the
