@@ -18,7 +18,7 @@ def domain_cases(services):
     # Exercise both exact ownership and strict label-bounded suffix ownership.
     # A child rule matches descendants, never the registered name itself or a
     # string that merely ends in the registered name.
-    roots = {"weixin.qq.com": 1012, "wx.qq.com": 1012, "wechat.com": 1012, "oopz.cn": 1127}
+    roots = {"weixin.qq.com": 1012, "wx.qq.com": 1012, "wechat.com": 1012, "tajs.qq.com": 1012, "oopz.cn": 1127}
     for service in services:
         for rule in service["rules"]:
             host = rule["domain"]
@@ -85,8 +85,9 @@ def attribution_cases():
         ("file2.wx.qq.com", 1012), ("res.wx.qq.com", 1012), ("szextshort.weixin.qq.com", 1012),
         ("xtshort.weixin.qq.com", 1012), ("extshort.weixin.qq.com", 1012),
         ("login.weixin.qq.com", 1012), ("open.weixin.qq.com", 1012), ("cs.help.wechat.com", 1012),
-        ("tajs.qq.com", 0), ("im.qq.com", 1013), ("v.qq.com", 1014),
+        ("tajs.qq.com", 1012), ("qr.tajs.qq.com", 1012), ("im.qq.com", 1013), ("v.qq.com", 1014),
         ("other.qq.com", 0), ("notwx.qq.com", 0), ("login.weixin.qq.com.invalid", 0),
+        ("tajs.qq.com.invalid", 0), ("qr.tajs.qq.com.invalid", 0),
         ("staticcdn.oopz.cn", 1127), ("not-oopz.cn", 0), ("oopz.cn.invalid", 0),
     ):
         yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")

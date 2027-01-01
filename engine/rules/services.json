@@ -788,6 +788,34 @@
           "match": "subdomains",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 101217,
+          "domain": "tajs.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 101218,
+          "domain": "tajs.qq.com",
+          "match": "exact",
+          "evidence": "http",
+          "port": 80
+        },
+        {
+          "id": 101219,
+          "domain": "tajs.qq.com",
+          "match": "subdomains",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 101220,
+          "domain": "tajs.qq.com",
+          "match": "subdomains",
+          "evidence": "http",
+          "port": 80
         }
       ]
     },

@@ -44,6 +44,10 @@ def main() -> None:
     for host in ("weixin.qq.com", "wx.qq.com", "wechat.com"):
         assert owners[(host, "subdomains", "tls", 443)] == {1012}
         assert owners[(host, "subdomains", "http", 80)] == {1012}
+    assert owners[("tajs.qq.com", "exact", "tls", 443)] == {1012}
+    assert owners[("tajs.qq.com", "exact", "http", 80)] == {1012}
+    assert owners[("tajs.qq.com", "subdomains", "tls", 443)] == {1012}
+    assert owners[("tajs.qq.com", "subdomains", "http", 80)] == {1012}
     assert owners[("oopz.cn", "subdomains", "tls", 443)] == {1127}
     assert owners[("oopz.cn", "subdomains", "http", 80)] == {1127}
     assert not any(key[0] in {"qq.com", "weixin.qq.com.invalid", "wx.qq.com.invalid"}
