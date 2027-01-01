@@ -302,6 +302,14 @@
         self.filterDeviceList();
         return;
       }
+      var grouping = e.target.closest && e.target.closest('[data-fl-reason-group]');
+      if (grouping && self.state.tab === 'rules') {
+        self.reasonGroup = grouping.getAttribute('data-fl-reason-group');
+        self.render();
+        var list = self.root.querySelector('[data-fl-gaps]');
+        if (list) list.scrollTop = 0;
+        return;
+      }
       var access = e.target.closest && e.target.closest('[data-fl-access]');
       if (access) {
         self.openAccess(access.getAttribute('data-fl-access'), access.getAttribute('data-fl-access-key'));
@@ -1318,6 +1326,8 @@
     var restoreRuleSearch = focused && focused.matches && focused.matches('[data-fl-rule-search]');
     var ruleCursor = restoreRuleSearch && [focused.selectionStart, focused.selectionEnd];
     var restoreCategory = focused && focused.matches && focused.matches('[data-fl-rule-category]');
+    var restoreReason = focused && focused.matches && focused.matches('[data-fl-reason-group]') &&
+      focused.getAttribute('data-fl-reason-group');
     var gapList = this.root.querySelector && this.root.querySelector('[data-fl-gaps]');
     var gapScroll = gapList ? gapList.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
@@ -1346,6 +1356,8 @@
       }
       var category = restoreCategory && this.root.querySelector('[data-fl-rule-category]');
       if (category && category.focus) category.focus({ preventScroll: true });
+      var group = restoreReason && this.root.querySelector('[data-fl-reason-group="' + restoreReason + '"]');
+      if (group && group.focus) group.focus({ preventScroll: true });
       var nextGaps = this.root.querySelector('[data-fl-gaps]');
       if (nextGaps) nextGaps.scrollTop = gapScroll;
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
@@ -1782,7 +1794,7 @@
       this.ranking('应用流量排行', traffic && traffic.apps) + '</div></div>' +
       '<div class="fl-grid dashboard-grid support"><div>' + this.dashboardStatus(s, traffic) + '</div><div>' +
       card('连接概况', '<div class="fl-dashboard-counts"><div><b>' + num(st.flows) + '</b><span>已判定连接</span></div><div><b>' + num(st.known) + '</b><span>已识别</span></div><div><b>' + num(st.unknown) + '</b><span>未识别</span></div><div><b>' + num(st.packets) + '</b><span>可见报文</span></div></div>') + '</div><div>' +
-      card('识别提示', this.reasons(s.reasons || []), 'fl-reasons-card') + '</div></div>';
+      card('未识别主因', this.reasons(s.reasons || []), 'fl-reasons-card') + '</div></div>';
   };
   // Older cores have flow counts only. A gap is a breakdown of one primary
   // reason, never additional traffic to be added to the dashboard totals.
@@ -1792,36 +1804,69 @@
       ' · 下载 ' + trafficValue(pair.down) + '">' + trafficValue(pair.total) + '</span>' : '';
     return '<b>' + amount + num(row.flows) + ' 条</b>';
   }
+  // Missing traffic in even one row makes relative byte shares unreliable.
+  // Keep sorting exact above 2^53, converting only the final bar width.
+  function rankedReasons(items) {
+    var rows = (Array.isArray(items) ? items : []).filter(Boolean).map(function (row) {
+      return { row: row, pair: M.bytePair && M.bytePair(row) };
+    });
+    var byBytes = rows.length > 0 && rows.every(function (x) { return x.pair; }) &&
+      rows.some(function (x) { return x.pair.total > 0; });
+    var total = byBytes && typeof BigInt === 'function' ? BigInt(0) : 0;
+    rows.forEach(function (x) {
+      x.weight = byBytes ? x.pair.total : asNumber(x.row.flows);
+      total += x.weight;
+    });
+    rows.sort(function (a, b) {
+      return a.weight === b.weight ? asNumber(b.row.flows) - asNumber(a.row.flows) : a.weight > b.weight ? -1 : 1;
+    });
+    return { rows: rows, total: total, byBytes: byBytes };
+  }
+  function reasonPercentage(value, total) {
+    if (typeof value === 'bigint' && typeof total === 'bigint') {
+      if (total <= BigInt(0)) return 0;
+      return Number(value * BigInt(10000) / total) / 100;
+    }
+    return percentage(value, total);
+  }
   App.prototype.reasons = function (rs) {
-    if (!Array.isArray(rs) || !rs.length) return empty('当前没有异常原因');
-    return '<ul class="fl-list">' + rs.slice().sort(function (a, b) { return b.flows - a.flows; }).map(function (x) {
-      return '<li><span>' + esc(reason(x.reason)) + '</span>' + reasonValue(x) + '</li>';
+    var ranked = rankedReasons(rs);
+    if (!ranked.rows.length) return empty('暂无未识别主因');
+    return '<ul class="fl-list">' + ranked.rows.map(function (x) {
+      return '<li><span>' + esc(reason(x.row.reason)) + '</span>' + reasonValue(x.row) + '</li>';
     }).join('') + '</ul>';
   };
   // Keep card dimensions stable while waiting for a snapshot or when the
   // daemon is offline. Omit absent data for callers outside the rules page.
   App.prototype.gaps = function (items, reserve) {
-    var rows = Array.isArray(items) ? items.slice() : [];
+    var main = this.state.status.reasons;
+    var primary = reserve && (this.reasonGroup === 'primary' ||
+      (!this.reasonGroup && Array.isArray(main) && main.length));
+    var ranked = rankedReasons(primary ? main : items), rows = ranked.rows;
     if (!reserve && !rows.length) return '';
-    rows.sort(function (a, b) { return asNumber(b.flows) - asNumber(a.flows); });
-    var sum = rows.reduce(function (n, row) { return n + asNumber(row.flows); }, 0);
+    var controls = '<div class="fl-reason-controls" role="group" aria-label="未识别原因层级">' +
+      [['primary', '主因'], ['detail', '细分']].map(function (item) {
+        return '<button type="button" data-fl-reason-group="' + item[0] + '" aria-pressed="' +
+          (item[0] === (primary ? 'primary' : 'detail')) + '">' + item[1] + '</button>';
+      }).join('') + '</div>';
     var content;
     if (this.state.loading) {
       content = '<div class="fl-gap-placeholder">' + skeleton('82%') + skeleton('72%') +
         skeleton('65%') + skeleton('46%') + '</div>';
     } else if (!rows.length) {
       content = empty(this.failed ? '暂时无法读取统计' : this.state.status.mode === 'count' ?
-        '仅计数模式不分析应用' : '暂无可细分的未识别连接');
+        '仅计数模式不分析应用' : primary ? '暂无未识别主因' : '暂无可细分的未识别连接');
     } else {
       content = rows.map(function (x) {
-        var label = esc(reason(x.reason));
-        return '<div class="fl-gap-row"><span title="' + label + '">' + label + '</span>' + reasonValue(x) +
-          '<i aria-hidden="true"><i style="width:' + percentage(x.flows, sum).toFixed(2) + '%"></i></i></div>';
+        var label = esc(reason(x.row.reason));
+        return '<div class="fl-gap-row"><span title="' + label + '">' + label + '</span>' + reasonValue(x.row) +
+          '<i aria-hidden="true"><i style="width:' + reasonPercentage(x.weight, ranked.total).toFixed(2) + '%"></i></i></div>';
       }).join('');
     }
-    return card('未识别原因 <small>' + (rows.length ? num(rows.length) + ' 类 · ' + num(sum) + ' 条连接' : '') + '</small>',
-      '<div data-fl-gaps tabindex="0" aria-label="未识别原因明细">' + content + '</div>' +
-      '<p>按连接数从多到少排列，仅含缺少证据或没有端点规则的连接。</p>', 'fl-rule-diagnostic');
+    return card('未识别原因' + controls,
+      '<div data-fl-gaps tabindex="0" aria-label="' + (primary ? '未识别主因' : '未识别细分') + '">' + content + '</div>' +
+      '<p>按' + (ranked.byBytes ? '流量' : '连接数') + '降序。细分已计入“缺少证据”和“无端点规则”，无需相加。</p>',
+      'fl-rule-diagnostic fl-reason-panel');
   };
   App.prototype.filterRules = function (services) {
     var self = this, query = String(this.ruleSearch || '').trim().toLowerCase();

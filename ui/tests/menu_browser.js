@@ -25,10 +25,13 @@ function fixtures() {
   const ui = fs.readFileSync(process.env.FLOWLOOM_LUCI_UI, 'utf8');
   const start = ui.indexOf('const UIMenu ='), end = ui.indexOf('const UITable =', start);
   assert.ok(start >= 0 && end > start, 'Unsupported LuCI menu implementation');
+  const font = path.join(dir, 'argon.woff');
+  const css = ['cascade.css', 'mwrt-aurora-full.css', 'mwrt-aurora-chrome.css'].map(file =>
+    fs.readFileSync(path.join(dir, file), 'utf8'));
+  if (fs.existsSync(font)) css.push('@font-face {font-family:argon;src:url("data:font/woff;base64,' +
+    fs.readFileSync(font).toString('base64') + '") format("woff");font-weight:normal;font-style:normal}');
   return {
-    ui: ui.slice(start, end), theme: fs.readFileSync(process.env.FLOWLOOM_THEME_MENU, 'utf8'),
-    css: ['cascade.css', 'mwrt-aurora-full.css', 'mwrt-aurora-chrome.css'].map(file =>
-      fs.readFileSync(path.join(dir, file), 'utf8'))
+    ui: ui.slice(start, end), theme: fs.readFileSync(process.env.FLOWLOOM_THEME_MENU, 'utf8'), css
   };
 }
 

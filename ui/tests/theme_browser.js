@@ -203,6 +203,15 @@ async function test(browser, width, scheme) {
       const plotHeight = await page.locator('.fl-chart-line.download').evaluate(node => node.getBoundingClientRect().height);
       assert.ok(plotHeight > 85, name + ' chart not using the available height');
     } else if (tab === 'rules') {
+      const group = kind => page.locator('[data-fl-reason-group=' + kind + ']');
+      assert.equal(await group('primary').getAttribute('aria-pressed'), 'true');
+      assert.match(await page.locator('[data-fl-gaps]').innerText(), /无匹配规则/);
+      await group('detail').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await group('detail').getAttribute('aria-pressed'), 'true');
+      assert.match(await page.locator('[data-fl-gaps]').innerText(), /UDP 443/);
+      assert.equal(await group('detail').evaluate(el => el === document.activeElement), true);
+      assert.deepEqual(await check(page, name + '-details'), cards, name + ' detail movement');
       const search = page.locator('[data-fl-rule-search]');
       await search.fill('GitHub');
       assert.equal(await page.locator('.fl-rule-row').count(), 1);

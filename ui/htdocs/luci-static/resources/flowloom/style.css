@@ -461,6 +461,28 @@
 .fl-reason-size { margin-right: 10px; color: var(--fl-muted); font-weight: 500; }
 .fl-gap-row b, .fl-reasons-card li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fl-reasons-card li { gap: 8px; }
+.fl-reasons-card li > span { min-width: 0; overflow-wrap: anywhere; }
+.fl-reason-panel .fl-card-title { gap: 4px; }
+.fl-reason-controls {
+  display: inline-flex; padding: 2px; margin-block: -13px; background: var(--fl-bg);
+  border: 1px solid var(--fl-line); border-radius: 13px;
+}
+.fl-shell .fl-reason-controls button {
+  min-width: 44px; min-height: 44px; border: 0; background: transparent; border-radius: 10px;
+  color: var(--fl-muted); font-size: 13px; line-height: 18px; font-weight: 500; padding: 6px 12px;
+}
+.fl-shell .fl-reason-controls button:hover { color: var(--fl-primary); }
+.fl-shell .fl-reason-controls button[aria-pressed=true] {
+  color: var(--fl-primary); font-weight: 650; background: var(--fl-card); box-shadow: inset 0 0 0 1px var(--fl-line);
+}
+.fl-shell .fl-reason-panel .fl-card-title { margin-bottom: 22px; }
+@container flowloom (max-width: 460px) {
+  .fl-shell .fl-reason-panel .fl-card-title { margin-top: 6px; }
+  .fl-shell .fl-reason-controls button { padding-inline: 6px; }
+  .fl-gap-row { grid-template-columns: minmax(0,1fr); gap: 2px; padding-bottom: 9px; }
+  .fl-gap-row > span { white-space: normal; overflow-wrap: anywhere; }
+  .fl-gap-row > b { font-size: 12px; }
+}
 .fl-gap-row > i { grid-column: 1 / -1; border-radius: 3px; background: var(--fl-bg); }
 .fl-gap-row > i > i { display: block; height: 4px; border-radius: inherit; background: var(--fl-primary); }
 .fl-gap-placeholder { display: grid; gap: 20px; }
