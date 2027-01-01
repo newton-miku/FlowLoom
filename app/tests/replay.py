@@ -21,6 +21,7 @@ def check_accounting(status, rows, extra_known=(0, 0)):
         assert stats["accounted_" + field] == str(total), status
         assert stats["unknown_" + field] == str(unknown), status
         assert sum(int(s[field]) for s in status["services"]) + unknown == total, status
+        assert sum(int(s[field]) for s in status["reasons"]) == unknown, status
 
 
 def check_cumulative(binary, state):

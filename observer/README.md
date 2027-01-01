@@ -1,8 +1,9 @@
 # FlowLoom TCX observer
 
-The Linux observer attaches two unpinned TCX links to one Ethernet LAN
-interface. Ingress is the client-to-network direction and egress is the
-return direction. Every path returns `TCX_NEXT`. The programs do not change
+The Linux observer attaches two unpinned TCX links per Ethernet LAN
+interface. One to four independent interfaces share a single BPF object,
+flow map, ring buffer and sampling budget. Every path returns `TCX_NEXT`.
+The programs do not change
 the packet, mark, routing tables, firewall or offload configuration. Closing
 the links detaches the observer, including when initialization fails partway.
 
@@ -33,18 +34,18 @@ make -C observer check test-cache
 ```
 
 Run the daemon first. In a second terminal, use the same profile, mode,
-socket and actual LAN device for the observer. Pick a single point where both
-directions of each connection are visible. Do not start a duplicate instance
+socket and comma-separated list of LAN devices for the observer. Select
+one observation point per independent LAN. Do not start a duplicate instance
 if OpenWrt procd already owns the links.
 
 ```sh
-sudo ./app/flowloomd --state-dir /var/run/flowloom --interface br-lan \
+sudo ./app/flowloomd --state-dir /var/run/flowloom --interface br-lan,br-iot \
   --rules engine/build/services.flr --profile small --mode observe
 ```
 
 ```sh
 sudo ./observer/flowloom-observer --object observer/observe.bpf.o \
-  --interface br-lan --socket /var/run/flowloom/events.sock \
+  --interface br-lan,br-iot --socket /var/run/flowloom/events.sock \
   --profile small --mode observe
 ```
 
@@ -55,6 +56,26 @@ can include private HTTP headers and data. Use `--mode count` on both
 processes for counters without application recognition. This disables
 payload sampling in the kernel even if `--http` is also present. Flow
 addresses, ports and byte totals still pass to the daemon.
+
+### Several LANs
+
+Use separate routed LANs. Keep WANs, bridge members and parent/child
+combinations out of the same list. The OpenWrt adapter checks topology
+before startup. The CLI checks syntax and duplicate names or interface
+indices. A missing interface fails startup. A changed ifindex causes the
+observer to close every link. Multi-LAN mode disables learning because
+the lease format cannot express a LAN scope.
+
+Ingress creates the client-side meter. An ordinary return packet on
+egress updates the same meter. When a packet crosses two selected LANs,
+the ingress observation accounts for it. The duplicate egress records
+the destination LAN on the originating meter. A reverse packet on that
+LAN can then update the original downlink bytes and handshake state.
+Matching a reversed tuple alone is insufficient. This assumes a visible
+ingress ifindex and a stable tuple and VLAN across the router. Translation
+between LANs, overlapping routed subnets, asymmetric paths and hardware
+offload can prevent correlation. Use a single observation point when
+those assumptions do not hold.
 
 ## Resource limits
 
@@ -123,8 +144,10 @@ network namespaces and the privileges needed for TCX. The shipped
 sudo python3 -B tests/observer/netns.py
 ```
 
-The test uses two anonymous network namespaces, a private temporary state
-directory and one veth pair. There is no default route or host-side veth.
+The routed test uses three anonymous network namespaces and two veth pairs
+to check both directions and exact UDP packet and byte totals. The
+single-LAN tests use two namespaces and one pair. There is no default route
+or host-side veth.
 Both public DNS addresses terminate inside the isolated server namespace.
 The test checks IPv4 and IPv6 ingress and egress, HTTP Host, a synthetic TLS
 ClientHello, UDP port 53 endpoints, subsequent bytes on an open connection,

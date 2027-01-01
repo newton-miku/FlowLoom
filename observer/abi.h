@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef FLOWLOOM_OBSERVER_ABI_H
 #define FLOWLOOM_OBSERVER_ABI_H
-/* Private, native-endian ABI between one TCX link pair and its owner.
+/* Private, native-endian ABI between the TCX links and their owner.
  * IP addresses are network-order bytes. No kernel types or CO-RE required. */
 typedef unsigned char fl_u8;
 typedef unsigned short fl_u16;
@@ -20,6 +20,7 @@ typedef unsigned long long fl_u64;
 #define FL_MAX_SAMPLE_NS (3ull * FL_SECOND_NS)
 #define FL_GRACE_NS (100ull * 1000000)
 #define FL_UNTAGGED 65535u
+#define FL_INTERFACES 4u
 
 struct fl_key {
     fl_u32 ifindex;
@@ -46,7 +47,17 @@ struct fl_meter {
 };
 _Static_assert(FL_MAX_SAMPLE_NS <= 0xffffffffu && FL_MAX_SAMPLE_NS >= FL_BASE_NS,
                "sample horizon must fit the relative timestamp");
-_Static_assert(FL_FRAGMENTS <= 255 && FL_COPY_LIMIT <= 65535, "meter counter widths");
+_Static_assert(FL_FRAGMENTS <= 15 && FL_INTERFACES <= 15 && FL_COPY_LIMIT <= 65535, "meter widths");
+
+/* The low nibble counts issued fragments, the high nibble records the
+ * one-based peer LAN slot. A C bitfield here makes Linux 6.6 reject the
+ * containing BTF type for bpf_spin_lock. Keep the meter at 64 bytes. */
+static inline __attribute__((always_inline)) unsigned fl_issued(const struct fl_meter *m)
+{ return m->issued & 15u; }
+static inline __attribute__((always_inline)) unsigned fl_peer(const struct fl_meter *m)
+{ return m->issued >> 4; }
+static inline __attribute__((always_inline)) void fl_set_peer(struct fl_meter *m, unsigned peer)
+{ m->issued = (fl_u8)(fl_issued(m) | (peer << 4)); }
 
 static inline __attribute__((always_inline)) int fl_may_sample(const struct fl_meter *m)
 {
@@ -58,7 +69,7 @@ static inline __attribute__((always_inline)) int fl_may_sample(const struct fl_m
  * issued, neither retransmissions, FIN nor later ACKs may move the deadline. */
 static inline __attribute__((always_inline)) fl_u64 fl_cutoff_ns(const struct fl_meter *m)
 {
-    if (m->issued) return m->sample_end_ns;
+    if (fl_issued(m)) return m->sample_end_ns;
     return fl_may_sample(m) ? FL_MAX_SAMPLE_NS : FL_BASE_NS;
 }
 
@@ -71,7 +82,7 @@ fl_sample_open(const struct fl_meter *m, fl_u64 now)
 static inline __attribute__((always_inline)) void
 fl_set_sample_end(struct fl_meter *m, fl_u64 now)
 {
-    if (m->issued != 1 || m->sample_end_ns) return;
+    if (fl_issued(m) != 1 || m->sample_end_ns) return;
     fl_u64 end = now - m->born + FL_ASSEMBLY_NS;
     if (end < FL_BASE_NS) end = FL_BASE_NS;
     if (end > FL_MAX_SAMPLE_NS) end = FL_MAX_SAMPLE_NS;
@@ -89,7 +100,7 @@ static inline int fl_final_due(const struct fl_meter *m, fl_u64 now)
 static inline int fl_sample_ack_matches(const struct fl_meter *m, fl_u32 ack)
 {
     if (!m) return 0;
-    if (!m->issued) return ack == m->server_seq;
+    if (!fl_issued(m)) return ack == m->server_seq;
     fl_u32 span = m->server_end - m->server_seq;
     return span < 0x80000000u && (fl_u32)(ack - m->server_seq) <= span;
 }
@@ -104,7 +115,30 @@ struct fl_fragment {
 #define FL_HEADER 72u
 struct fl_options {
     fl_u32 observe, http, starts_per_cpu, bytes_per_cpu;
+    fl_u32 interfaces[FL_INTERFACES];
 };
+static inline __attribute__((always_inline)) unsigned
+fl_lan_slot(const struct fl_options *opt, fl_u32 idx)
+{
+    if (!idx) return 0;
+    if (opt->interfaces[0] == idx) return 1;
+    if (opt->interfaces[1] == idx) return 2;
+    if (opt->interfaces[2] == idx) return 3;
+    if (opt->interfaces[3] == idx) return 4;
+    return 0;
+}
+static inline __attribute__((always_inline)) void
+fl_reverse(struct fl_key *r, const struct fl_key *k, fl_u32 idx)
+{
+    r->ifindex = idx;
+    r->vlan = k->vlan;
+    r->family = k->family;
+    r->proto = k->proto;
+    __builtin_memcpy(r->client, k->remote, 16);
+    __builtin_memcpy(r->remote, k->client, 16);
+    r->sport = k->port;
+    r->port = k->sport;
+}
 struct fl_health {
     fl_u64 up_bytes, down_bytes, packets, started;
     fl_u64 unsupported, truncated, fragmented, table_full;
@@ -121,7 +155,7 @@ fl_reserve_prefix(struct fl_meter *m, struct fl_health *h,
 {
     if (offset >= FL_PREFIX || !size) return 0;
     if (size > FL_PREFIX - offset) size = FL_PREFIX - offset;
-    if (m->issued >= FL_FRAGMENTS || m->copied + size > FL_COPY_LIMIT ||
+    if (fl_issued(m) >= FL_FRAGMENTS || m->copied + size > FL_COPY_LIMIT ||
         h->bytes > limit || size > limit - h->bytes) {
         m->flags |= FL_EXHAUSTED;
         h->limited++;

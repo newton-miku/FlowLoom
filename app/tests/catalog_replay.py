@@ -84,7 +84,12 @@ def replay_gaps(run, rules, work):
             hello[6:9] = (len(hello) - 9).to_bytes(3, "big")
             hello[50:52] = b"\0\0"
             events.append(event(**key, event="fragment", ordinal=1, offset=0, fragment=hello.hex()))
-        events.append(event(**key, event="final", issued=issued, flags=flags, up_bytes=1, down_bytes=2))
+        final = event(**key, event="final", issued=issued, flags=flags, up_bytes=1, down_bytes=2)
+        meter = event(**key, event="meter", issued=issued, flags=flags, up_bytes=3, down_bytes=8)
+        # Repeated finals, equal meters and a counter regression must never
+        # inflate either level of the anonymous diagnostics.
+        late = event(**key, event="meter", issued=issued, flags=flags, up_bytes=2, down_bytes=80)
+        events.extend([final, final, meter, meter, late])
         if gap:
             expected[gap] += 1
     with tempfile.TemporaryDirectory(dir=work, prefix="fl-gaps-") as tmp:
@@ -96,6 +101,16 @@ def replay_gaps(run, rules, work):
         assert {r["reason"]: r["flows"] for r in status["reasons"]} == {
             "no_endpoint_rule": 5, "no_evidence": 6}, status
         assert status["stats"]["known"] == 1 and status["stats"]["unknown"] == 11, status
+        assert status["stats"]["rejected"] == 12, status
+        endpoint = {"udp_443", "udp_53", "udp_other", "tcp_other"}
+        for field, rate in [("up_bytes", 3), ("down_bytes", 8)]:
+            assert status["stats"]["unknown_" + field] == str(11 * rate), status
+            for row in status["gaps"] + status["reasons"]:
+                assert row[field] == str(row["flows"] * rate), row
+            for reason in status["reasons"]:
+                children = [g for g in status["gaps"]
+                            if (g["reason"] in endpoint) == (reason["reason"] == "no_endpoint_rule")]
+                assert sum(int(g[field]) for g in children) == int(reason[field]), reason
         assert json.loads((state / "records.json").read_bytes())["rows"] == []
         assert "192.0.2.10" not in json.dumps(status)
     print("Aggregate gap diagnostics passed with details disabled")

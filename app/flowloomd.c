@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include "../engine/include/flowloom_fl.h"
 #include "events.h"
+#include "../observer/interfaces.h"
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -19,7 +23,7 @@
 #include <direct.h>
 #endif
 
-#define MAX_ROWS 256u
+#define LEGACY_ROWS 256u
 #define MAX_DEVICES 128u
 #define MAX_LEASES 256u
 #define MAX_REASON 32u
@@ -47,8 +51,8 @@ struct rate_history {
     u64 last_ms;
     unsigned next, count;
 };
-struct device { struct tally t; unsigned char addr[16], family; };
-struct reason { u64 flows; char text[32]; };
+struct device { struct tally t; unsigned ifindex; unsigned char addr[16], family; };
+struct reason { struct tally t; char text[32]; };
 /* Anonymous subcounts remain available when individual records are off. */
 enum gap {
     UDP_443, UDP_53, UDP_OTHER, TCP_OTHER, MIDSTREAM, SEQ_UNVERIFIED,
@@ -65,10 +69,13 @@ struct sample {
 };
 struct flow {
     struct fl_key key;
-    u64 cookie, born, up, down, first, touched;
-    unsigned slot, device, service, ordinal, record, finalized, generation;
+    u64 cookie, born, up, down, first, touched, record;
+    unsigned slot, device, service, ordinal, generation;
+    /* These indices share the space previously used by one unsigned flag. */
+    unsigned char finalized, reason_index, gap_index;
     const char *error;
 };
+_Static_assert(MAX_REASON <= UINT8_MAX && GAP_COUNT <= UINT8_MAX, "anonymous counter indices");
 struct detail {
     struct fl_key key;
     enum gap gap;
@@ -79,7 +86,7 @@ struct lease { struct fl_key key; unsigned service; u64 expiry; };
 struct state {
     const struct profile *profile;
     const char *iface, *dir, *output, *status, *sock, *rules_path, *input;
-    int observe, learning, policy, http, healthy;
+    int observe, learning, policy, http, healthy, multiple;
     u64 started, now, heartbeat, detail_end, health[E_FIELDS];
     u64 known, rejected, evicted, orphaned, last_record, overwritten, busy;
     unsigned generation, ndev, nreason, slot_hint, clients_attempted;
@@ -93,10 +100,15 @@ struct state {
     struct rate_history rates;
     struct device devices[MAX_DEVICES];
     struct reason reasons[MAX_REASON];
-    u64 gaps[GAP_COUNT];
-    struct detail rows[MAX_ROWS];
+    struct tally gaps[GAP_COUNT];
+    struct detail *rows;
+    unsigned detail_capacity, detail_requested;
+    u64 next_memory_check, replay_seconds;
+    int detail_dirty, detail_paging;
+    const char *detail_error;
+    char detail_epoch[64];
     struct lease leases[MAX_LEASES];
-    char path[8][PATH_MAX];
+    char path[9][PATH_MAX];
 };
 static volatile sig_atomic_t stopping;
 static void interrupted(int sig) { (void)sig; stopping = 1; }
@@ -155,83 +167,108 @@ static void record_rates(struct state *s, const u64 *current, u64 ms)
 static unsigned remaining(const struct state *s)
 { return s->detail_end > s->now ? (unsigned)(s->detail_end - s->now) : 0; }
 
-static void clear_detail(struct state *s)
-{
-    memset(s->rows, 0, sizeof(s->rows));
-    s->last_record = s->overwritten = s->detail_end = 0;
-    ++s->generation;
-}
+#include "l0.h"
 
 /* A package upgrade replaces the daemon while its seven-day detail window is
  * still active.  The init script cannot hand the old heap to the new process,
  * so an administrator-created, owner-only TSV snapshot can be restored once.
  * It contains display data only and never re-enters the live flow table. */
-static int restore_detail(struct state *s)
-{
 #ifndef _WIN32
-    FILE *in = fopen(s->path[7], "rb");
-    if (!in) return 1;
-    char line[8192];
-    unsigned long long saved = 0, seconds = 0, evicted = 0;
-    unsigned count = 0;
-    if (!fgets(line, sizeof(line), in) ||
-        sscanf(line, "FLOWLOOM-RESTORE 1 %llu %llu %llu %u", &saved, &seconds,
-               &evicted, &count) != 4 || count > MAX_ROWS) {
-        fclose(in); return 0;
-    }
-    struct detail restored[MAX_ROWS];
-    memset(restored, 0, sizeof(restored));
-    for (unsigned i = 0; i < count; ++i) {
-        if (!fgets(line, sizeof(line), in)) { fclose(in); return 0; }
-        line[strcspn(line, "\r\n")] = 0;
-        char *field[14] = {0}, *p = line;
-        unsigned n = 0;
-        while (p && n < 14) {
-            field[n++] = p;
-            char *sep = strchr(p, '\t');
-            if (!sep) { p = NULL; break; }
-            *sep = 0; p = sep + 1;
-        }
-        if (p || n != 14 || !field[0][0] || !field[1][0]) { fclose(in); return 0; }
-        struct detail *d = &restored[i];
-        d->key.family = strchr(field[0], ':') ? 6 : 4;
-        int af = d->key.family == 4 ? AF_INET : AF_INET6;
-        if (inet_pton(af, field[0], d->key.client) != 1 ||
-            inet_pton(af, field[1], d->key.remote) != 1) { fclose(in); return 0; }
-        d->key.proto = !strcmp(field[2], "udp") ? 17 : !strcmp(field[2], "tcp") ? 6 : 0;
-        char *end = NULL; unsigned long v;
-        v = strtoul(field[3], &end, 10); if (!d->key.proto || !end || *end || v > UINT16_MAX) { fclose(in); return 0; } d->key.sport = (uint16_t)v;
-        v = strtoul(field[4], &end, 10); if (!end || *end || v > UINT16_MAX) { fclose(in); return 0; } d->key.port = (uint16_t)v;
-        unsigned long long up = strtoull(field[5], &end, 10); if (!end || *end) { fclose(in); return 0; }
-        unsigned long long down = strtoull(field[6], &end, 10); if (!end || *end) { fclose(in); return 0; }
-        d->up = up; d->down = down;
-        d->last = strtoull(field[7], &end, 10); if (!end || *end) { fclose(in); return 0; }
-        unsigned long service_id = strtoul(field[8], &end, 10);
-        if (!end || *end || service_id > UINT32_MAX) { fclose(in); return 0; }
-        d->result.service_id = (uint32_t)service_id;
-        snprintf(d->result.service, sizeof(d->result.service), "%s", field[9]);
-        snprintf(d->result.reason, sizeof(d->result.reason), "%s", field[10]);
-        snprintf(d->result.evidence, sizeof(d->result.evidence), "%s", field[12]);
-        snprintf(d->result.host, sizeof(d->result.host), "%s", field[13]);
-        d->gap = GAP_COUNT;
-        for (unsigned j = 0; j < GAP_COUNT; ++j)
-            if (!strcmp(field[11], gap_names[j])) { d->gap = (enum gap)j; break; }
-    }
-    fclose(in);
-    time_t now = time(NULL);
-    unsigned long long elapsed = now > (time_t)saved ? (unsigned long long)(now - (time_t)saved) : 0;
-    if (elapsed >= seconds) { unlink(s->path[7]); return 1; }
-    for (unsigned i = 0; i < count; ++i) s->rows[count - i - 1] = restored[i];
-    s->last_record = count;
-    s->overwritten = evicted;
-    s->detail_end = s->now + (u64)(seconds - elapsed);
-    s->restored_detail = 1;
-    return 1;
-#else
-    (void)s;
-    return 1;
-#endif
+static int decimal(const char *p, u64 *n)
+{
+    const char *end = p + strlen(p);
+    return ev_uint(&p, end, n) && p == end;
 }
+
+static int restore_row(char *line, struct detail *d)
+{
+    char *field[14];
+    char *p = line;
+    line[strcspn(line, "\r\n")] = 0;
+    for (unsigned i = 0; i < 14; ++i) {
+        field[i] = p;
+        char *sep = strchr(p, '\t');
+        if (!sep) { if (i != 13) return 0; break; }
+        if (i == 13) return 0;
+        *sep = 0;
+        p = sep + 1;
+    }
+    d->key.family = strchr(field[0], ':') ? 6 : 4;
+    int af = d->key.family == 4 ? AF_INET : AF_INET6;
+    d->key.proto = !strcmp(field[2], "udp") ? 17 : !strcmp(field[2], "tcp") ? 6 : 0;
+    u64 sport, port, id;
+    if (!d->key.proto || inet_pton(af, field[0], d->key.client) != 1 ||
+        inet_pton(af, field[1], d->key.remote) != 1 ||
+        !decimal(field[3], &sport) || !sport || sport > UINT16_MAX ||
+        !decimal(field[4], &port) || !port || port > UINT16_MAX ||
+        !decimal(field[5], &d->up) || !decimal(field[6], &d->down) ||
+        !decimal(field[7], &d->last) || !decimal(field[8], &id) || id > UINT32_MAX ||
+        strlen(field[9]) >= sizeof(d->result.service) ||
+        strlen(field[10]) >= sizeof(d->result.reason) ||
+        strlen(field[12]) >= sizeof(d->result.evidence) ||
+        strlen(field[13]) >= sizeof(d->result.host)) return 0;
+    d->key.sport = (fl_u16)sport;
+    d->key.port = (fl_u16)port;
+    d->result.service_id = (uint32_t)id;
+    strcpy(d->result.service, field[9]);
+    strcpy(d->result.reason, field[10]);
+    strcpy(d->result.evidence, field[12]);
+    strcpy(d->result.host, field[13]);
+    d->gap = GAP_COUNT;
+    for (unsigned j = 0; j < GAP_COUNT; ++j)
+        if (!strcmp(field[11], gap_names[j])) { d->gap = (enum gap)j; break; }
+    return 1;
+}
+
+static int read_restore(struct state *s, FILE *in)
+{
+    /* The v1 snapshot has no interface identifier. */
+    if (s->multiple) return 0;
+    char line[1024];
+    const char *head = "FLOWLOOM-RESTORE 1 ";
+    if (!fgets(line, sizeof(line), in) || strncmp(line, head, strlen(head))) return 0;
+    const char *p = line + strlen(head), *end = line + strcspn(line, "\r\n");
+    u64 saved, seconds, evicted, count;
+    if (!ev_uint(&p, end, &saved) || p == end || *p++ != ' ' ||
+        !ev_uint(&p, end, &seconds) || p == end || *p++ != ' ' ||
+        !ev_uint(&p, end, &evicted) || p == end || *p++ != ' ' ||
+        !ev_uint(&p, end, &count) || p != end || count > MAX_DETAIL_ROWS ||
+        seconds > MAX_DETAIL) return 0;
+    time_t now = time(NULL);
+    if (now < 0 || saved > (u64)now || (u64)now - saved >= seconds ||
+        !start_detail(s, seconds - ((u64)now - saved))) return 0;
+    /* TSV is newest first. Restore in place, retaining the newest prefix if
+     * this router can no longer accommodate the whole previous allocation. */
+    unsigned keep = count > s->detail_capacity ? s->detail_capacity : (unsigned)count;
+    s->last_record = keep;
+    s->overwritten = add(evicted, count - keep);
+    for (unsigned i = 0; i < count; ++i) {
+        if (!fgets(line, sizeof(line), in) || !strchr(line, '\n')) return 0;
+        struct detail discard = {0};
+        if (!restore_row(line, i < keep ? &s->rows[keep - 1u - i] : &discard)) return 0;
+    }
+    return fgetc(in) == EOF && !ferror(in);
+}
+
+static void restore_detail(struct state *s)
+{
+    const char *path = s->path[7];
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) { if (errno == ELOOP) unlink(path); return; }
+    struct stat st;
+    FILE *in = NULL;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+        !(st.st_mode & 0077) && st.st_nlink == 1 && access(s->path[3], F_OK) &&
+        access(s->path[5], F_OK)) in = fdopen(fd, "rb");
+    s->restored_detail = in && read_restore(s, in);
+    if (in) fclose(in);
+    else close(fd);
+    if (!s->restored_detail) {
+        if (s->rows) clear_detail(s);
+        unlink(path);
+    }
+}
+#endif
 static int duration(const char *buf, size_t n, u64 *seconds)
 {
     const char *end = buf + n;
@@ -390,10 +427,12 @@ static unsigned device_index(struct state *s, const struct fl_key *k)
 {
     for (unsigned i = 0; i < s->ndev; ++i)
         if (s->devices[i].family == k->family &&
+            (!s->multiple || s->devices[i].ifindex == k->ifindex) &&
             !memcmp(s->devices[i].addr, k->client, 16)) return i + 1;
     if (s->ndev == MAX_DEVICES) return 0;
     struct device *d = &s->devices[s->ndev++];
     d->family = k->family;
+    d->ifindex = k->ifindex;
     memcpy(d->addr, k->client, 16);
     return s->ndev;
 }
@@ -415,7 +454,7 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
     struct fl_result result = {0};
     enum gap gap = GAP_COUNT;
     const char *reason = classify(s, f, e, &result, &gap);
-    if (gap < GAP_COUNT) ++s->gaps[gap];
+    if (gap < GAP_COUNT) ++s->gaps[gap].flows;
     release_sample(s, f);
     if (!reason && result.status == FL_HIT)
         f->service = service_index(s, result.service_id);
@@ -435,19 +474,21 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
                 ++s->nreason;
                 memcpy(s->reasons[i].text, result.reason, sizeof(result.reason));
             }
-            ++s->reasons[i].flows;
+            ++s->reasons[i].t.flows;
+            f->reason_index = (unsigned char)(i + 1u);
         }
     }
+    f->gap_index = gap < GAP_COUNT ? (unsigned char)(gap + 1u) : 0;
     f->device = device_index(s, &f->key);
     if (f->device) ++s->devices[f->device - 1].t.flows;
     ++s->total.flows;
     f->finalized = 1;
     learn(s, f, &result);
-    if (remaining(s) && f->generation == s->generation) {
-        unsigned idx = (unsigned)(s->last_record++ % MAX_ROWS);
-        if (s->last_record > MAX_ROWS) ++s->overwritten;
-        f->record = idx + 1;
-        struct detail *d = &s->rows[idx];
+    if (remaining(s) && s->rows && f->generation == s->generation) {
+        f->record = ++s->last_record;
+        if (s->last_record > s->detail_capacity) s->overwritten = add(s->overwritten, 1);
+        s->detail_dirty = 1;
+        struct detail *d = &s->rows[row_slot(s, f->record)];
         d->key = f->key;
         d->gap = gap;
         d->cookie = f->cookie;
@@ -481,6 +522,7 @@ static void ingest(struct state *s, const char *buf, size_t len)
         memcpy(s->health, e.value, sizeof(s->health));
         return;
     }
+    if (s->multiple && !e.key.ifindex) { ++s->rejected; return; }
     if (e.kind == E_FRAGMENT && (!s->observe || !s->rules.archive ||
         (e.key.port != 443 && e.key.port != 853 && (e.key.port != 80 || !s->http)))) return;
     struct flow *f = lookup(s, &e);
@@ -499,16 +541,20 @@ static void ingest(struct state *s, const char *buf, size_t len)
     else {
         s->unknown_up = add(s->unknown_up, up);
         s->unknown_down = add(s->unknown_down, down);
+        if (f->reason_index) increment(&s->reasons[f->reason_index - 1u].t, up, down);
+        if (f->gap_index) increment(&s->gaps[f->gap_index - 1u], up, down);
     }
     f->up = e.value[E_UP];
     f->down = e.value[E_DOWN];
-    if (f->record && remaining(s) && f->generation == s->generation) {
-        struct detail *d = &s->rows[f->record - 1];
+    if (f->record && remaining(s) && s->rows && f->generation == s->generation &&
+        f->record <= s->last_record && s->last_record - f->record < s->detail_capacity) {
+        struct detail *d = &s->rows[row_slot(s, f->record)];
         if (d->cookie == f->cookie && d->born == f->born &&
             !memcmp(&d->key, &f->key, sizeof(f->key))) {
             d->up = f->up;
             d->down = f->down;
             d->last = (u64)time(NULL);
+            if (s->last_record - f->record < LEGACY_ROWS) s->detail_dirty = 1;
         }
     }
 }
@@ -524,30 +570,41 @@ static void json(FILE *out, const char *s)
 }
 static const char *address(int family, const unsigned char *src, char *dst)
 { return inet_ntop(family == 4 ? AF_INET : AF_INET6, src, dst, INET6_ADDRSTRLEN) ? dst : ""; }
+static void write_detail(FILE *out, const struct detail *d, int multiple, u64 seq)
+{
+    const struct fl_key *k = &d->key;
+    const struct fl_result *r = &d->result;
+    char client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
+    fprintf(out, "{\"client\":\"%s\",\"dst\":\"%s\",\"sport\":%u,\"port\":%u,"
+                 "\"proto\":\"%s\",\"host\":",
+            address(k->family, k->client, client), address(k->family, k->remote, dst),
+            k->sport, k->port, k->proto == 6 ? "tcp" : "udp");
+    json(out, r->host);
+    fprintf(out, ",\"id\":%u,\"name\":", r->service_id);
+    json(out, r->service);
+    fprintf(out, ",\"reason\":"); json(out, r->reason);
+    fprintf(out, ",\"gap\":"); json(out, d->gap < GAP_COUNT ? gap_names[d->gap] : "");
+    fprintf(out, ",\"evidence\":"); json(out, *r->evidence ? r->evidence : "none");
+    if (seq) fprintf(out, ",\"seq\":\"%llu\"", seq);
+    if (multiple) fprintf(out, ",\"ifindex\":%u", k->ifindex);
+    fprintf(out, ",\"flows\":1,\"up_bytes\":\"%llu\",\"down_bytes\":\"%llu\","
+                 "\"last\":%llu}", d->up, d->down, d->last);
+}
 static void records(FILE *out, const struct state *s)
 {
+    unsigned n = remaining(s) ? detail_count(s) : 0;
+    unsigned count = n > LEGACY_ROWS ? LEGACY_ROWS : n;
     fprintf(out, "{\"rows\":[");
-    unsigned count = s->last_record > MAX_ROWS ? MAX_ROWS : (unsigned)s->last_record;
-    for (unsigned i = 0; i < count && remaining(s); ++i) {
-        const struct detail *d = &s->rows[(s->last_record - 1 - i) % MAX_ROWS];
-        const struct fl_key *k = &d->key;
-        const struct fl_result *r = &d->result;
-        char client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
-        fprintf(out, "%s{\"client\":\"%s\",\"dst\":\"%s\",\"sport\":%u,\"port\":%u,"
-                     "\"proto\":\"%s\",\"host\":", i ? "," : "",
-                address(k->family, k->client, client), address(k->family, k->remote, dst),
-                k->sport, k->port, k->proto == 6 ? "tcp" : "udp");
-        json(out, r->host);
-        fprintf(out, ",\"id\":%u,\"name\":", r->service_id);
-        json(out, r->service);
-        fprintf(out, ",\"reason\":"); json(out, r->reason);
-        fprintf(out, ",\"gap\":"); json(out, d->gap < GAP_COUNT ? gap_names[d->gap] : "");
-        fprintf(out, ",\"evidence\":"); json(out, *r->evidence ? r->evidence : "none");
-        fprintf(out, ",\"flows\":1,\"up_bytes\":\"%llu\",\"down_bytes\":\"%llu\","
-                     "\"last\":%llu}", d->up, d->down, d->last);
+    for (unsigned i = 0; i < count; ++i) {
+        if (i) fputc(',', out);
+        write_detail(out, &s->rows[row_slot(s, s->last_record - i)], s->multiple, 0);
     }
-    fprintf(out, "],\"evicted\":%llu}\n", s->overwritten);
+    /* The compatibility window can hide rows still available via paging. */
+    fprintf(out, "],\"evicted\":%llu}\n", add(s->overwritten, n - count));
 }
+#ifndef _WIN32
+#include "records_page.h"
+#endif
 static void catalog(FILE *out, const struct state *s)
 {
     fprintf(out, "{\"services\":[");
@@ -607,6 +664,10 @@ static void status(FILE *out, const struct state *s)
             remaining(s), BOOL(s->learning && s->observe), BOOL(s->policy),
             s->rules.version, s->rules.rule_count);
     rates(out, s);
+    fprintf(out, "\"detail_capacity\":%u,\"detail_count\":%u,\"detail_paging\":%s,"
+                 "\"detail_epoch\":\"%s\",\"detail_error\":\"%s\",",
+            s->detail_capacity, detail_count(s), BOOL(s->detail_paging),
+            s->detail_epoch, s->detail_error);
     fprintf(out, "\"stats\":{\"up_bytes\":\"%llu\",\"down_bytes\":\"%llu\","
                  "\"accounted_up_bytes\":\"%llu\",\"accounted_down_bytes\":\"%llu\","
                  "\"unknown_up_bytes\":\"%llu\",\"unknown_down_bytes\":\"%llu\","
@@ -632,19 +693,21 @@ static void status(FILE *out, const struct state *s)
     fprintf(out, "],\"device_epoch\":\"%s\",\"devices\":[", s->device_epoch);
     for (unsigned i = 0; i < s->ndev; ++i) {
         fprintf(out, "%s{\"client\":\"device-%03u\"", i ? "," : "", i + 1);
+        if (s->multiple) fprintf(out, ",\"ifindex\":%u", s->devices[i].ifindex);
         tally(out, &s->devices[i].t);
     }
     fprintf(out, "],\"reasons\":[");
     for (unsigned i = 0; i < s->nreason; ++i) {
         fprintf(out, "%s{\"reason\":", i ? "," : "");
         json(out, s->reasons[i].text);
-        fprintf(out, ",\"flows\":%llu}", s->reasons[i].flows);
+        tally(out, &s->reasons[i].t);
     }
     fprintf(out, "],\"gaps\":[");
     seen = 0;
     for (unsigned i = 0; i < GAP_COUNT; ++i) {
-        if (s->gaps[i]) fprintf(out, "%s{\"reason\":\"%s\",\"flows\":%llu}",
-                               seen++ ? "," : "", gap_names[i], s->gaps[i]);
+        if (!s->gaps[i].flows) continue;
+        fprintf(out, "%s{\"reason\":\"%s\"", seen++ ? "," : "", gap_names[i]);
+        tally(out, &s->gaps[i]);
     }
     fprintf(out, "]}\n");
 }
@@ -676,10 +739,11 @@ static int publish(const struct state *s, const char *path, writer emit)
     if (!ok) remove(tmp);
     return ok;
 }
-static int snapshot(const struct state *s)
+static int snapshot(struct state *s)
 {
-    int ok = publish(s, s->output, records);
-    if (!ok && !remaining(s)) remove(s->output);
+    int ok = !s->detail_dirty || publish(s, s->output, records);
+    if (ok) s->detail_dirty = 0;
+    else remove(s->output);
     if (!publish(s, s->path[2], leases)) { remove(s->path[2]); ok = 0; }
     return publish(s, s->status, status) && ok;
 }
@@ -712,7 +776,9 @@ static void clients(FILE *out, const struct state *s)
     for (unsigned i = 0; i < s->ndev; ++i) {
         char ip[INET6_ADDRSTRLEN];
         const struct device *d = &s->devices[i];
-        fprintf(out, "device-%03u\t%s\n", i + 1, address(d->family, d->addr, ip));
+        fprintf(out, "device-%03u\t%s", i + 1, address(d->family, d->addr, ip));
+        if (s->multiple) fprintf(out, "\t%u", d->ifindex);
+        fputc('\n', out);
     }
 }
 static void publish_clients(struct state *s)
@@ -742,13 +808,14 @@ static void request(struct state *s)
         n = read(fd, buf, sizeof(buf));
     close(fd);
     if (n <= 0 || n != st.st_size || !duration(buf, (size_t)n, &seconds)) return;
-    if (!seconds || !remaining(s)) clear_detail(s);
-    if (seconds) s->detail_end = s->now + seconds;
+    if (!seconds) clear_detail(s);
+    else start_detail(s, seconds);
 }
 static int tick(struct state *s)
 {
     if (s->detail_end && !remaining(s)) clear_detail(s);
     request(s);
+    check_detail_memory(s);
     for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
         unsigned owner = s->samples[i].owner;
         if (!owner) continue;
@@ -769,13 +836,13 @@ static int tick(struct state *s)
     if (ok) unlink(s->path[5]);
     return ok;
 }
-static int bind_socket(const char *path)
+static int bind_socket(const char *path, int type)
 {
     struct sockaddr_un a = {0};
     a.sun_family = AF_UNIX;
     if (!*path || strlen(path) >= sizeof(a.sun_path)) { errno = ENAMETOOLONG; return -1; }
     memcpy(a.sun_path, path, strlen(path) + 1);
-    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    int fd = socket(AF_UNIX, type | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) return -1;
     struct stat st;
     if (lstat(path, &st) == 0) {
@@ -788,31 +855,44 @@ static int bind_socket(const char *path)
         }
     } else if (errno != ENOENT) { close(fd); return -1; }
     if (bind(fd, (struct sockaddr *)&a, sizeof(a))) { close(fd); return -1; }
-    if (chmod(path, 0600)) { close(fd); unlink(path); return -1; }
+    if (chmod(path, 0600) || (type == SOCK_SEQPACKET && listen(fd, 4))) {
+        close(fd); unlink(path); return -1;
+    }
     return fd;
 }
 static int serve(struct state *s)
 {
-    int fd = bind_socket(s->sock);
+    int fd = bind_socket(s->sock, SOCK_DGRAM);
     if (fd < 0) { perror(s->sock); return 0; }
+    int pages = bind_socket(s->path[8], SOCK_SEQPACKET);
+    if (pages < 0) { perror(s->path[8]); close(fd); unlink(s->sock); return 0; }
+    s->detail_paging = 1;
+    restore_detail(s);
     unlink(s->path[3]);
     snprintf(s->device_epoch, sizeof(s->device_epoch), "%llu-%ld", monotonic_ns(), (long)getpid());
     publish_clients(s);
     int ok = publish(s, s->path[1], catalog) && snapshot(s);
     if (ok && s->restored_detail) { unlink(s->path[7]); s->restored_detail = 0; }
     if (ok) unlink(s->path[5]);
-    struct pollfd wait = {fd, POLLIN, 0};
+    /* A peer can connect before its datagram is readable. Never block the
+     * event socket for a reader and never allocate per-connection pages. */
+    enum { SLOTS = 6 };
+    struct pollfd wait[SLOTS] = {{fd, POLLIN, 0}, {pages, POLLIN, 0}};
+    u64 expires[SLOTS] = {0};
+    for (unsigned i = 2; i < SLOTS; ++i) wait[i].fd = -1;
     char line[MAX_LINE + 1];
     while (ok && !stopping) {
-        int rc = poll(&wait, 1, 200);
+        int rc = poll(wait, SLOTS, 200);
         if (rc < 0 && errno == EINTR) continue;
-        if (rc < 0 || (wait.revents & (POLLERR | POLLNVAL | POLLHUP))) { ok = 0; break; }
+        if (rc < 0 || ((wait[0].revents | wait[1].revents) & (POLLERR | POLLNVAL | POLLHUP))) {
+            ok = 0; break;
+        }
         u64 now = now_sec();
         if (s->now != now) {
             s->now = now;
             if (!tick(s)) { ok = 0; break; }
         }
-        if (rc > 0) {
+        if (rc > 0 && (wait[0].revents & POLLIN)) {
             for (unsigned i = 0; i < 64; ++i) {
                 ssize_t n = recv(fd, line, sizeof(line), 0);
                 if (n < 0) {
@@ -822,13 +902,35 @@ static int serve(struct state *s)
                 ingest(s, line, (size_t)n);
             }
         }
+        for (unsigned i = 2; i < SLOTS; ++i) {
+            if (wait[i].fd < 0 || (!wait[i].revents && now < expires[i])) continue;
+            if (wait[i].revents & POLLIN) page_serve(wait[i].fd, s);
+            close(wait[i].fd);
+            wait[i].fd = -1;
+            if (wait[i].revents & POLLIN) break;
+        }
+        if (wait[1].revents & POLLIN) {
+            int client = accept4(pages, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            if (client >= 0) {
+                unsigned i = 2;
+                while (i < SLOTS && wait[i].fd >= 0) ++i;
+                if (i < SLOTS && page_peer(client)) {
+                    wait[i] = (struct pollfd){client, POLLIN, 0};
+                    expires[i] = now + 2;
+                } else close(client);
+            }
+        }
     }
     stopping = 1;
+    s->detail_paging = 0;
+    for (unsigned i = 2; i < SLOTS; ++i) if (wait[i].fd >= 0) close(wait[i].fd);
     clear_detail(s);
     unlink(s->path[6]);
     s->device_epoch[0] = 0;
     if (!snapshot(s)) ok = 0;
     unlink(s->sock);
+    unlink(s->path[8]);
+    close(pages);
     close(fd);
     return ok;
 }
@@ -837,7 +939,9 @@ static int serve(struct state *s)
 static int configure(struct state *s, int argc, char **argv)
 {
     s->profile = &profiles[1];
-    s->iface = "br-lan";
+    s->detail_requested = LEGACY_ROWS;
+    s->detail_dirty = 1;
+    s->detail_error = "";
     s->observe = 1;
     s->rules_path = DEFAULT_RULES;
     s->dir = DEFAULT_STATE;
@@ -855,9 +959,10 @@ static int configure(struct state *s, int argc, char **argv)
         else if (!strcmp(arg, "--input")) s->input = v;
         else if (!strcmp(arg, "--status")) s->status = v;
         else if (!strcmp(arg, "--output")) s->output = v;
-        else if (!strcmp(arg, "--interface")) {
-            if (strlen(v) > 15 || v[0] == '-' || !strcmp(v, ".") || !strcmp(v, "..") ||
-                strspn(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") != strlen(v)) return 0;
+        else if (!strcmp(arg, "--interface") && !s->iface) {
+            struct fl_interfaces list;
+            if (!fl_interfaces_parse(&list, v)) return 0;
+            s->multiple = list.count > 1;
             s->iface = v;
         } else if (!strcmp(arg, "--mode")) {
             s->observe = !strcmp(v, "observe");
@@ -867,14 +972,19 @@ static int configure(struct state *s, int argc, char **argv)
             while (j < sizeof(profiles) / sizeof(profiles[0]) && strcmp(v, profiles[j].name)) ++j;
             if (j == sizeof(profiles) / sizeof(profiles[0])) return 0;
             s->profile = &profiles[j];
+        } else if (!strcmp(arg, "--detail-rows")) {
+            if (!parse_detail_rows(v, &s->detail_requested)) return 0;
         } else if (!strcmp(arg, "--detail-seconds")) {
             if (!duration(v, strlen(v), &seconds)) return 0;
         } else return 0;
     }
     if ((s->input && s->sock) || (!s->input && (seconds || s->output || s->status))) return 0;
-    if (seconds) s->detail_end = s->now + seconds;
+    if (s->multiple && s->learning) return 0;
+    if (!s->iface) s->iface = "br-lan";
+    s->replay_seconds = seconds;
+    s->detail_capacity = detail_plan(s, l0_memory());
     static const char *const names[] = {"records.json","catalog.json","learn.txt","detail.request","status.json",
-                                        "detail.processing","clients.tsv","detail.restore"};
+                                        "detail.processing","clients.tsv","detail.restore","records.sock"};
     if (strlen(s->dir) > PATH_MAX - 32) return 0;
     _Static_assert(sizeof(names) / sizeof(names[0]) == sizeof(s->path) / sizeof(s->path[0]), "snapshot paths");
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
@@ -900,13 +1010,19 @@ static int prepare_directory(const char *path)
 }
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--l0-info")) { print_l0_info(); return 0; }
+#ifndef _WIN32
+    if (argc == 4 && !strcmp(argv[1], "--records-page") &&
+        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3]);
+#endif
     struct state *s = calloc(1, sizeof(*s));
     if (!s) return 1;
     s->started = s->now = now_sec();
     if (!configure(s, argc, argv)) {
         fprintf(stderr, "usage: %s [--rules FILE] [--state-dir DIR] [--socket FILE | --input FILE|-] "
-                "[--interface NAME] [--profile tiny|small|medium|large] [--mode observe|count] "
-                "[--learning] [--policy] [--http]\n"
+                "[--interface NAME[,NAME...]] [--profile tiny|small|medium|large] [--mode observe|count] "
+                "[--learning] [--policy] [--http] [--detail-rows auto|256|512|1024|2048|4096|8192|16384]\n"
+                "read only: --l0-info | --records-page --state-dir DIR\n"
                 "replay only: [--detail-seconds 0..604800] [--output FILE] [--status FILE]\n", argv[0]);
         free(s);
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;
@@ -927,10 +1043,9 @@ int main(int argc, char **argv)
     if (s->observe) s->samples = calloc(s->profile->samples, sizeof(*s->samples));
     s->services = calloc(s->rules.count + 1, sizeof(*s->services));
     int ok = s->flows && (!s->observe || s->samples) && s->services;
-    if (ok) ok = restore_detail(s);
     if (ok && s->input) {
+        if (s->replay_seconds) start_detail(s, s->replay_seconds);
         ok = publish(s, s->path[1], catalog) && replay(s);
-        if (ok && s->restored_detail) { unlink(s->path[7]); s->restored_detail = 0; }
     }
     else if (ok) {
 #ifdef _WIN32
@@ -940,6 +1055,7 @@ int main(int argc, char **argv)
         ok = serve(s);
 #endif
     }
+    clear_detail(s);
     free(s->flows);
     free(s->samples);
     free(s->services);

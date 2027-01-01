@@ -68,7 +68,7 @@ def stop(proc):
 
 
 @contextmanager
-def network(*, dual_stack=False):
+def network(*, dual_stack=False, routed=False):
     # Nothing below runs in the host network namespace. Keep namespace handles
     # in /proc only, with no named namespaces, mounts or host-side veth.
     netns()
@@ -106,8 +106,9 @@ def network(*, dual_stack=False):
         if dual_stack:
             ip("-6", "addr", "add", f"{SERVER6}/64", "dev", "lan", "nodad")
         ip("link", "set", "lan", "up")
-        for addr in DNS:
-            ip("addr", "add", f"{addr}/32", "dev", "lo")
+        if not routed:
+            for addr in DNS:
+                ip("addr", "add", f"{addr}/32", "dev", "lo")
         with as_client():
             ip("link", "set", "lo", "up")
             ip("addr", "add", f"{CLIENT}/24", "dev", "peer")
@@ -118,7 +119,49 @@ def network(*, dual_stack=False):
             # Neither namespace has a default route or any external interface.
             for addr in DNS:
                 ip("route", "add", f"{addr}/32", "via", SERVER)
+            if routed:
+                ip("route", "add", "198.51.100.0/24", "via", SERVER)
         yield as_client
+
+
+@contextmanager
+def second_lan():
+    """A third anonymous namespace on the other side of the isolated router."""
+    ip("link", "add", "iot", "type", "veth", "peer", "name", "right")
+    with ExitStack() as stack:
+        router = stack.enter_context(open("/proc/self/ns/net", "rb", buffering=0))
+        with subprocess.Popen([sys.executable, "-B", __file__, "--hold-netns"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+            try:
+                if not select.select([child.stdout], [], [], 10)[0] or child.stdout.read(1) != b"1":
+                    raise RuntimeError("second LAN namespace unavailable")
+                second = stack.enter_context(open(f"/proc/{child.pid}/ns/net", "rb", buffering=0))
+                ip("link", "set", "right", "netns", str(child.pid))
+            finally:
+                child.stdin.close()
+                child.wait(timeout=5)
+
+        @contextmanager
+        def as_second():
+            netns(second.fileno())
+            try:
+                yield
+            finally:
+                netns(router.fileno())
+
+        Path("/proc/sys/net/ipv4/ip_forward").write_text("1\n")
+        ip("addr", "add", "198.51.100.1/24", "dev", "iot")
+        ip("link", "set", "iot", "up")
+        for addr in DNS:
+            ip("route", "add", addr + "/32", "via", "198.51.100.2")
+        with as_second():
+            ip("link", "set", "lo", "up")
+            ip("addr", "add", "198.51.100.2/24", "dev", "right")
+            ip("link", "set", "right", "up")
+            ip("route", "add", "192.0.2.0/24", "via", "198.51.100.1")
+            for addr in DNS:
+                ip("addr", "add", addr + "/32", "dev", "lo")
+        yield as_second
 
 
 def checked(path, predicate, *processes, timeout=10):
@@ -314,7 +357,10 @@ def verify_timing(state, as_client):
         for row in (expired, idle):
             assert not row["id"] and not row["host"] and row["reason"] == "no_evidence", row
             assert row["gap"] == "no_client_data", row
-        assert status["gaps"] == [{"reason": "no_client_data", "flows": 2}], status
+        assert len(status["gaps"]) == 1 and status["gaps"][0]["reason"] == "no_client_data", status
+        assert status["gaps"][0]["flows"] == 2, status
+        for direction in ("up_bytes", "down_bytes"):
+            assert status["gaps"][0][direction] == status["stats"]["unknown_" + direction], status
         assert status["stats"]["flows"] == 4 and status["stats"]["known"] == 2, status
         assert status["stats"]["rejected"] == status["stats"]["dropped"] == 0, status
         # Once finalized, even a valid handshake must only advance byte totals.
@@ -355,6 +401,52 @@ def verify_count(path, as_client):
         print("TCX count mode passed: no fragments, including with --http")
 
 
+def verify_routed(state):
+    """Two LAN hooks see each routed packet. Each one must count exactly once."""
+    with network(routed=True) as as_client, second_lan() as as_second, ExitStack() as stack:
+        lan = socket.if_nametoindex("lan")
+        iot = socket.if_nametoindex("iot")
+        daemon = subprocess.Popen([DAEMON, "--interface", "lan,iot", "--state-dir", state,
+                                   "--rules", RULES, "--profile", "tiny", "--http"])
+        stack.callback(stop, daemon)
+        observer = subprocess.Popen([OBSERVER, "--object", OBJECT, "--interface", "lan,iot",
+                                     "--socket", state / "events.sock", "--profile", "tiny", "--http"])
+        stack.callback(stop, observer)
+        ready(state, daemon, observer)
+        status, records = state / "status.json", state / "records.json"
+        for addr in DNS:
+            with as_second():
+                udp(as_client, addr)
+        first = checked(status, lambda s: s["stats"]["flows"] >= 2, daemon, observer)
+        rows = json.loads(records.read_bytes())["rows"]
+        assert first["stats"]["known"] == first["stats"]["flows"] == 2, (first, rows)
+        assert first["stats"]["packets"] == "4", first
+        assert first["health"]["started"] == 2, first
+        assert len(rows) == 2 and {r["dst"] for r in rows} == set(DNS), rows
+        for r in rows:
+            assert r["id"] == DNS[r["dst"]] and r["ifindex"] == lan and r["client"] == CLIENT, r
+            assert int(r["up_bytes"]) == int(r["down_bytes"]) == 14 + 20 + 8 + 30, r
+        assert first["stats"]["up_bytes"] == first["stats"]["down_bytes"] == "144", first
+        # A fresh client on the other LAN, then an HTTP request forwarded
+        # back across both hooks. Only the original client sends a sample.
+        with tcp(as_second, 80, REQUEST, "198.51.100.1"):
+            pass
+        with as_client(), tcp(as_second, 443, client_hello("api.github.com"), CLIENT):
+            pass
+        final = checked(status, lambda s: s["stats"]["flows"] >= 4, daemon, observer)
+        rows = json.loads(records.read_bytes())["rows"]
+        assert final["stats"]["known"] == final["stats"]["flows"] == 4, (final, rows)
+        assert final["stats"]["rejected"] == final["stats"]["dropped"] == 0, final
+        assert {r["ifindex"] for r in final["devices"]} == {lan, iot}, final
+        assert len(rows) == 4, rows
+        for r in rows:
+            if r["proto"] == "tcp":
+                assert r["ifindex"] == iot and r["client"] == "198.51.100.2", r
+                assert r["host"] == "api.github.com" and r["id"] == 1001, r
+                assert int(r["up_bytes"]) > 0 and int(r["down_bytes"]) > 0, r
+        print("TCX two routed LANs passed: exact UDP packet/byte totals, TCP/HTTP/TLS, both directions")
+
+
 def main():
     if not __debug__:
         raise SystemExit("assertions must be enabled")
@@ -363,6 +455,10 @@ def main():
     for path in (OBSERVER, OBJECT, DAEMON, RULES):
         if not path.is_file():
             raise SystemExit(f"missing build input: {path}")
+    with tempfile.TemporaryDirectory(prefix="fl-multi-") as td:
+        verify_routed(Path(td) / "multi")
+        if sys.argv[1:] == ["--multi"]:
+            return
     with network(dual_stack=True) as as_client, tempfile.TemporaryDirectory(prefix="fl-tcx-") as td:
         verify_timing(Path(td) / "timing", as_client)
         if sys.argv[1:] == ["--timing"]:

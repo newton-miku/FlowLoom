@@ -17,7 +17,7 @@ else
 all: $(OBSERVER_BIN)
 endif
 
-$(OBSERVER_BIN): flowloom_observer.c abi.h event_abi.h delivery.h
+$(OBSERVER_BIN): flowloom_observer.c abi.h interfaces.h event_abi.h delivery.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LIBBPF_CFLAGS) flowloom_observer.c -o $@ $(LDFLAGS) $(LIBBPF_LIBS)
 
 $(BPF_OBJECT): observe.bpf.c abi.h

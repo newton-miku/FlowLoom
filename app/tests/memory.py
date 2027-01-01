@@ -71,14 +71,15 @@ def map_bytes(pid):
     return sum(maps.values())
 
 
-def measure(profile, observer):
+def measure(profile, observer, detail_rows):
     slots, samples, budget = PROFILES[profile]
     with tempfile.TemporaryDirectory(prefix="fl-mem-") as td, ExitStack() as stack:
         state = Path(td) / "state"
         endpoint = state / "events.sock"
         daemon = subprocess.Popen([ROOT / "app/flowloomd", "--profile", profile,
                                    "--rules", ROOT / "engine/build/services.flr",
-                                   "--state-dir", state, "--interface", "lan", "--learning"])
+                                   "--state-dir", state, "--interface", "lan", "--learning",
+                                   "--detail-rows", detail_rows])
         stack.callback(stop, daemon)
         procs = [daemon]
         wait_for(state, procs, lambda s: s["profile"] == profile and s["rules"]["count"] > 0)
@@ -110,11 +111,14 @@ def measure(profile, observer):
         stats = status["stats"]
         assert stats["flows"] == stats["known"] == 2 * slots and not stats["rejected"], stats
         assert stats["evicted"] >= slots and stats["sample_full"] >= 1, stats
+        capacity = status["detail_capacity"]
+        assert status["detail_count"] == min(capacity, 2 * slots)
         details = json.loads((state / "records.json").read_bytes())
         assert len(details["rows"]) == 256 and details["evicted"] == 2 * slots - 256
         loaded = counters(daemon.pid)
         assert 0 < loaded["Rss"] <= budget, (profile, loaded, budget)
         result = dict(profile=profile, finals=stats["flows"], sample_full=stats["sample_full"],
+                      detail_capacity=capacity, detail_count=status["detail_count"],
                       idle_rss_kib=idle["Rss"], loaded_rss_kib=loaded["Rss"],
                       daemon_pss_kib=loaded["Pss"], daemon_hwm_kib=loaded["VmHWM"])
         if observer:
@@ -133,10 +137,11 @@ def summary(path):
     print("### Memory with TCX attached")
     print("\nLinux runner with synthetic daemon input and an idle observer. "
           "RSS includes shared pages. Map estimates are separate.\n")
-    print("| Profile | Final events | Daemon RSS (KiB) | Observer RSS (KiB) | BPF memlock (bytes) |")
-    print("| --- | ---: | ---: | ---: | ---: |")
+    print("| Profile | Final events | Rows / capacity | Daemon RSS (KiB) | Observer RSS (KiB) | BPF memlock (bytes) |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
     for r in rows:
-        print("| {profile} | {finals:,} | {loaded_rss_kib:,} | {observer_rss_kib:,} | "
+        print("| {profile} | {finals:,} | {detail_count:,} / {detail_capacity:,} | "
+              "{loaded_rss_kib:,} | {observer_rss_kib:,} | "
               "{map_bytes:,} |".format(**r))
 
 
@@ -146,10 +151,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--observer", action="store_true", help="attach real TCX in a fresh namespace")
     parser.add_argument("--profile", choices=PROFILES, action="append")
+    parser.add_argument("--detail-rows", choices=["auto", *(str(256 << n) for n in range(7))],
+                        help="default: fixed 256 rows, use auto to measure RAM-based sizing")
     parser.add_argument("--summary", type=Path, help="format a complete --observer JSONL report")
     args = parser.parse_args()
     if args.summary:
-        if args.observer or args.profile:
+        if args.observer or args.profile or args.detail_rows:
             parser.error("--summary only reads a saved report")
         summary(args.summary)
         return
@@ -160,7 +167,7 @@ def main():
         subprocess.run(["ip", "link", "add", "lan", "type", "veth", "peer", "name", "peer"], check=True)
         subprocess.run(["ip", "link", "set", "lan", "up"], check=True)
     for profile in args.profile or PROFILES:
-        measure(profile, args.observer)
+        measure(profile, args.observer, args.detail_rows or "256")
 
 
 if __name__ == "__main__":

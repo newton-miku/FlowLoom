@@ -95,6 +95,54 @@ INLINE int parse(struct __sk_buff *s, int down, struct packet *pkt)
     return k->sport && k->port ? 0 : 1;
 }
 
+/* A packet routed between two observed LANs crosses both TCX links. Count
+ * it once on ingress. Only bind a reply to another LAN after its forwarding
+ * egress was actually observed, never on a matching reverse tuple alone. */
+INLINE int forwarded(struct __sk_buff *s, const struct fl_options *opt,
+                     const struct fl_key *k)
+{
+    fl_u32 from = s->ingress_ifindex;
+    if (from == k->ifindex || !fl_lan_slot(opt, from)) return 0;
+    unsigned peer = fl_lan_slot(opt, k->ifindex);
+    if (!peer) return 0;
+    struct fl_key original;
+    fl_reverse(&original, k, from);
+    struct fl_meter *owner = lookup(&meters_v2, &original);
+    if (owner) {
+        lock(&owner->lock);
+        fl_set_peer(owner, peer);
+        unlock(&owner->lock);
+    }
+    return 1;
+}
+
+INLINE int reply_on(const struct fl_key *k, fl_u32 idx, unsigned peer, fl_u64 now)
+{
+    if (!idx || idx == k->ifindex) return 0;
+    struct fl_key r;
+    fl_reverse(&r, k, idx);
+    struct fl_meter *m = lookup(&meters_v2, &r);
+    return m && fl_peer(m) == peer && !(k->proto == 17 && now > m->last + 30*FL_SECOND_NS);
+}
+
+INLINE struct fl_meter *find_reply(struct fl_key *k, const struct fl_options *opt, fl_u64 now)
+{
+    unsigned peer = fl_lan_slot(opt, k->ifindex);
+    if (!peer) return 0;
+    fl_u32 idx;
+    if (reply_on(k, opt->interfaces[0], peer, now)) idx = opt->interfaces[0];
+    else if (reply_on(k, opt->interfaces[1], peer, now)) idx = opt->interfaces[1];
+    else if (reply_on(k, opt->interfaces[2], peer, now)) idx = opt->interfaces[2];
+    else if (reply_on(k, opt->interfaces[3], peer, now)) idx = opt->interfaces[3];
+    else return 0;
+    struct fl_key original;
+    fl_reverse(&original, k, idx);
+    struct fl_meter *m = lookup(&meters_v2, &original);
+    if (!m || fl_peer(m) != peer) return 0;
+    *k = original;
+    return m;
+}
+
 INLINE int observe(struct __sk_buff *s, int down)
 {
     fl_u32 zero = 0;
@@ -108,12 +156,21 @@ INLINE int observe(struct __sk_buff *s, int down)
         else h->unsupported++;
         return TCX_NEXT;
     }
+    struct fl_options *opt = lookup(&settings,&zero);
+    if (!opt) return TCX_NEXT;
+    if (down && opt->interfaces[1] && forwarded(s, opt, &pkt.k)) return TCX_NEXT;
+    fl_u64 now = ktime();
+    int syn = !down && (pkt.flags & (SYN|ACK|FIN|RST)) == SYN;
+    struct fl_meter *m = lookup(&meters_v2,&pkt.k);
+    if (!down && !m && !syn && opt->interfaces[1]) {
+        m = find_reply(&pkt.k, opt, now);
+        if (m) down = 1;
+    }
     fl_u32 len = s->len;
     h->packets++;
     if (down) h->down_bytes += len;
     else h->up_bytes += len;
 
-    struct fl_meter *m = lookup(&meters_v2,&pkt.k);
     if (!m) {
         // Only clients initiate an observation. A reply alone cannot create one.
         if (down) return TCX_NEXT;
@@ -122,16 +179,12 @@ INLINE int observe(struct __sk_buff *s, int down)
         m = lookup(&meters_v2,&pkt.k);
         if (!m) { h->table_full++; return TCX_NEXT; }
     }
-    fl_u64 now = ktime();
-    struct fl_options *opt = lookup(&settings,&zero);
-    if (!opt) return TCX_NEXT;
     fl_u32 core = cpu();
     fl_u64 sec = now / FL_SECOND_NS;
     if (sec != h->second) {
         h->second = sec;
         h->bytes = h->starts = 0;
     }
-    int syn = !down && (pkt.flags & (SYN|ACK|FIN|RST)) == SYN;
     fl_u32 take = 0, offset = 0, order = 0;
     fl_u64 cookie = 0, born = 0;
     // The lock covers both directions and all CPUs. No helpers inside it.
@@ -190,7 +243,7 @@ INLINE int observe(struct __sk_buff *s, int down)
             else {
                 take = fl_reserve_prefix(m, h, offset, pkt.size, opt->bytes_per_cpu);
                 if (take) fl_set_sample_end(m, now);
-                order = m->issued;
+                order = fl_issued(m);
                 cookie = m->cookie;
                 born = m->born;
             }

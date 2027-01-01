@@ -7,9 +7,89 @@ to one of `midstream`, `seq_unverified`, `http_disabled`, `no_syn_ack`,
 `no_client_data` and `no_host`. The categories describe what was visible at
 the selected interface within the sample window. Do not add them again to
 the unknown total or infer a protocol from a port number. The counters
-remain available with detail storage disabled.
+remain available with detail storage disabled. Both arrays report `flows`
+and decimal strings `up_bytes` and `down_bytes`. A final verdict contributes
+one flow. Later cumulative meter events contribute the new bytes only.
+The parent totals match `stats.unknown_up_bytes` and
+`stats.unknown_down_bytes`, even when a detail row has been evicted.
 
-`flowloomd` is a bounded local snapshot writer. The Linux observer adapter sends one JSON object per AF_UNIX datagram over a mode-0600 socket. Offline replay uses one JSON object per line. Events use the public ABI fields `abi`, `event`, connection tuple, `cookie`, `born`, and either a bounded hexadecimal `fragment`, cumulative `meter` counters, `final` counters or observer `health`. `flowloomd` parses the event stream, keeps at most 256 detail rows, writes `records.json`, `catalog.json`, `learn.txt` and `status.json` atomically, and does not open a network listener. The LuCI rpcd adapter reads those local files.
+`flowloomd` receives one JSON object per AF_UNIX datagram over a mode-0600
+socket. Offline replay uses one JSON object per line. Events use the public
+ABI fields `abi`, `event`, connection tuple, `cookie`, `born`, and either a
+bounded hexadecimal `fragment`, cumulative `meter` counters, `final` counters
+or observer `health`. The daemon atomically publishes `records.json`,
+`catalog.json`, `learn.txt` and `status.json`. It has no network listener.
+
+## In-memory connection details
+
+Details start disabled. A positive lease lasts at most 604800 seconds.
+The ring is shared by all clients, interfaces and services. A new final
+verdict creates one row while the lease is active. Subsequent meters keep
+its sequence and update bytes in place. The sequence, lease generation,
+tuple, cookie and birth time must still match. Renewing a live lease keeps
+existing rows. Stopping, expiry or critical memory pressure clears the
+rows, invalidates their cursors and releases the allocation.
+
+`--detail-rows` accepts `auto` or a power of two from 256 through 16384.
+Omitting the argument retains the legacy 256-row size. Run
+`flowloomd --l0-info` for the current recommendation, manual ceiling and
+compiled row size. A 504-byte row costs about 126 KiB per 256 rows and
+7.875 MiB at 16384 rows, excluding the rest of the daemon. The recommendation
+starts at 256 and doubles at 192 MiB of total and 48 MiB of available RAM,
+then doubles both thresholds for each successive step. The manual ceiling
+is one step higher, subject to the global limit. Below 32 MiB available
+or with missing RAM data it stays at 256. Below 8 MiB available, collection
+is declined or stopped at the next 30-second check. Allocation failure
+also falls back by powers of two. Inspect `detail_capacity`, `detail_count`,
+`detail_left`, `detail_epoch`, `detail_paging` and `detail_error` in status.
+The error is empty on success, `reduced` on fallback and `memory` if denied.
+
+`records.json` remains a newest-first window of up to 256 entries for
+existing readers. Its `evicted` includes older rows still accessible through
+paging. Pages report only actual ring evictions. Neither value represents
+flow table eviction, which is reported by `stats.evicted`.
+
+### Linux paging
+
+The privileged rpcd adapter calls `flowloomd --records-page --state-dir DIR`.
+The six newline-terminated stdin fields are cursor, limit, scope
+(`all`, `known`, `unknown`), service IDs as CSV, client addresses as CSV,
+and a space-separated search query. Leave optional filters empty. The
+client filter requires `IP@ifindex` for multiple LANs and plain IP for a
+single LAN. The daemon checks the peer UID, lease and pending control files
+over the private `records.sock` AF_UNIX sequenced-packet socket. At most
+four clients may wait and one page is generated per event-loop iteration.
+
+An empty cursor starts with the newest row. An `oldest` cursor starts an
+ascending export. Both pin the highest sequence at the first request.
+Every successful response carries `epoch`, `capacity`, `total` (initial
+unfiltered window size), `evicted`, `rows`, `gap` and `next`. A row's `seq`
+is a decimal string. Continue with the opaque `next` value and unchanged
+filters until it is empty. A page may contain no matches and still have a
+cursor. One call scans at most 512 rows and returns at most 64 rows or
+64 KiB. Byte totals may advance between pages. New arrivals never expand
+an export. An overwritten unread row returns `error=gap`, a stale lease
+returns `error=expired` and invalid requests return `error=invalid`.
+Discard a partial export on error.
+
+On Linux, run `python3 -B app/tests/pages.py app/flowloomd` from the
+repository root to exercise both traversal orders, gaps, filtering and
+expiry. The auto-sizing case fills the active ring with IPv6 connections,
+253-character hostnames and 64-bit counters. It reports the daemon's
+peak resident size and the largest page returned. For a separate stress
+test that also fills the flow and sample tables, run
+`python3 -B app/tests/memory.py --profile small --detail-rows auto`.
+The memory harness defaults to 256 rows to preserve its baseline. It
+reports actual usage and capacity independently of the 256-row
+compatibility snapshot. Add `--observer` in a disposable test environment
+with the privileges and [TCX prerequisites](../observer/README.md).
+
+During an upgrade, a one-use administrator-provided `detail.restore`
+snapshot can restore display rows for the remaining lease. Version 1
+uses the existing fourteen-column TSV and lacks an interface ID. Multi-LAN
+mode discards it in full. Successful restoration uses a new epoch, keeps
+the original deadline, preserves only the newest rows that fit and never
+injects old counters into the live flow table.
 
 ## Device identity mapping
 
@@ -27,6 +107,12 @@ The privileged management adapter must match the nonempty `device_epoch` in
 monotonic time in nanoseconds and the daemon PID. Labels are assigned in order
 of first sighting and apply to one address for one run. A physical device can
 have multiple addresses.
+
+With several LANs, the header lists the comma-separated interfaces. Each
+device row adds a third column containing its numeric ifindex. The matching
+status device and connection detail include the same `ifindex`. Equal
+addresses on different LANs therefore have distinct identities. The
+single-interface layout is unchanged.
 
 The daemon atomically replaces the mapping at startup and on the next snapshot
 after new addresses appear. A write failure leaves traffic accounting running.

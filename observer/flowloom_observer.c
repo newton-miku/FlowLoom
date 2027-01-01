@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "event_abi.h"
 #include "delivery.h"
+#include "interfaces.h"
 
 #define BATCH 64u
 #define TICK_NS FL_SECOND_NS
@@ -39,7 +40,10 @@ struct observer {
     const char *socket_path;
     struct bpf_object *obj;
     struct ring_buffer *ring;
-    struct bpf_link *ingress, *egress;
+    struct bpf_link *links[2 * FL_INTERFACES];
+    unsigned nlinks;
+    struct fl_interfaces interfaces;
+    fl_u32 indices[FL_INTERFACES];
     int sock, cpus, meters, health, observe, batch, congested;
     struct fl_health *per_cpu;
     struct delivery *sent;
@@ -217,7 +221,7 @@ static int send_meter(struct observer *o, const struct fl_key *k,
     if (n < 0 || (size_t)n >= sizeof(line)) return 0;
     int more = snprintf(line + n, sizeof(line) - n,
         "\"up_bytes\":%llu,\"down_bytes\":%llu,\"issued\":%u,\"flags\":%u}",
-        m->up_bytes, m->down_bytes, m->issued, m->flags);
+        m->up_bytes, m->down_bytes, fl_issued(m), m->flags);
     if (more < 0 || (size_t)n + more >= sizeof(line)) return 0;
     return deliver(o, line, (size_t)n + more, 1);
 }
@@ -307,7 +311,7 @@ static struct bpf_map *checked_map(struct bpf_object *obj, const char *name,
     return map;
 }
 
-static int attach(struct observer *o, const char *object, int ifindex, int http)
+static int attach(struct observer *o, const char *object, int http)
 {
     o->obj = bpf_object__open_file(object, NULL);
     if (!o->obj) { fprintf(stderr, "observer: BPF open failed\n"); return -1; }
@@ -331,14 +335,19 @@ static int attach(struct observer *o, const char *object, int ifindex, int http)
         .starts_per_cpu = o->observe ? o->profile->starts : 0,
         .bytes_per_cpu = o->observe ? o->profile->bytes : 0,
     };
+    memcpy(options.interfaces, o->indices, sizeof(options.interfaces));
     if (bpf_map_update_elem(bpf_map__fd(settings), &zero, &options, BPF_ANY)) return -1;
     o->ring = ring_buffer__new(bpf_map__fd(events), send_fragment, o, NULL);
     if (!o->ring) return -1;
     struct bpf_tcx_opts opts = {.sz = sizeof(opts)};
-    o->ingress = bpf_program__attach_tcx(in, ifindex, &opts);
-    if (!o->ingress) return -1;
-    o->egress = bpf_program__attach_tcx(out, ifindex, &opts);
-    return o->egress ? 0 : -1;
+    for (unsigned i = 0; i < o->interfaces.count; ++i) {
+        for (unsigned d = 0; d < 2; ++d) {
+            struct bpf_link *link = bpf_program__attach_tcx(d ? out : in, (int)o->indices[i], &opts);
+            if (!link) return -1;
+            o->links[o->nlinks++] = link;
+        }
+    }
+    return 0;
 }
 
 static int run(struct observer *o)
@@ -347,6 +356,11 @@ static int run(struct observer *o)
     while (!stop) {
         fl_u64 now = mono_ns();
         if (now >= next) {
+            for (unsigned i = 0; i < o->interfaces.count; ++i)
+                if (if_nametoindex(o->interfaces.names[i]) != o->indices[i]) {
+                    fprintf(stderr, "observer: LAN interface changed, closing all links\n");
+                    return 1;
+                }
             // Drain ready fragments before finalizing any generation.
             if (ring_buffer__consume(o->ring) < 0 || send_health(o, now) ||
                 publish_meters(o, now)) { perror("observer: tick"); return 1; }
@@ -365,7 +379,7 @@ static int run(struct observer *o)
 
 static void usage(const char *name)
 {
-    fprintf(stderr, "usage: %s --object observe.bpf.o --interface br-lan "
+    fprintf(stderr, "usage: %s --object observe.bpf.o --interface br-lan[,br-iot,...] "
                     "[--socket PATH] [--mode observe|count] [--http] "
                     "[--profile tiny|small|medium|large]\n", name);
 }
@@ -383,7 +397,7 @@ int main(int argc, char **argv)
         if (++i == argc || !argv[i][0]) goto invalid;
         const char *v = argv[i];
         if (!strcmp(arg, "--object")) object = v;
-        else if (!strcmp(arg, "--interface")) iface = v;
+        else if (!strcmp(arg, "--interface") && !iface) iface = v;
         else if (!strcmp(arg, "--socket")) o.socket_path = v;
         else if (!strcmp(arg, "--mode")) {
             if (!strcmp(v, "observe")) o.observe = 1;
@@ -396,9 +410,13 @@ int main(int argc, char **argv)
             o.profile = &profiles[j];
         } else goto invalid;
     }
-    if (!object || !iface) goto invalid;
-    unsigned ifindex = if_nametoindex(iface);
-    if (!ifindex) { perror("if_nametoindex"); return 1; }
+    if (!object || !iface || !fl_interfaces_parse(&o.interfaces, iface)) goto invalid;
+    for (unsigned i = 0; i < o.interfaces.count; ++i) {
+        o.indices[i] = if_nametoindex(o.interfaces.names[i]);
+        if (!o.indices[i]) { perror("if_nametoindex"); return 1; }
+        for (unsigned j = 0; j < i; ++j)
+            if (o.indices[i] == o.indices[j]) goto invalid;
+    }
     o.cpus = libbpf_num_possible_cpus();
     if (o.cpus <= 0 || !(o.per_cpu = calloc((size_t)o.cpus, sizeof(*o.per_cpu))) ||
         !(o.sent = calloc(o.profile->slots * 2u, sizeof(*o.sent)))) {
@@ -411,13 +429,12 @@ int main(int argc, char **argv)
         else perror(o.socket_path);
         goto cleanup;
     }
-    if (attach(&o, object, (int)ifindex, http)) {
+    if (attach(&o, object, http)) {
         fprintf(stderr, "observer: TCX initialization failed\n"); goto cleanup;
     }
     result = run(&o);
 cleanup:
-    if (o.egress) bpf_link__destroy(o.egress);
-    if (o.ingress) bpf_link__destroy(o.ingress);
+    while (o.nlinks) bpf_link__destroy(o.links[--o.nlinks]);
     if (o.ring) ring_buffer__free(o.ring);
     if (o.obj) bpf_object__close(o.obj);
     if (o.sock >= 0) close(o.sock);
