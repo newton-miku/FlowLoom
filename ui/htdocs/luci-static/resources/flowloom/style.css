@@ -282,19 +282,24 @@
 .fl-shell .fl-link:hover { text-decoration: underline; }
 .fl-native .fl-footer { color: var(--fl-muted); background: var(--fl-card); border-radius: var(--fl-radius-card); }
 .fl-dashboard-counts b, .fl-rank-row > strong, .fl-metric strong { font-variant-numeric: tabular-nums; }
-/* Independent physical totals. Keep the collapsed header at the same height
- * across polling, first samples and firmware without hardware counters. */
-.fl-shell .fl-wan { padding-block: 12px; font-variant-numeric: tabular-nums; }
-.fl-shell .fl-wan summary {
-  display: grid; grid-template-columns: minmax(184px, 1fr) minmax(292px, 1.6fr) minmax(166px, 1fr) 14px;
-  align-items: center; gap: 12px; list-style: none; cursor: pointer; min-height: 44px;
+/* The four columns line up with the metrics above. Keep firmware summary
+ * markers and button decorations out of the grid, including when expanded. */
+.fl-root .fl-shell .fl-wan { padding: 0; font-variant-numeric: tabular-nums; }
+.fl-root .fl-shell button.fl-wan-toggle {
+  appearance: none; border: 0 !important; box-shadow: none !important; background: transparent !important;
+  border-radius: inherit; color: inherit; font: inherit; text-align: start; text-transform: none;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 16px;
+  width: 100%; height: auto; min-height: 44px; padding: 12px 0; margin: 0; position: relative;
 }
-.fl-wan summary::-webkit-details-marker { display: none; }
-.fl-wan summary::after {
-  content: ""; width: 8px; height: 8px; border: solid var(--fl-muted);
-  border-width: 0 2px 2px 0; transform: rotate(45deg); justify-self: center;
+.fl-root .fl-shell .fl-wan-toggle::before, .fl-root .fl-shell .fl-wan-toggle::after { content: none !important; }
+.fl-wan-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fl-wan-heading b { flex: none; }
+.fl-wan-chevron {
+  position: absolute; right: 21px; top: 50%; width: 8px; height: 8px; border: solid var(--fl-muted);
+  border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg);
 }
-.fl-wan[open] summary::after { transform: rotate(225deg); }
+.fl-wan-toggle[aria-expanded="true"] .fl-wan-chevron { transform: translateY(-30%) rotate(225deg); }
+.fl-wan-toggle:hover .fl-wan-chevron { border-color: var(--fl-primary); }
 .fl-wan-time, .fl-wan-note, .fl-wan-number, .fl-wan-rows, .fl-dns-values span, .fl-update-meta span {
   color: var(--fl-muted); font-size: 12px; line-height: 18px; min-width: 0;
 }
@@ -302,15 +307,25 @@
   display: block; color: var(--fl-ink); font-size: 15px; font-weight: 650; line-height: 24px;
   min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.fl-wan-time > span { display: block; min-height: 18px; }
-.fl-wan-note { text-align: right; overflow-wrap: anywhere; }
-.fl-wan-numbers, .fl-wan-rows > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; }
-.fl-wan-numbers .down b { color: var(--fl-download); }
-.fl-wan-numbers .up b { color: var(--fl-upload); }
-.fl-wan-rows > div { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--fl-line); }
+.fl-wan-time { padding-left: 18px; }
+.fl-wan-period, .fl-wan-heading .fl-wan-note {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px;
+}
+.fl-wan-number { border-left: 1px solid var(--fl-line); padding-left: 17px; }
+.fl-wan-number b { font-size: 19px; height: 26px; line-height: 26px; }
+.fl-wan-number b small { font-size: 12px; font-weight: 550; line-height: 1; }
+.fl-wan-number.down b { color: var(--fl-download); }
+.fl-wan-number.up b { color: var(--fl-upload); }
+.fl-wan-rows > div {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px;
+  padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--fl-line);
+}
 .fl-wan-rows b { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .fl-shell .fl-wan p, .fl-shell .fl-dns p { margin: 14px 0 0; color: var(--fl-muted); font-size: 12px; line-height: 20px; }
 .fl-wan b .fl-placeholder, .fl-dns b .fl-placeholder { margin-top: 4px; }
+.fl-shell [data-fl-wan-detail][hidden] { display: none !important; }
+.fl-shell [data-fl-wan-detail] { padding: 0 18px 14px; }
+.fl-wan-rows > div:first-child { margin: 0; }
 .fl-dns-values, .fl-update-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .fl-dns-values > div { min-width: 0; }
 .fl-dns-values b { font-size: 17px; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -324,17 +339,24 @@
 .fl-shell [data-fl-update-status] { min-width: 0; font-size: 13px; line-height: 20px; flex: 1; overflow-wrap: anywhere; }
 .fl-shell [data-fl-update-status].warn, .fl-shell .fl-wan-note.warn { color: var(--fl-warn); }
 @container flowloom (max-width: 870px) {
-  .fl-shell .fl-wan summary { grid-template-columns: minmax(0, 1fr) minmax(248px, 1.4fr) 14px; gap: 6px 10px; }
-  .fl-wan-note { grid-column: 1 / 3; grid-row: 2; text-align: left; min-height: 18px; }
+  .fl-root .fl-shell button.fl-wan-toggle { grid-template-columns: minmax(204px, 1.8fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .fl-wan-number { padding-left: 11px; }
+  .fl-wan-number b { font-size: 17px; }
   .fl-update-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .fl-shell [data-fl-update-status] { min-height: 20px; }
   .fl-update-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container flowloom (max-width: 640px) {
+  .fl-root .fl-shell button.fl-wan-toggle {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 14px; gap: 10px 4px;
+  }
+  .fl-wan-time { grid-column: 1 / -1; padding: 0 24px 0 0; }
+  .fl-wan-chevron { top: 33px; right: 16px; }
+  .fl-wan-number.total { padding-left: 0; border: 0; }
+  .fl-wan-number b { font-size: clamp(14px, 4.5cqi, 17px); }
+  .fl-shell [data-fl-wan-detail] { padding-inline: 14px; }
+}
 @container flowloom (max-width: 560px) {
-  .fl-shell .fl-wan summary { grid-template-columns: minmax(0, 1fr) 14px; gap: 8px; }
-  .fl-wan-note { grid-row: 3; }
-  .fl-wan-numbers { grid-column: 1 / 3; grid-row: 2; }
-  .fl-wan-number b { font-size: 14px; }
   .fl-update-actions, .fl-dns-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fl-shell .fl-update-actions .fl-button { padding-inline: 4px; }
   .fl-shell [data-fl-update-status] { min-height: 40px; }

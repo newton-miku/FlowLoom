@@ -249,7 +249,7 @@
     this.ruleCategory = 'all'; this.ruleSearch = '';
     this.ruleInfo = null; this.ruleReadAt = 0; this.rulePoll = null;
     this.rulePending = ''; this.ruleError = ''; this.ruleEpoch = 0;
-    this.wan = null; this.wanReadAt = 0;
+    this.wan = null; this.wanReadAt = 0; this.wanOpen = false;
     this.interfaces = {}; this.observers = null;
     this.captureDraft = {}; this.saving = false;
     this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, deviceInfo: {}, notice: '', loading: true, selectedDeviceKey: '', detailContext: null };
@@ -317,6 +317,13 @@
       var access = e.target.closest && e.target.closest('[data-fl-access]');
       if (access) {
         self.openAccess(access.getAttribute('data-fl-access'), access.getAttribute('data-fl-access-key'));
+        return;
+      }
+      var wanToggle = e.target.closest && e.target.closest('[data-fl-wan-toggle]');
+      if (wanToggle) {
+        self.wanOpen = !self.wanOpen;
+        wanToggle.setAttribute('aria-expanded', String(self.wanOpen));
+        wanToggle.nextElementSibling.hidden = !self.wanOpen;
         return;
       }
       var close = e.target.closest && e.target.closest('[data-fl-access-close]');
@@ -437,6 +444,7 @@
     var fn = this.api[name]; if (typeof fn !== 'function') return Promise.resolve({});
     try { return Promise.resolve(fn.apply(this.api, args || [])); } catch (e) { return Promise.reject(e); }
   };
+
   // Only one private read is active at a time. Releasing an export also
   // clears its accumulated rows while an outstanding RPC is still pending.
   App.prototype.cancelPages = function () {
@@ -1436,9 +1444,7 @@
     var ruleAction = focused && focused.matches && focused.matches('[data-fl-action^="rule-"]') &&
       focused.getAttribute('data-fl-action');
     var restoreUpdate = focused && focused.matches && focused.matches('[data-fl-update-status]');
-    var wanDetails = this.root.querySelector && this.root.querySelector('[data-fl-wan-ports]');
-    var wanOpen = wanDetails && wanDetails.open;
-    var wanFocus = focused && focused.matches && focused.matches('[data-fl-wan-ports] summary');
+    var wanFocus = focused && focused.matches && focused.matches('[data-fl-wan-toggle]');
     var gapList = this.root.querySelector && this.root.querySelector('[data-fl-gaps]');
     var gapScroll = gapList ? gapList.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
@@ -1452,9 +1458,8 @@
       (readonly ? '只读会话 · ' : '') + '快照年龄 ' + esc(duration(s.age)) + '</div></div>';
     if (this.state.tab === 'overview') {
       this.bindChart(restoreChart);
-      var ports = this.root.querySelector && this.root.querySelector('[data-fl-wan-ports]');
-      if (ports && wanOpen) ports.open = true;
-      if (ports && wanFocus) ports.querySelector('summary').focus({ preventScroll: true });
+      var wanToggle = wanFocus && this.root.querySelector('[data-fl-wan-toggle]');
+      if (wanToggle) wanToggle.focus({ preventScroll: true });
     }
     if (this.state.tab === 'services' && this.root.querySelector) {
       this.filterDeviceList();
@@ -1876,7 +1881,7 @@
     var status = !w.supported || failed ? (w.failed || failed ? '暂时无法读取' : '当前版本不可用') :
       !pair ? (w.running === false ? '采样未运行' : '等待有效样本') :
       [day, clock(w.day_since_hm) + ' – ' + clock(w.last_hm)].filter(Boolean).join(' · ');
-    var title = pair && marks.length ? marks.join(' · ') : '独立参考，不计入识别率';
+    var title = pair && marks.length ? marks.join(' · ') : '独立参考';
     var ports = pair && Array.isArray(w.ports) ? w.ports.filter(function (port) {
       return port && validIface(port.name);
     }) : [];
@@ -1897,17 +1902,25 @@
         trafficValue(cumulative.down) + '</span><span>上传 ' + trafficValue(cumulative.up) + '</span></div>';
     }
     var detail = '<div class="fl-wan-rows">' + extra + '</div>' +
+      (pair && marks.length > 1 ? '<p class="fl-wan-note warn">' + esc(title) + '</p>' : '') +
       '<p>按路由器当地时间统计外网端口，可能包含硬件加速流量。独立参考，不计入应用流量和识别率。' +
       (w.degraded ? '部分数据来自系统接口计数，可能遗漏硬件转发流量。' : '') + '</p>';
     var values = [['合计', 'total'], ['下载', 'down'], ['上传', 'up']].map(function (row) {
+      var value = trafficValue(pair ? pair[row[1]] : null);
+      var amount = esc(value).replace(/ ([A-Za-z]+)$/, ' <small>$1</small>');
       return '<span class="fl-wan-number ' + row[1] + '">' + row[0] +
-        '<b>' + (loading ? skeleton() : trafficValue(pair ? pair[row[1]] : null)) + '</b></span>';
+        '<b title="' + esc(value) + '">' + (loading ? skeleton() : amount) + '</b></span>';
     }).join('');
-    return '<details data-fl-wan-ports class="fl-card fl-wan"><summary><span class="fl-wan-time">' +
-      '<b>今日 WAN 流量</b><span>' + (loading ? skeleton() : esc(status)) + '</span></span>' +
-      '<span class="fl-wan-numbers">' + values + '</span>' +
-      '<span class="fl-wan-note' + (pair && marks.length ? ' warn' : '') + '">' +
-      (loading ? skeleton() : esc(title)) + '</span></summary>' + detail + '</details>';
+    // LuCI themes add decorations to summary elements. Keep the only
+    // disclosure indicator outside the grid and let a native button handle keys.
+    return '<section data-fl-wan-ports class="fl-card fl-wan">' +
+      '<button type="button" class="fl-wan-toggle" data-fl-wan-toggle aria-expanded="' + this.wanOpen + '" ' +
+      'aria-controls="flowloom-wan-detail"><span class="fl-wan-time"><span class="fl-wan-heading">' +
+      '<b>今日 WAN 流量</b><span class="fl-wan-note' + (pair && marks.length ? ' warn' : '') +
+      '" title="' + esc(title) + '">' + (loading ? skeleton() : esc(title)) + '</span></span>' +
+      '<span class="fl-wan-period">' + (loading ? skeleton() : esc(status)) + '</span></span>' +
+      values + '<span class="fl-wan-chevron" aria-hidden="true"></span></button>' +
+      '<div id="flowloom-wan-detail" data-fl-wan-detail' + (this.wanOpen ? '' : ' hidden') + '>' + detail + '</div></section>';
   };
   App.prototype.dashboardStatus = function (s, traffic) {
     var recognized = traffic && traffic.matched && traffic.unknown != null ?

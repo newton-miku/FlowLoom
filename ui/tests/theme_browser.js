@@ -120,7 +120,8 @@ async function captureFocus(page) {
 
 async function test(browser, width, scheme) {
   const dark = scheme === 'dark', frame = width + '-' + scheme;
-  const page = await browser.newPage({ viewport: { width, height: 920 }, colorScheme: scheme, offline: true });
+  const page = await browser.newPage({ viewport: { width, height: 920 }, colorScheme: scheme,
+    deviceScaleFactor: width === 2560 ? 1.5 : 1, offline: true });
   page.setDefaultTimeout(4000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -190,8 +191,35 @@ async function test(browser, width, scheme) {
     assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth), '2px');
     if (tab === 'overview') {
       const ports = page.locator('[data-fl-wan-ports]');
-      assert.match(await ports.locator('summary').innerText(), /09:45 – 11:49/);
-      await ports.locator('summary').focus();
+      const toggle = ports.locator('[data-fl-wan-toggle]'), detail = ports.locator('[data-fl-wan-detail]');
+      const host = await page.addStyleTag({ content: `
+        .fl-wan:is(details) { margin: 8px 0 !important; box-shadow: inset 1px 1px red !important; }
+        .fl-wan summary::before, .fl-wan button::before { content: '›' !important; }
+        .fl-wan summary::after, .fl-wan button::after { content: '›' !important; }
+      ` });
+      assert.equal(await ports.locator('summary, details').count(), 0);
+      assert.match(await toggle.innerText(), /09:45 – 11:49/);
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await detail.isVisible(), false);
+      assert.equal(await toggle.getAttribute('aria-controls'), await detail.getAttribute('id'));
+      const layout = await ports.evaluate(node => {
+        const header = node.querySelector('button');
+        const rect = el => el.getBoundingClientRect();
+        const columns = node.querySelectorAll('.fl-wan-heading, .fl-wan-number b');
+        const metrics = [...document.querySelectorAll('.fl-metric-label')];
+        return {
+          aligned: metrics.every((el, i) => Math.abs(rect(el).left - rect(columns[i]).left) < 2),
+          height: rect(node).height, note: rect(node.querySelector('.fl-wan-note')).height,
+          arrows: node.querySelectorAll('.fl-wan-chevron').length,
+          markers: ['::before', '::after'].map(part => getComputedStyle(header, part).content)
+        };
+      });
+      assert.equal(layout.arrows, 1);
+      assert.deepEqual(layout.markers, ['none', 'none']);
+      assert.ok(layout.height <= (width >= 870 ? 76 : 126) && layout.note <= 20, JSON.stringify(layout));
+      if (width >= 1440) assert.equal(layout.aligned, true, JSON.stringify(layout));
+      assert.deepEqual(await check(page, name + '-host'), cards, name + ' firmware overrides');
+      await toggle.focus();
       await page.keyboard.press('Enter');
       assert.match(await ports.innerText(), /lan4/);
       assert.match(await ports.innerText(), /交换芯片/);
@@ -199,9 +227,15 @@ async function test(browser, width, scheme) {
       assert.deepEqual(await ports.locator('b').evaluateAll(nodes => nodes
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.innerText)), [], name + ' WAN labels');
       await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());
-      assert.ok(await ports.evaluate(node => node.open && node.querySelector('summary') === document.activeElement));
+      assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(await detail.isVisible(), true);
+      if (screenshots) await ports.screenshot({ path: path.join(screenshots, name + '-wan.png') });
       await check(page, name + '-ports');
       await page.keyboard.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await detail.isVisible(), false);
+      await host.evaluate(node => node.remove());
       assert.deepEqual(await check(page, name + '-collapsed'), cards, name + ' WAN collapse');
       const plot = page.locator('[data-fl-chart]');
       const length = Number(await plot.getAttribute('aria-valuemax'));
@@ -300,7 +334,7 @@ async function test(browser, width, scheme) {
   const browser = await chromium.launch({ headless: true, executablePath,
     args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'] });
   try {
-    for (const width of [390, 1440, 320])
+    for (const width of [390, 1440, 320, 2560])
       for (const scheme of ['light', 'dark']) await test(browser, width, scheme);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
