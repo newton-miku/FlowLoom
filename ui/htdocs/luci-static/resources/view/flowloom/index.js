@@ -17,9 +17,11 @@ function luciMethod(name, params) {
 }
 
 var api = {
-  status: method('status'), interfaces: luciMethod('getNetworkDevices'), devices: method('devices'), catalog: method('catalog'), records: method('records'),
+  status: method('status'), observerInterfaces: method('interfaces'), interfaces: luciMethod('getNetworkDevices'),
+  devices: method('devices'), catalog: method('catalog'), records: method('records'),
+  records_page: method('records_page', [ 'cursor', 'limit', 'scope', 'ids', 'clients', 'query' ]),
   settings: method('settings'), policy: method('policy'),
-  configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http' ]),
+  configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http', 'detail_rows' ]),
   detail: method('detail', [ 'seconds' ]), route: method('route', [ 'action', 'config' ])
 };
 

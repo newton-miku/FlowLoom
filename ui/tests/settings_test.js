@@ -164,6 +164,96 @@ async function capture() {
   denied.app.destroy();
 }
 
+async function interfacesAndCapacity() {
+  const { app, root, api, writes, current, change, listeners } = mount('capture');
+  const topology = { max: 4, recommended: ['br-lan', 'br-iot'], warning: '', conflicts: [['br-lan', 'lan1']],
+    devices: [
+      { name: 'br-lan', role: 'lan', kind: 'bridge', up: true, members: ['lan1', 'lan2'] },
+      { name: 'lan1', role: 'lan', kind: 'port', up: true },
+      { name: 'br-iot', role: 'lan', kind: 'bridge', up: true },
+      { name: 'wan0', role: 'wan', blocked: '外网接口' },
+      { name: 'custom0', role: 'unknown' }, { name: 'lan2', role: 'lan', single_only: true },
+      { name: 'lan3', role: 'lan', up: false }, { name: 'lan4', role: 'lan' }, { name: 'lan5', role: 'lan' }
+    ] };
+  const l0 = { recommended: 512, max: 1024, row_bytes: 384, available_kib: 64000, total_kib: 256000 };
+  Object.assign(current, { interface_default: true, interface: '', detail_rows: 'auto', l0 });
+  api.observerInterfaces = () => topology;
+  api.status = () => ({ online: true, detail_left: 0, detail_capacity: 256 });
+  api.policy = () => ({ installed: true });
+  api.configure = (...args) => {
+    writes.push(args);
+    [current.enabled, current.interface, current.profile, current.mode, current.learning, current.http, current.detail_rows] = args;
+    current.interface_default = false;
+    return { ok: true };
+  };
+  const toggle = (value, checked) => listeners.change({ target: {
+    matches: sel => sel === '[data-fl-observer]', value, checked
+  } });
+  await flush();
+  await app.refresh();
+  assert.match(root.innerHTML, /value="br-lan" checked/);
+  assert.match(root.innerHTML, /value="br-iot" checked/);
+  assert.match(root.innerHTML, /覆盖 lan1、lan2/);
+  assert.match(root.innerHTML, /与 br-lan 冲突/);
+  assert.match(root.innerHTML, /value="wan0" disabled/);
+  assert.match(root.innerHTML, /外网接口/);
+  assert.match(root.innerHTML, /value="custom0" disabled/);
+  assert.match(root.innerHTML, /value="lan2" disabled/);
+  assert.match(root.innerHTML, /data-fl-learning[^>]* disabled>/);
+  assert.match(root.innerHTML, /自动 · 推荐 512 条/);
+  assert.match(root.innerHTML, /512 条<\/b><span>计划容量/);
+  assert.match(root.innerHTML, /192 KiB/);
+  assert.doesNotMatch(root.innerHTML, /value="2048"/);
+  assert.equal(writes.length, 0);
+  toggle('br-iot', false);
+  assert.match(app.capture(), /data-fl-learning[^>]* checked>/);
+  toggle('br-iot', true);
+  assert.deepEqual(Object.keys(app.captureDraft), []);
+  for (const invalid of ['br-lan,lan1', 'br-lan,wan0', 'missing', 'custom0,br-lan', 'lan2,lan3',
+    'br-lan,br-iot,lan3,lan4,lan5', 'br-iot,br-iot']) {
+    change('interface', invalid);
+    await app.action('configure');
+    assert.equal(writes.length, 0, invalid);
+  }
+  app.action('reset-settings');
+  toggle('lan3', true);
+  toggle('lan4', true);
+  assert.match(app.capture(), /value="lan5" disabled/);
+  change('detail_rows', '2048');
+  await app.action('configure');
+  assert.equal(writes.length, 0);
+  change('detail_rows', '1024');
+  assert.match(app.capture(), /1,024 条<\/b><span>计划容量/);
+  assert.match(app.capture(), /384 KiB/);
+  await app.action('configure');
+  assert.deepEqual(writes, [[true, 'br-lan,br-iot,lan3,lan4', 'large', 'observe', false, false, '1024']]);
+  topology.recommended = ['br-lan'];
+  l0.max = 512;
+  api.status = () => ({ online: true, detail_left: 90, detail_capacity: 512,
+    detail_count: 390, detail_error: 'reduced' });
+  await app.refresh();
+  assert.match(app.capture(), /4 \/ 4/);
+  assert.match(app.capture(), /实际容量 · 已存 390/);
+  assert.match(app.capture(), /降低实际容量/);
+  assert.match(app.capture(), /1,024 条 · 受限/);
+  api.observerInterfaces = () => { throw Error('Offline'); };
+  await app.refresh();
+  change('http', true);
+  await app.action('configure');
+  assert.equal(writes.length, 1);
+  app.action('reset-settings');
+  change('enabled', false);
+  await app.action('configure');
+  assert.equal(writes.at(-1)[0], false);
+  assert.equal(writes.at(-1)[1], 'br-lan,br-iot,lan3,lan4');
+  delete current.interface_default;
+  current.interface = 'br-lan';
+  api.observerInterfaces = () => ({ max: 1, legacy: true });
+  await app.refresh();
+  assert.match(app.capture(), /select data-fl-interface/);
+  app.destroy();
+}
+
 async function rules() {
   const { app, root, reads, elements, listeners } = mount('rules', false);
   assert.match(root.innerHTML, /fl-skeleton/);
@@ -202,6 +292,7 @@ async function rules() {
 
 (async () => {
   await capture();
+  await interfacesAndCapacity();
   await rules();
   console.log('Rules diagnostics, search, interface picker, form state, permissions and refresh passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

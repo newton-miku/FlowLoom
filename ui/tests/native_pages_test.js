@@ -56,5 +56,9 @@ for (const name of names) {
 }
 
 assert.deepEqual(calls.map(x => x.method),
-  ['status', 'getNetworkDevices', 'devices', 'catalog', 'records', 'settings', 'policy', 'configure', 'detail', 'route']);
+  ['status', 'interfaces', 'getNetworkDevices', 'devices', 'catalog', 'records', 'records_page', 'settings', 'policy', 'configure', 'detail', 'route']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'records_page').params),
+  ['cursor', 'limit', 'scope', 'ids', 'clients', 'query']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'configure').params),
+  ['enabled', 'interface', 'profile', 'mode', 'learning', 'http', 'detail_rows']);
 console.log('Native LuCI page factory and six view entry points passed');

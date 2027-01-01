@@ -56,6 +56,18 @@
     return rows.reduce(function (total, row) { return total + Number(row[field]); }, 0);
   }
   var unknownUp = bytes(900.59), unknownDown = bytes(3640.92);
+  function distribute(rows, upload, download) {
+    var total = sum(rows, 'flows'), count = 0;
+    rows.forEach(function (row) {
+      var before = count;
+      count += row.flows;
+      row.up_bytes = String(Math.round(count * upload / total) - Math.round(before * upload / total));
+      row.down_bytes = String(Math.round(count * download / total) - Math.round(before * download / total));
+    });
+  }
+  distribute(reasons, unknownUp, unknownDown);
+  distribute(gaps.slice(0, 4), reasons[1].up_bytes, reasons[1].down_bytes);
+  distribute(gaps.slice(4), reasons[2].up_bytes, reasons[2].down_bytes);
   var up = sum(services, 'up_bytes') + unknownUp;
   var down = sum(services, 'down_bytes') + unknownDown;
   var known = sum(services, 'flows'), unknown = sum(reasons, 'flows');
@@ -205,10 +217,42 @@
   sample(6, '203.0.113.84', 50706, 'tcp', 443, 0, '', 4320, 907, 'budget');
 
   var api = {}, until = Date.now() + 3600 * 1000;
+  var paged = !new URLSearchParams(location.search).has('legacy');
+  if (paged) {
+    Object.assign(data.settings, { interface_default: false, detail_rows: 'auto',
+      l0: { recommended: 1024, max: 2048, row_bytes: 504, total_kib: 512 * 1024, available_kib: 172 * 1024 } });
+    Object.assign(data.status, { detail_paging: true, detail_capacity: 1024 });
+    data.observerInterfaces = {
+      recommended: ['br-lan', 'br-guest'], max: 4,
+      conflicts: [['br-lan', 'lan1'], ['wlan1', 'br-lan']],
+      devices: [
+        { name: 'br-lan', ifindex: 10, role: 'lan', kind: 'bridge', members: ['lan1', 'wlan1'] },
+        { name: 'br-guest', ifindex: 20, role: 'lan', kind: 'bridge', members: ['wlan2'] },
+        { name: 'lan1', ifindex: 3, role: 'lan', kind: 'port' },
+        { name: 'wlan1', ifindex: 4, role: 'lan', kind: 'wireless' },
+        { name: 'wan', ifindex: 5, role: 'wan', kind: 'ethernet' }
+      ]
+    };
+    samples.forEach(function (row, i) { row.seq = String(samples.length - i); });
+    api.records_page = async function (cursor, limit, scope, ids, clients, query) {
+      if (!detailLeft()) return { ok: false, error: 'expired' };
+      var rows = window.FlowLoomModel.matchRecords((await api.records()).rows, scope, query);
+      if (ids) rows = rows.filter(function (r) { return ids.split(',').includes(String(r.id)); });
+      if (clients) rows = window.FlowLoomModel.detailRows(rows, { type: 'device', addresses: new Set(clients.split(',')) });
+      var oldest = cursor === 'oldest' || cursor[0] === 'a';
+      var offset = cursor && cursor !== 'oldest' ? Number(cursor.slice(1)) : 0;
+      if (oldest) rows.reverse();
+      return { ok: true, epoch: 'demo-1', capacity: data.status.detail_capacity, total: samples.length,
+        evicted: 0, gap: false, rows: rows.slice(offset, offset + limit),
+        next: offset + limit < rows.length ? (oldest ? 'a' : 'd') + (offset + limit) : '' };
+    };
+  }
   function detailLeft() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
   Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
   api.status = function () {
     var status = Object.assign({}, data.status, { detail_left: detailLeft() });
+    if (paged) Object.assign(status, { detail_epoch: detailLeft() ? 'demo-1' : '',
+      detail_count: detailLeft() ? samples.length : 0 });
     if (status.mode === 'count') {
       status.services = [];
       status.gaps = [];
@@ -232,8 +276,27 @@
     until = Date.now() + seconds * 1000;
     return Promise.resolve({ ok: true, message: seconds ? '已开启明细' : '已停止并清空明细' });
   };
-  api.configure = function (enabled, iface, profile, mode, learning, http) {
+  api.configure = function (enabled, iface, profile, mode, learning, http, capacity) {
     data.devices.interface = iface;
+    if (paged) {
+      data.settings.detail_rows = capacity;
+      data.status.detail_capacity = capacity === 'auto' ? data.settings.l0.recommended : Number(capacity);
+      var selected = iface.split(','), map = {};
+      data.observerInterfaces.devices.forEach(function (row) { map[row.ifindex] = row.name; });
+      data.devices.interfaces = map;
+      function assignIndex(row, i) {
+        if (selected.length === 1) delete row.ifindex;
+        else {
+          var name = selected[(i < 8 ? i : 0) % selected.length];
+          row.ifindex = data.observerInterfaces.devices.find(function (device) { return device.name === name; }).ifindex;
+        }
+      }
+      inventory.forEach(assignIndex);
+      devices.forEach(assignIndex);
+      samples.forEach(function (row) {
+        assignIndex(row, inventory.findIndex(function (device) { return device.ip === row.client; }));
+      });
+    }
     Object.assign(data.settings, { enabled: enabled, interface: iface, profile: profile,
       mode: mode, learning: learning, http: http });
     Object.assign(data.status, { online: enabled, interface: iface, profile: profile,

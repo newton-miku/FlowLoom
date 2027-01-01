@@ -14,7 +14,8 @@ const executablePath = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'
 ].find(file => fs.existsSync(file));
-const demo = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+// Keep a browser regression for the non-paged v1 response as well.
+const demo = pathToFileURL(path.resolve(__dirname, '../index.html')).href + '?legacy';
 
 async function checkColumns(table) {
   assert.deepEqual((await table.locator('thead th').allTextContents()).slice(0, 3),
@@ -249,6 +250,33 @@ async function check(page, width) {
   await checkRecordRefresh(page, width);
 }
 
+async function checkPaging(page) {
+  await page.goto(demo.split('?')[0]);
+  await page.locator('[data-fl-tab="unknown"]').click();
+  const next = page.locator('[data-fl-action=page-next]');
+  const prev = page.locator('[data-fl-action=page-prev]');
+  const table = page.locator('#fl-records-table tbody tr');
+  await table.first().waitFor();
+  assert.equal(await table.count(), 32);
+  await next.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await table.count(), 8);
+  assert.equal(await next.isDisabled(), true);
+  assert.equal(await prev.evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await table.count(), 32);
+  const [download] = await Promise.all([page.waitForEvent('download'),
+    page.locator('[data-fl-action=export-ndjson]').click()]);
+  const rows = fs.readFileSync(await download.path(), 'utf8').trim().split('\n').map(x => JSON.parse(x));
+  assert.equal(rows.length, 40);
+  assert.equal(rows.at(-1).sport, 50706);
+  const search = page.locator('[data-fl-record-search]');
+  await search.fill('缺少证据 midstream');
+  await page.waitForFunction(() => document.querySelectorAll('#fl-records-table tbody tr').length === 2);
+  assert.equal(await search.evaluate(el => el === document.activeElement), true);
+  assert.equal(await page.locator('[data-fl-page-status]').innerText().then(t => t.includes('正在准备导出')), false);
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath,
     args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'] });
@@ -259,6 +287,7 @@ async function check(page, width) {
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => { if (/^https?:/.test(request.url())) errors.push(request.url()); });
       await check(page, width);
+      await checkPaging(page);
       assert.deepEqual(errors, []);
       await page.close();
     }

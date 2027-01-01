@@ -29,9 +29,9 @@ function measure() {
   const shell = document.querySelector('.fl-shell');
   const cards = [...shell.querySelectorAll('.fl-card, .fl-metric, .fl-setting, .fl-settings-footer')];
   const overflow = [document.documentElement, shell, ...cards, ...shell.querySelectorAll(
-    '.fl-main, .fl-section-head, .fl-header-actions, .fl-chart-legend, .fl-theme-control, .fl-actions, .fl-rule-row'
+    '.fl-main, .fl-section-head, .fl-header-actions, .fl-chart-legend, .fl-actions, .fl-rule-row, .fl-budget, .fl-observers label'
   )].filter(node => node.scrollWidth > node.clientWidth + 1).map(x => [x.className, x.clientWidth, x.scrollWidth]);
-  const targets = [...shell.querySelectorAll('button, a, select, .fl-switch, [type="search"]')].filter(node =>
+  const targets = [...shell.querySelectorAll('button, a, select, .fl-switch, summary, [type="search"]')].filter(node =>
     node.offsetWidth > 0 && (node.offsetWidth < 44 || node.offsetHeight < 44)).map(x => [x.className, x.offsetWidth, x.offsetHeight]);
   return { overflow, targets, cards: cards.map(node => [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight]) };
 }
@@ -62,13 +62,11 @@ async function mount(page, tab) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function palette(page, expected, mode) {
+async function palette(page, expected) {
   const color = expected ? 'dark' : 'light';
   await page.waitForFunction(scheme => getComputedStyle(document.querySelector('.fl-shell')).colorScheme === scheme,
     color, { timeout: 2500 });
-  const selected = page.locator('.fl-theme-choice[aria-pressed=true]');
-  assert.equal(await selected.count(), 1);
-  assert.equal(await selected.getAttribute('data-fl-action'), 'theme-' + mode);
+  assert.equal(await page.locator('[data-fl-action^="theme-"]').count(), 0);
 }
 
 async function check(page, name) {
@@ -133,21 +131,24 @@ async function test(browser, width, scheme) {
     return route.fulfill({ path: path.join(logos, filename) });
   });
   await page.goto(demo);
-  await palette(page, dark, 'system');
+  await palette(page, dark);
   await check(page, 'demo-' + frame);
   await screenshot(page, 'demo-' + frame);
-  const choose = token => page.locator('[data-fl-action=theme-' + token + ']').click();
   await page.emulateMedia({ colorScheme: dark ? 'light' : 'dark' });
-  await palette(page, !dark, 'system');
+  await palette(page, !dark);
   await page.emulateMedia({ colorScheme: scheme });
   await hostTheme(page, !dark);
-  await palette(page, !dark, 'system');
-  await choose(scheme);
-  await palette(page, dark, scheme);
+  await palette(page, !dark);
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--surface', '#123456');
+    document.documentElement.style.setProperty('--text', '#abcdef');
+  });
+  assert.deepEqual(await page.locator('.fl-card').first().evaluate(node => [
+    getComputedStyle(node).backgroundColor, getComputedStyle(node).color
+  ]), ['rgb(18, 52, 86)', 'rgb(171, 205, 239)']);
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-darkmode')), String(!dark));
   await page.reload();
-  await palette(page, dark, scheme);
-  await choose('system');
+  await palette(page, dark);
   await hostTheme(page, dark);
   if (cssDir) {
     // As in the LuCI loader: firmware CSS first, app stylesheet last.
@@ -163,7 +164,7 @@ async function test(browser, width, scheme) {
   for (const tab of ['overview', 'rules', 'capture']) {
     const name = (cssDir ? 'aurora-' : 'native-') + tab + '-' + frame;
     await mount(page, tab);
-    await palette(page, dark, 'system');
+    await palette(page, dark);
     assert.equal(await page.locator('.fl-shell h1').first().evaluate(el => {
       const shell = el.closest('.fl-shell');
       const probe = document.createElement('span');
@@ -176,20 +177,16 @@ async function test(browser, width, scheme) {
     const cards = await check(page, name);
     assert.deepEqual(cards, await page.evaluate(() => window.pendingLayout), name + ' skeleton');
     await screenshot(page, name);
-    const inverse = dark ? 'light' : 'dark';
-    await choose(inverse);
-    await palette(page, !dark, inverse);
+    await hostTheme(page, !dark);
+    await palette(page, !dark);
     assert.deepEqual(await check(page, name), cards, name + ' theme movement');
     await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());
-    await palette(page, !dark, inverse);
-    await choose('system');
-    await hostTheme(page, !dark);
-    await palette(page, !dark, 'system');
+    await palette(page, !dark);
     await hostTheme(page, dark);
-    await palette(page, dark, 'system');
-    await page.locator('[data-fl-action=theme-system]').focus();
+    await palette(page, dark);
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-fl-action')), 'theme-light');
+    await page.locator('[data-fl-action=refresh]').focus();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-fl-action')), 'refresh');
     assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth), '2px');
     if (tab === 'overview') {
       const plot = page.locator('[data-fl-chart]');
@@ -213,21 +210,35 @@ async function test(browser, width, scheme) {
       assert.equal(await search.inputValue(), 'GitHub');
       assert.equal(await search.evaluate(el => el === document.activeElement), true);
     } else {
-      const picker = page.locator('select[data-fl-interface]');
-      await picker.selectOption('lan1');
+      const picker = page.locator('.fl-observers summary');
+      const choice = name => page.locator('[data-fl-observer][value="' + name + '"]');
+      await picker.click();
+      assert.equal(await choice('lan1').isDisabled(), true);
+      assert.equal(await choice('wan').isDisabled(), true);
+      await choice('br-guest').check();
+      assert.equal(await page.locator('[data-fl-learning]').isDisabled(), true);
+      await check(page, name + '-picker');
+      await screenshot(page, name + '-picker');
+      await picker.click();
+      await page.locator('select[data-fl-detail_rows]').selectOption('2048');
+      assert.match(await page.locator('[data-fl-budget]').innerText(), /1008 KiB/);
       await captureFocus(page);
-      await choose(inverse);
-      assert.equal(await picker.inputValue(), 'lan1');
+      await hostTheme(page, !dark);
+      assert.equal(await choice('br-guest').isChecked(), true);
       await page.locator('[data-fl-action=refresh]').click();
-      assert.equal(await picker.inputValue(), 'lan1');
+      assert.equal(await choice('br-guest').isChecked(), true);
       await page.locator('[data-fl-mode]').selectOption('count');
       assert.equal(await page.locator('[data-fl-http]').isDisabled(), true);
       await page.locator('[data-fl-action=reset-settings]').click();
-      assert.equal(await picker.inputValue(), 'br-lan');
-      await picker.selectOption('wlan1');
+      assert.equal(await choice('br-guest').isChecked(), false);
+      assert.equal(await choice('br-lan').isChecked(), true);
+      await picker.click();
+      await choice('br-guest').check();
+      await picker.click();
       await page.locator('[data-fl-action=configure]').click();
       await page.waitForFunction(() => !document.querySelector('.fl-root')._flowloom.saving);
-      assert.equal(await picker.inputValue(), 'wlan1');
+      assert.equal(await choice('br-guest').isChecked(), true);
+      assert.equal(await choice('br-lan').isChecked(), true);
       await page.locator('[data-fl-notice-close]').click();
       assert.equal(await page.locator('[data-fl-notice]').isVisible(), false);
     }

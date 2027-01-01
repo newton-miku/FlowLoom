@@ -74,7 +74,7 @@ async function main() {
       if (!app.ruleCatalogRows(apps).includes('logos/2001.ico')) throw new Error('Missing DNSPod rule icon');
       app.destroy();
       root.className = 'fl-root';
-      root.innerHTML = '<div class="fl-shell fl-dark" style="display:grid;grid-template-columns:repeat(10,1fr);gap:6px;padding:12px"></div>';
+      root.innerHTML = '<div class="fl-shell" style="display:grid;grid-template-columns:repeat(10,1fr);gap:6px;padding:12px"></div>';
       const shell = root.firstElementChild;
       const icons = window.FlowLoomIcons;
       const tile = (name, html) => '<div style="text-align:center;background:var(--fl-card);border-radius:8px;padding:6px;font-size:12px">' +
@@ -90,7 +90,8 @@ async function main() {
       await page.setViewportSize({ width, height: 1560 });
       await page.evaluate(mode => {
         const shell = document.querySelector('.fl-shell');
-        shell.className = 'fl-shell ' + (mode === 'dark' ? 'fl-dark' : 'fl-force-light');
+        document.documentElement.setAttribute('data-darkmode', String(mode === 'dark'));
+        if (getComputedStyle(shell).colorScheme !== mode) throw Error('LuCI theme inheritance failed');
         shell.style.gridTemplateColumns = 'repeat(' + (innerWidth > 600 ? 10 : 4) + ',1fr)';
       }, mode);
       const bad = await page.locator('img').evaluateAll(images => images.filter(img => {

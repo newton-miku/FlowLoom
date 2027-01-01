@@ -64,6 +64,17 @@ assert.equal(traffic.accounted.total, 9000n);
 assert.deepEqual(traffic.categories.map(x => x.name), ['开发者', '办公', '未识别']);
 assert.equal(model.rates(status).at(-1)[0], 0);
 
+app.state.loading = false;
+for (const method of ['reasons', 'gaps']) {
+  const value = row => app[method]([{ flows: 3, reason: 'no_evidence', ...row }]);
+  assert.match(value({ up_bytes: '150', down_bytes: '700' }), /上传 150 B · 下载 700 B">850 B<\/span>3 条/);
+  assert.match(value({ up_bytes: 0, down_bytes: '0' }), />0 B<\/span>3 条/);
+  for (const bad of [undefined, -1, NaN, '', 'invalid', Number.MAX_SAFE_INTEGER + 1, [3]]) {
+    assert.doesNotMatch(value({ up_bytes: '23', down_bytes: bad }), /fl-reason-size/);
+  }
+}
+assert.equal(model.bytePair({ up_bytes: '9007199254740993', down_bytes: '2' }).total, 9007199254740995n);
+
 // Inventory is keyed by an anonymous client ID within one daemon run. One
 // physical device can have multiple IDs, and an IP can be reused by another MAC.
 function testDeviceGroups() {
@@ -166,6 +177,46 @@ function testAddressRows() {
   }
 }
 
+function testInterfaceScopes() {
+  const header = { device_epoch: 'run-8', interface: 'br-lan,br-guest' };
+  const mac = '02:00:00:00:00:11';
+  const addresses = [
+    ['v4', '192.0.2.10', 10, mac], ['v6', '2001:db8::10', 10, mac], ['ula', 'fd00::10', 10, mac],
+    ['v4', '192.0.2.10', 20, mac], ['other', '192.0.2.11', 10, '02:00:00:00:00:22']
+  ];
+  const sample = { ...header, devices: addresses.map(([client, _, ifindex]) =>
+    ({ client, ifindex, up_bytes: '3', down_bytes: '7', flows: 1 })) };
+  const inventory = { ...header, interfaces: { 10: 'br-lan', 20: 'br-guest' },
+    devices: addresses.map(([client, ip, ifindex, address]) =>
+      ({ client, ip, ifindex, mac: address, hostname: 'Test-Desktop' })).reverse() };
+  const traffic = model.traffic(sample, catalog, undefined, inventory);
+  assert.equal(traffic.devices.length, 3, 'equal hostnames or MACs on separate LANs must not collapse');
+  const [desktop, guest] = traffic.devices;
+  assert.equal(desktop.total, 30n);
+  assert.equal(desktop.flows, 3n);
+  assert.equal(desktop.observer, 'br-lan');
+  assert.deepEqual(desktop.clients, ['v4', 'v6', 'ula']);
+  assert.equal(guest.total, 10n);
+  assert.equal(guest.observer, 'br-guest');
+  const selected = model.deviceAddresses(traffic, desktop.key, inventory);
+  assert.equal(selected.addresses.size, 3);
+  assert.equal(selected.conflicts.size, 0);
+  const context = { type: 'device', addresses: selected.addresses };
+  assert.deepEqual(model.pageFilters('all', '', context, catalog),
+    ['all', '', '192.0.2.10@10,2001:db8:0:0:0:0:0:10@10,fd00:0:0:0:0:0:0:10@10', '']);
+  const rows = addresses.map(([, client, ifindex]) =>
+    ({ id: 0, client, ifindex, dst: '198.51.100.5', port: 443, proto: 'tcp' }));
+  rows.push({ ...rows[0], ifindex: undefined });
+  assert.deepEqual(model.detailRows(rows, context, catalog), rows.slice(0, 3));
+  assert.deepEqual(model.repeatedUnknown(rows), []);
+  assert.match(model.serialize(rows, 'csv'), /last,gap,ifindex/);
+  assert.equal(JSON.parse(model.serialize([rows[0]], 'ndjson')).ifindex, 10);
+  const duplicate = { ...inventory, devices: inventory.devices.concat({ ...inventory.devices.at(-1), client: 'reused' }) };
+  const linked = model.deviceAddresses(traffic, desktop.key, duplicate);
+  assert.deepEqual([...linked.conflicts], ['192.0.2.10@10']);
+  assert.equal(linked.addresses.size, 2);
+}
+
 function testAnonymousDevices() {
   const counters = { up_bytes: '2', down_bytes: '3' };
   const devices = model.traffic({ devices: [
@@ -201,6 +252,7 @@ function testAnonymousDevices() {
 }
 
 testDeviceGroups();
+testInterfaceScopes();
 testAddressRows();
 testAnonymousDevices();
 

@@ -426,11 +426,116 @@ async function checkGaps() {
   app.destroy();
 }
 
+async function checkPages() {
+  const status = { online: true, detail_paging: true, detail_epoch: 'window1', detail_capacity: 1024,
+    device_epoch: 'run1', interface: 'br-lan', detail_count: 551, detail_left: 60 };
+  const data = Array.from({ length: status.detail_count }, (_, i) => ({
+    client: '192.0.2.10', dst: '198.51.100.5', port: 443, sport: 50000 + i, proto: 'tcp',
+    host: i === 0 ? 'oldest.example' : i % 2 ? 'work.example' : 'test.example',
+    seq: String(9007199254740993n + BigInt(i)), id: i % 2, reason: i % 2 ? 'none' : 'no_rule',
+    evidence: 'tls_sni', flows: 1
+  }));
+  const requests = [];
+  function recordsPage(cursor, limit, scope, ids, clients, query) {
+    requests.push([cursor, limit, scope, ids, clients, query]);
+    const forward = cursor === 'oldest' || cursor.startsWith('a');
+    const offset = !cursor || cursor === 'oldest' ? 0 : +cursor.slice(1);
+    const list = model.matchRecords(forward ? data : data.slice().reverse(), scope, query);
+    const rows = list.slice(offset, offset + limit), next = offset + rows.length;
+    return { ok: true, rows, capacity: status.detail_capacity, total: data.length, epoch: status.detail_epoch,
+      evicted: 1234, gap: false, next: next < list.length ? (forward ? 'a' : 'd') + next : '' };
+  }
+  const h = harness('unknown', { status: () => ({ ...status }), records_page: recordsPage });
+  const { app, api, downloads } = h;
+  await flush();
+  assert.deepEqual(requests, [['', 32, 'all', '', '', '']]);
+  assert.equal(app.state.records.rows.length, 32);
+  assert.match(app.unknown(), /当前保留 551 \/ 1,024 条 · 已覆盖 1,234 条/);
+  assert.match(app.unknown(), /data-fl-action="page-prev" disabled/);
+  assert.match(app.unknown(), /data-fl-action="page-next">/);
+  const first = app.state.records.rows[0];
+  await app.action('page-next');
+  assert.equal(app.state.records.rows[0], data[data.length - 33]);
+  assert.equal(requests[1][0], 'd32');
+  await h.poll();
+  assert.equal(requests.length, 2, 'poll jumped away from an older page');
+  await app.action('page-prev');
+  assert.equal(app.state.records.rows[0], first);
+  await app.action('export-ndjson');
+  const exported = (await downloads[0].text()).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(exported.map(r => r.sport), data.map(r => r.sport).reverse());
+  assert.deepEqual(requests[3], ['oldest', 64, 'all', '', '', '']);
+  assert.equal(app.state.records.rows[0], first);
+  app.recordMode = 'unknown';
+  app.recordSearch = '  oldest.example   无匹配规则 ';
+  await app.searchPages(null, true);
+  assert.deepEqual(requests.at(-1), ['', 32, 'unknown', '', '', 'oldest.example 无匹配规则']);
+  assert.equal(app.state.records.rows[0], data[0]);
+  assert.equal(app.state.records.rows.length, 1);
+  await app.action('export');
+  assert.match(await downloads[1].text(), /oldest\.example/);
+  assert.doesNotMatch(await downloads[1].text(), /work\.example/);
+  const narrow = () => recordsPage('', 32, 'unknown', '', '', 'oldest.example');
+  let scans = 0;
+  api.records_page = () => ++scans === 5 ? narrow() : { ...narrow(), rows: [], next: 'scan' + scans };
+  await app.searchPages(null, true);
+  assert.equal(scans, 4);
+  assert.match(app.unknown(), /继续查找/);
+  await app.action('page-next');
+  assert.equal(app.state.records.rows[0], data[0]);
+  app.recordSearch = '例'.repeat(86);
+  await app.searchPages(null, true);
+  assert.match(app.unknown(), /256 字节/);
+  assert.equal(scans, 5);
+  app.recordMode = 'all';
+  app.recordSearch = '';
+  api.records_page = recordsPage;
+  await app.searchPages(null, true);
+  api.records_page = (cursor, ...args) => cursor === 'oldest' ? recordsPage(cursor, ...args) :
+    { ok: false, error: 'gap' };
+  await app.action('export');
+  assert.equal(downloads.length, 2);
+  assert.match(h.notice.textContent, /已取消导出/);
+  await app.action('page-next');
+  assert.match(app.unknown(), /有记录被覆盖/);
+  assert.equal(app.state.records.rows.length, 0);
+  api.records_page = (cursor, ...args) => {
+    const result = recordsPage(cursor, ...args);
+    if (cursor === 'a64') result.rows[0] = data[63];
+    return result;
+  };
+  await app.action('refresh');
+  await app.action('export-ndjson');
+  const unique = (await downloads[2].text()).trim().split('\n').map(line => JSON.parse(line).sport);
+  assert.equal(new Set(unique).size, unique.length);
+  api.records_page = () => ({ ...narrow(), next: 'loop' });
+  await app.action('export');
+  assert.equal(downloads.length, 3);
+  assert.match(h.notice.textContent, /分页游标重复/);
+  assert.equal(app.state.records.rows, undefined);
+  api.records_page = recordsPage;
+  await app.action('refresh');
+  const pending = deferred();
+  api.records_page = (cursor, ...args) => cursor === 'oldest' ? recordsPage(cursor, ...args) : pending.promise;
+  const delayed = app.action('export');
+  await flush();
+  const job = app.pagingJob;
+  assert.equal(job.rows.length, 64);
+  app.canWrite = false;
+  assert.equal(job.rows.length, 0);
+  pending.resolve(narrow());
+  await delayed;
+  assert.equal(downloads.length, 3);
+  assert.equal(api.reads, 0, 'paged reads must never fall back to a truncated legacy export');
+  app.destroy();
+}
+
 async function main() {
   await checkCapturePolling();
   await checkRevocation();
   await checkPrivacyState();
   await checkGaps();
+  await checkPages();
   for (const code of ['no_endpoint_rule', 'missing_fragment', 'duplicate_ordinal', 'count_only'])
     assert.match(model.reason(code), /[\u4e00-\u9fff]/);
   const h = harness();

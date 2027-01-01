@@ -61,7 +61,7 @@
     const groups = new Map();
     for (const row of rows) {
       if (row.id !== 0 || !row.client || !row.dst || !row.port || !row.proto) continue;
-      const key = JSON.stringify([row.client, row.dst, row.proto, row.port,
+      const key = JSON.stringify([row.client, row.ifindex, row.dst, row.proto, row.port,
         row.host || '', row.evidence, row.reason, row.gap || '']);
       if (!groups.has(key)) groups.set(key, { row, count: 0 });
       groups.get(key).count++;
@@ -84,6 +84,14 @@
     return fields.map(x => parseInt(x, 16).toString(16)).join(':');
   }
 
+  // A link-local IPv6 address, or the same private subnet, can appear on
+  // several interfaces. Never downgrade a malformed scope to a bare IP.
+  function scopedKey(value, index) {
+    if (!value) return '';
+    if (index == null) return String(value);
+    return Number.isSafeInteger(index) && index > 0 && index <= 0xffffffff ? value + '@' + index : '';
+  }
+
   // Only a per-counter address from the current private snapshot can link
   // records to a device. Never assign a reused address to either claimant.
   function deviceAddresses(traffic, key, inventory) {
@@ -95,33 +103,89 @@
     const clients = new Map(), owners = new Map();
     for (const item of inventory.devices) {
       if (!item || !item.client) continue;
-      const ip = addressKey(item.ip);
-      clients.set(item.client, clients.has(item.client) ? '' : ip);
+      const client = scopedKey(item.client, item.ifindex), ip = scopedKey(addressKey(item.ip), item.ifindex);
+      if (!client || (!item.ifindex && String(inventory.interface || '').includes(','))) continue;
+      clients.set(client, clients.has(client) ? '' : ip);
       if (!ip) continue;
-      if (owners.has(ip) && owners.get(ip) !== item.client) conflicts.add(ip);
-      owners.set(ip, item.client);
+      if (owners.has(ip) && owners.get(ip) !== client) conflicts.add(ip);
+      owners.set(ip, client);
     }
     const ambiguous = new Set();
     for (const row of device.addressRows) {
-      const ip = addressKey(row.ip);
-      if (!ip || clients.get(row.client) !== ip) continue;
+      const ip = scopedKey(addressKey(row.ip), row.ifindex);
+      if (!ip || clients.get(scopedKey(row.client, row.ifindex)) !== ip) continue;
       if (conflicts.has(ip)) ambiguous.add(ip);
       else addresses.add(ip);
     }
     return { addresses, conflicts: ambiguous };
   }
 
+  const detailSizes = Object.freeze([256, 512, 1024, 2048, 4096, 8192, 16384]);
+  const detailChoice = value => value === 'auto' ||
+    typeof value === 'string' && detailSizes.some(size => String(size) === value);
+
+  // The daemon decides how much RAM to reserve. The form may offer a saved
+  // preference above today's limit, but must not add a new one above it.
+  function detailBudget(settings, status, value) {
+    const info = settings.l0;
+    const supported = detailChoice(settings.detail_rows) && !!info &&
+      detailSizes.includes(info.recommended) && detailSizes.includes(info.max) &&
+      info.recommended <= info.max && Number.isSafeInteger(info.row_bytes) && info.row_bytes > 0;
+    const recommended = supported ? info.recommended : 256, max = supported ? info.max : 256;
+    const selected = !supported || value === 'auto' ? recommended : Number(value);
+    const allowed = supported ? detailChoice(value) && (value === settings.detail_rows || selected <= max) :
+      value === settings.detail_rows;
+    const actual = detailSizes.includes(status.detail_capacity) ? status.detail_capacity :
+      supported || status.detail_paging ? null : 256;
+    const memory = supported && Number.isSafeInteger(info.total_kib) && info.total_kib > 0 &&
+      Number.isSafeInteger(info.available_kib) && info.available_kib >= 0 && info.available_kib <= info.total_kib;
+    return { supported, recommended, max, actual, allowed, selected,
+      budget: supported && detailChoice(value) ? selected * info.row_bytes : null,
+      available: memory ? info.available_kib * 1024 : null, total: memory ? info.total_kib * 1024 : null };
+  }
+
+  function categoryIds(c, catalog) {
+    const entries = Array.isArray(catalog && catalog.services) ? catalog.services : [];
+    const categories = new Set(c.categories || [c.category]);
+    return new Set(entries.filter(item => item && known(item) &&
+      categories.has(item.category || '未分类应用')).map(item => String(item.id)));
+  }
+
+  // RPC filters have to run before pagination. An empty ID/address list
+  // means "all" on the wire, so never submit an empty scoped selection.
+  function pageFilters(mode, search, context, catalog) {
+    const c = context || {};
+    let scope = mode, ids = '', clients = '';
+    if (c.type === 'device') {
+      clients = Array.from(c.addresses || []).sort().join(',');
+      if (!clients || clients.length > 6144) throw Error('设备地址列表不可用');
+    } else if (c.type === 'unknown') scope = 'unknown';
+    else if (context) {
+      scope = 'known';
+      ids = c.type === 'service' ? String(c.id) : Array.from(categoryIds(c, catalog)).sort().join(',');
+      if (!/^[1-9]\d*(,[1-9]\d*)*$/.test(ids) || ids.length > 4096) throw Error('应用编号列表不可用');
+    }
+    const query = String(search || '').trim().replace(/\s+/g, ' ');
+    let octets = 0;
+    for (const char of query) {
+      const code = char.codePointAt(0);
+      octets += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+      if (octets > 256) break;
+    }
+    if (/[\x00-\x1f\x7f]/.test(query) || octets > 256)
+      throw Error('关键词需在 256 字节以内，且不含控制字符。');
+    return [scope, ids, clients, query];
+  }
+
   function detailRows(rows, context, catalog) {
     const list = Array.isArray(rows) ? rows : [], c = context || {};
     if (c.type === 'device')
-      return list.filter(row => row && c.addresses && c.addresses.has(addressKey(row.client)));
+      return list.filter(row => row && c.addresses &&
+        c.addresses.has(scopedKey(addressKey(row.client), row.ifindex)));
     if (c.type === 'service')
       return list.filter(row => row && known(row) && String(row.id) === String(c.id));
     if (c.type === 'category' || c.type === 'other') {
-      const entries = Array.isArray(catalog && catalog.services) ? catalog.services : [];
-      const categories = new Set(c.categories || [c.category]);
-      const ids = new Set(entries.filter(item => item && categories.has(item.category || '未分类应用'))
-        .map(item => String(item.id)));
+      const ids = categoryIds(c, catalog);
       return list.filter(row => row && known(row) && ids.has(String(row.id)));
     }
     if (c.type === 'unknown') return list.filter(row => row && (row.id === 0 || row.id === '0'));
@@ -146,17 +210,18 @@
   }
 
   function serialize(rows, type) {
+    const columns = rows.some(row => row.ifindex != null) ? fields.concat('ifindex') : fields;
     if (type === 'ndjson') {
       return rows.map(row => {
         const record = {};
-        fields.forEach(field => {
+        columns.forEach(field => {
           record[field] = row[field] == null ? (field === 'gap' ? '' : null) : row[field];
         });
         return JSON.stringify(record);
       }).join('\n') + '\n';
     }
-    return '\ufeff' + [fields.join(','), ...rows.map(row =>
-      fields.map(field => csvCell(row[field])).join(','))].join('\r\n') + '\r\n';
+    return '\ufeff' + [columns.join(','), ...rows.map(row =>
+      columns.map(field => csvCell(row[field])).join(','))].join('\r\n') + '\r\n';
   }
 
   function duration(seconds) {
@@ -184,23 +249,26 @@
     return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
 
+  const int = typeof BigInt === 'function' ? BigInt : Number;
+  function read(value) {
+    if (typeof value !== 'string' && !Number.isSafeInteger(value)) return null;
+    if (!/^\d{1,20}$/.test(String(value))) return null;
+    const n = int(value);
+    return int === Number && !Number.isSafeInteger(n) ? null : n;
+  }
+  function bytePair(row, prefix = '') {
+    const up = read(row && row[prefix + 'up_bytes']), down = read(row && row[prefix + 'down_bytes']);
+    if (up === null || down === null) return null;
+    if (int === Number && !Number.isSafeInteger(up + down)) return null;
+    return { up, down, total: up + down };
+  }
+
   // Interface counters also cover packets without a final decision. An
   // observer restart can reset them independently of the daemon totals.
   function traffic(status, catalog, direction, deviceInfo) {
     const s = status || {}, st = s.stats || {};
-    const int = typeof BigInt === 'function' ? BigInt : Number;
     const zero = int(0);
-    const read = value => {
-      if (typeof value === 'number' && !Number.isSafeInteger(value)) return null;
-      if (!/^\d{1,20}$/.test(String(value))) return null;
-      const n = int(value);
-      return int === Number && !Number.isSafeInteger(n) ? null : n;
-    };
-    const pair = (row, prefix = '') => {
-      const up = read(row && row[prefix + 'up_bytes']), down = read(row && row[prefix + 'down_bytes']);
-      if (up === null || down === null) return null;
-      return { up, down, total: up + down };
-    };
+    const pair = bytePair;
     const visible = pair(st);
     const byId = new Map();
     for (const entry of (Array.isArray(catalog && catalog.services) ? catalog.services : [])) {
@@ -230,7 +298,11 @@
       (!deviceInfo.interface || deviceInfo.interface === s.interface));
     const inventory = sameEpoch && Array.isArray(deviceInfo.devices) ? deviceInfo.devices : [];
     const byClient = new Map();
-    for (const item of inventory) if (item && item.client) byClient.set(String(item.client), item);
+    for (const item of inventory) {
+      const key = item && scopedKey(item.client, item.ifindex);
+      if (key && (item.ifindex || !String(s.interface || '').includes(',')))
+        byClient.set(key, byClient.has(key) ? null : item);
+    }
     const validMac = value => {
       if (typeof value !== 'string' ||
           !/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(value)) return false;
@@ -245,8 +317,11 @@
     for (const row of (Array.isArray(s.devices) ? s.devices : [])) {
       const size = row && pair(row);
       if (!size) continue;
-      const info = byClient.get(String(row.client || '')) || {};
+      const info = byClient.get(scopedKey(row.client, row.ifindex)) || {};
       const merged = Object.assign({}, info, row);
+      const ifindex = row.ifindex;
+      const observer = merged.observer || (sameEpoch && deviceInfo.interfaces && deviceInfo.interfaces[ifindex]) ||
+        (ifindex ? '#' + ifindex : '');
       const addresses = Array.from(new Set([].concat(info.ips, info.ip, row.ips, row.ip).filter(validAddress)));
       // ip identifies this counter. ips can include other addresses of the
       // same device, so never split or duplicate this tally across that list.
@@ -257,14 +332,17 @@
       const family = ip ? (ip.includes(':') ? 'IPv6' : 'IPv4') : '';
       const kind = family === 'IPv6' ? ipv6Kind(ip) : family;
       const mac = validMac(merged.mac) ? merged.mac.toLowerCase() : '';
-      const key = mac ? 'mac:' + mac : row.client ? 'client:' + row.client :
-        addresses.length ? 'ip:' + addresses[0] : 'row:' + deviceGroups.size;
+      const key = scopedKey(mac ? 'mac:' + mac : row.client ? 'client:' + row.client :
+        addresses.length ? 'ip:' + addresses[0] : 'row:' + deviceGroups.size, ifindex) || 'row:' + deviceGroups.size;
       const flows = read(row.flows);
       const addressRow = { client: row.client || '', ip, kind, family, ...size, flows };
+      if (ifindex != null) addressRow.ifindex = ifindex;
+      if (observer) addressRow.observer = observer;
       if (!deviceGroups.has(key)) {
         deviceGroups.set(key, { ...merged, ...size, mac, key, value: size[field], flows,
           private_mac: mac ? !!(parseInt(mac, 16) & 2) || [true, 1, '1'].includes(merged.private_mac) : null,
           ips: addresses, clients: row.client ? [row.client] : [], addressRows: [addressRow] });
+        if (observer) deviceGroups.get(key).observer = observer;
       } else {
         const d = deviceGroups.get(key);
         d.up += size.up; d.down += size.down; d.total += size.total; d.value += size[field];
@@ -418,7 +496,8 @@
   }
 
   const model = { fields, known, reason, gapLabel, evidence, matchRecords, endpoints, serialize, duration,
-    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows, traffic, rates };
+    bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows,
+    detailSizes, detailBudget, pageFilters, addressKey, bytePair, traffic, rates };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);

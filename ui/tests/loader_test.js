@@ -27,7 +27,7 @@ function harness() {
       appendChild(el) {
         const url = el.href || el.src;
         assert.ok(url.startsWith(prefix));
-        assert.ok(url.endsWith('?v=test%26version'));
+        assert.ok(url.endsWith('?v=test%26version&flowloom=11'));
         const file = url.slice(prefix.length).split('?')[0];
         requested.push(file);
         queueMicrotask(() => {
@@ -84,7 +84,8 @@ async function main() {
   const methods = [...contract.read, ...contract.write, 'getNetworkDevices'];
   assert.deepEqual([...declared.keys()].sort(), methods.sort());
   for (const method of methods) {
-    const params = { configure: contract.configure_params, route: ['action', 'config'], detail: ['seconds'] };
+    const params = { configure: contract.configure_params, records_page: contract.records_page_params,
+      route: ['action', 'config'], detail: ['seconds'] };
     assert.deepEqual(declared.get(method), params[method] || [], method);
   }
   assert.equal(declared.get('getNetworkDevices').length, 0);

@@ -113,7 +113,75 @@ function harness(canWrite = true, page = 'overview') {
   } };
 }
 
+async function pagedScopes() {
+  const h = harness(), { app, api, live, downloads } = h;
+  const iface = 'br-lan,br-guest';
+  Object.assign(live, { interface: iface, detail_epoch: 'detail-1', detail_paging: true,
+    detail_count: 4, detail_capacity: 512, devices: status.devices.map(row => ({ ...row, ifindex: 10 }))
+      .concat({ ...status.devices[0], ifindex: 20 }) });
+  const info = { ...inventory, interface: iface, interfaces: { 10: 'br-lan', 20: 'br-guest' },
+    devices: inventory.devices.map(row => ({ ...row, ifindex: 10 })).concat({ ...inventory.devices[0], ifindex: 20 }) };
+  api.devices = () => info;
+  const pages = [];
+  const originalRows = rows.map((row, i) => ({ ...row, ifindex: 10, seq: String(4 - i) }))
+    .concat({ ...rows[0], ifindex: 20, seq: '1', host: 'other.example' });
+  const reply = records => ({ ok: true, gap: false, epoch: 'detail-1', total: 4, capacity: 512,
+    evicted: 0, next: '', rows: records });
+  const rpc = api.records_page = (cursor, limit, scope, ids, clients, query) => {
+    pages.push([cursor, limit, scope, ids, clients, query]);
+    let result = model.matchRecords(originalRows, scope, query);
+    if (ids) result = result.filter(row => ids.split(',').includes(String(row.id)));
+    if (clients) result = model.detailRows(result, { type: 'device', addresses: new Set(clients.split(',')) });
+    return reply(cursor === 'oldest' ? result.reverse() : result);
+  };
+  await wait();
+  await app.refresh();
+  const key = 'mac:' + info.devices[0].mac + '@10';
+  for (const [type, id, count, scope, ids, clients] of [
+    ['service', '1', 2, 'known', '1', ''], ['category', '办公', 2, 'known', '1,3', ''],
+    ['unknown', '未识别', 1, 'unknown', '', ''],
+    ['device', key, 3, 'all', '', '192.0.2.10@10,2001:db8:0:0:0:0:0:10@10']
+  ]) {
+    await app.openAccess(type, id);
+    assert.deepEqual(pages.at(-1), ['', 32, scope, ids, clients, '']);
+    assert.equal(app.state.detailContext.rows.length, count);
+    if (type === 'device') {
+      assert.doesNotMatch(app.accessDialog(), /other\.example/);
+      app.state.detailContext.query = '  alpha    tcp ';
+      await app.action('access-ndjson');
+      assert.deepEqual(pages.at(-1), ['oldest', 64, scope, ids, clients, 'alpha tcp']);
+      assert.equal(JSON.parse(await downloads[0].text()).ifindex, 10);
+    }
+    app.closeAccess();
+  }
+  api.records_page = () => reply(originalRows);
+  await app.openAccess('device', key);
+  assert.equal(app.state.detailContext.phase, 'error', 'cross-interface overfetch must be rejected');
+  app.closeAccess();
+  api.records_page = rpc;
+  await app.openAccess('device', key);
+  let checks = 0;
+  api.devices = () => ++checks === 1 ? info : { ...info, devices: info.devices.slice(1) };
+  await app.action('access-csv');
+  assert.equal(app.state.detailContext.phase, 'unlinked');
+  assert.equal(downloads.length, 1);
+  app.closeAccess();
+  api.devices = () => info;
+  await app.openAccess('service', '1');
+  const late = h.defer(reply([originalRows[0]]));
+  api.records_page = () => late.promise;
+  const queued = app.action('access-csv');
+  await wait();
+  h.advance(live.detail_left * 1000);
+  late.resolve();
+  await queued;
+  assert.equal(app.state.detailContext.phase, 'expired');
+  assert.equal(downloads.length, 1);
+  app.destroy();
+}
+
 (async () => {
+  await pagedScopes();
   for (const page of ['overview', 'services', 'unknown', 'capture']) {
     const h = harness(false, page);
     await wait();

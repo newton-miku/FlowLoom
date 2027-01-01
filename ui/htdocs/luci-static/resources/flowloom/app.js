@@ -11,8 +11,8 @@ function resource(name) {
   return new Promise(function (resolve, reject) {
     var element = document.createElement(style ? 'link' : 'script');
     var url = L.resource('flowloom/' + name);
-    if (L.env.resource_version)
-      url += '?v=' + encodeURIComponent(L.env.resource_version);
+    // LuCI's firmware version can stay unchanged across package upgrades.
+    url += '?v=' + encodeURIComponent(L.env.resource_version || '') + '&flowloom=11';
     if (style) {
       element.rel = 'stylesheet';
       element.href = url;
