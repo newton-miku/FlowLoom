@@ -66,3 +66,4 @@ export PATH="$work/bin:$PATH"
 # Fail with loader diagnostics before the backend suppresses parsing errors.
 [ "$(printf '%s' '{"enabled":true}' | jsonfilter -e '@.enabled')" = true ]
 python3 "$ROOT/ui/tests/rpc_backend_run.py"
+sh "$ROOT/tests/openwrt/rules.sh"

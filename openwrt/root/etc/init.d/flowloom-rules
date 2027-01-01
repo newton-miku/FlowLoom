@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+START=98
+STOP=09
+USE_PROCD=1
+UPDATER=/usr/libexec/flowloom/rules
+
+start_service() {
+    # Package installs and reboots must never opt a router into network I/O.
+    [ -x "$UPDATER" ] && "$UPDATER" auto_enabled || return 0
+    procd_open_instance scheduler
+    procd_set_param command "$UPDATER" schedule
+    procd_set_param respawn 3600 30 5
+    procd_close_instance
+}

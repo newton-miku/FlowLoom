@@ -14,13 +14,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 ARCH = "aarch64_cortex-a53"
 PACKAGES = {
-    "flowloom-core": {"libc", "libbpf1"},
+    "flowloom-core": {"libc", "libbpf1", "jsonfilter", "usign"},
     "flowloom-policy": {"libc", "flowloom-core", "nftables", "ip-full", "iputils-ping", "jsonfilter", "flock"},
     "luci-app-flowloom": {"libc", "flowloom-core", "luci-base", "rpcd", "jsonfilter"},
 }
 EXECUTABLES = {
     "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "etc/init.d/flowloom",
     "usr/libexec/flowloom/interfaces",
+    "usr/libexec/flowloom/rules", "etc/init.d/flowloom-rules",
     "usr/sbin/flowloom-policy", "etc/init.d/flowloom-policy",
     "usr/libexec/flowloom/monitor", "usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices",
 }
@@ -30,6 +31,7 @@ CORE_CONFIG = "etc/config/flowloom.settings"
 POLICY_CONFIG = "etc/config/flowloom.policy"
 FILES = {
     "flowloom-core": {BPF, FLR, CORE_CONFIG, "usr/sbin/flowloomd",
+                      "usr/libexec/flowloom/rules", "etc/init.d/flowloom-rules", "usr/share/flowloom/rules.pub",
                       "usr/sbin/flowloom-observer", "etc/init.d/flowloom", "usr/libexec/flowloom/interfaces"},
     "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy", "usr/share/luci/menu.d/flowloom-policy.json",
                         "etc/init.d/flowloom-policy", "usr/libexec/flowloom/monitor"},

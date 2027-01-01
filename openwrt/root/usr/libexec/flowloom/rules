@@ -1,0 +1,348 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# No shell evaluation of remote data. Only one pinned source and signing key.
+set -eu
+umask 077
+export LC_ALL=C
+url=https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable
+root=${FLOWLOOM_RULES_DIR:-/etc/flowloom/rules}
+run=${FLOWLOOM_RUNDIR:-/var/run/flowloom}
+base=${FLOWLOOM_SHARE:-/usr/share/flowloom}
+daemon=${FLOWLOOM_CORE_BIN:-/usr/sbin/flowloomd}
+init=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
+timer=${FLOWLOOM_RULES_INIT:-/etc/init.d/flowloom-rules}
+builtin=$base/services.flr
+link=$run/active.flr
+lock=$run/rules.lock
+job=$run/rules-job
+seen=$run/rules-remote
+cache=$run/rules-current
+tmp=$run/rules-tmp
+persist=$root/state
+
+uint() {
+    case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac
+    [ "${#1}" -le 10 ] && [ "$1" -le "${2:-2147483647}" ] 2>/dev/null
+}
+hash() {
+    case "$1" in *[!a-f0-9]*) return 1 ;; esac
+    [ "${#1}" = 64 ]
+}
+file() {
+    [ ! -L "$1" ] && [ -f "$1" ] && [ -s "$1" ] && [ "$(wc -c <"$1")" -le "$2" ]
+}
+runtime() {
+    [ ! -L "$run" ] && mkdir -p "$run" && chmod 700 "$run" && [ ! -L "$lock" ]
+}
+state() {
+    # One atomic record commits selection, opt-in and anti-rollback floor.
+    slot=builtin auto=0 floor=0 pinned=- updated=0
+    [ ! -L "$root" ] && [ ! -L "$persist" ] || return 1
+    [ -e "$persist" ] || return 0
+    local a b c d e rest
+    file "$persist" 128 && read -r a b c d e rest <"$persist" && [ -z "$rest" ] || return 1
+    # Early development builds stored four fields. The fifth is activation time,
+    # which is informational and may be introduced during the next write.
+    [ -n "$e" ] || e=0
+    uint "$e" 4294967295 || return 1
+    case "$a" in builtin|a|b) ;; *) return 1 ;; esac
+    case "$b" in 0|1) ;; *) return 1 ;; esac
+    uint "$c" && { hash "$d" || { [ "$c" = 0 ] && [ "$d" = - ] && [ "$a" = builtin ]; }; } || return 1
+    slot=$a auto=$b floor=$c pinned=$d updated=$e
+}
+save() {
+    [ ! -L "$root" ] && mkdir -p "$root" && chmod 700 "$root" && [ ! -L "$persist.new" ] &&
+        printf '%s %s %s %s %s\n' "$1" "$2" "$3" "$4" "$updated" >"$persist.new" &&
+        fsync "$persist.new" &&
+        mv -f "$persist.new" "$persist"
+}
+enabled() { state && [ "$auto" = 1 ]; }
+
+info() {
+    local json fields
+    json=$("$daemon" --check-rules "$@" 2>/dev/null) || return 1
+    fields=$(printf '%s' "$json" | jsonfilter -e '@.valid' -e '@.version' -e '@.bytes' \
+        -e '@.services' -e '@.count' 2>/dev/null) || return 1
+    set -f
+    set -- $fields
+    set +f
+    [ "$#" = 5 ] && [ "$1" = true ] && uint "$2" && [ "$2" -gt 0 ] &&
+        uint "$3" 1048576 && uint "$4" 4096 && uint "$5" 1000000 || return 1
+    version=$2 bytes=$3 services=$4 count=$5
+}
+manifest() {
+    local prefix rest
+    file "$1/manifest" 256 && file "$1/manifest.sig" 512 &&
+        usign -V -q -p "$base/rules.pub" -m "$1/manifest" -x "$1/manifest.sig" 2>/dev/null &&
+        read -r prefix rev len nsvc nrules digest rest <"$1/manifest" &&
+        [ "$prefix" = FLOWLOOM-FLR1 ] && [ -z "$rest" ] &&
+        uint "$rev" && [ "$rev" -gt 0 ] && uint "$len" 1048576 && [ "$len" -ge 64 ] &&
+        uint "$nsvc" 4096 && [ "$nsvc" -gt 0 ] && uint "$nrules" 1000000 &&
+        [ "$nrules" -gt 0 ] && hash "$digest" &&
+        printf 'FLOWLOOM-FLR1 %s %s %s %s %s\n' "$rev" "$len" "$nsvc" "$nrules" "$digest" |
+            cmp -s - "$1/manifest"
+}
+image_ok() {
+    local actual
+    file "$1" "$len" && actual=$(sha256sum <"$1") && [ "${actual%% *}" = "$digest" ] &&
+        info "$1" --compatible-with "$builtin" &&
+        [ "$version $bytes $services $count" = "$rev $len $nsvc $nrules" ]
+}
+selected() {
+    current=$builtin
+    effective=builtin
+    info "$builtin" || return 1
+    built=$version
+    [ "$slot" != builtin ] || return 0
+    local dir=$root/slot-$slot
+    if [ ! -L "$dir" ] && manifest "$dir" && [ "$rev" -gt "$built" ] &&
+       [ "$rev" = "$floor" ] && [ "$digest" = "$pinned" ] && image_ok "$dir/services.flr"; then
+        current=$dir/services.flr
+        effective=$slot
+    else
+        # A damaged slot, rotated key, incompatible base or newer built-in
+        # must never disable recognition or trigger a network fetch at boot.
+        info "$builtin" || return 1
+    fi
+}
+# Only for display. Never used by prepare, worker or any trust decision.
+remember() {
+    printf '%s %s %s %s %s %s %s %s\n' "$1" "$2" "$3" "$built" "$version" "$bytes" "$services" "$count" \
+        >"$cache.new" && mv -f "$cache.new" "$cache"
+}
+remembered() {
+    local pick min sha dir rest path
+    [ -f "$cache" ] && [ ! -L "$cache" ] && [ -f "$builtin" ] && [ ! "$builtin" -nt "$cache" ] &&
+        read -r pick min sha built version bytes services count rest <"$cache" &&
+        [ -z "$rest" ] && [ "$pick $min $sha" = "$slot $floor $pinned" ] &&
+        uint "$built" && uint "$version" && uint "$bytes" 1048576 &&
+        uint "$services" 4096 && uint "$count" 1000000 || return 1
+    if [ "$slot" != builtin ]; then
+        dir=$root/slot-$slot
+        for path in "$dir/services.flr" "$dir/manifest" "$dir/manifest.sig" "$base/rules.pub"; do
+            [ -f "$path" ] && [ ! -L "$path" ] && [ ! "$path" -nt "$cache" ] || return 1
+        done
+    fi
+    effective=$slot
+}
+point() {
+    rm -f "$link.new" && ln -s "$1" "$link.new" && mv -f "$link.new" "$link"
+}
+prepare() {
+    runtime || exit 1
+    exec 8>>"$run/rules-switch.lock"
+    # Without flock all writes are rejected. Still allow an offline start.
+    if command -v flock >/dev/null; then flock 8 || exit 1; fi
+    state || :
+    selected && point "$current" || exit 1
+    remember "$effective" "$floor" "$pinned" || :
+}
+
+job_write() {
+    # Values are constants from this file. Never echo curl diagnostics, URLs,
+    # user input or catalogue text into an RPC result.
+    printf '%s %s %s %s\n' "$action" "$1" "$2" "$3" >"$job.new" &&
+        mv -f "$job.new" "$job"
+}
+status() {
+    local source=builtin busy=false result=idle text='' finished=0 online=0
+    local action='' at=0 rv=0 rs=0 rb=0 rc=0 available=false a r t m
+    local invalid=0 auto_running=false
+    state || invalid=1
+    if ! remembered && ! selected; then printf '{"supported":false}\n'; return; fi
+    [ "$effective" = builtin ] || source=external
+    if file "$seen" 128 && read -r t a r m online <"$seen" &&
+        uint "$t" && uint "$a" && uint "$r" 1048576 && uint "$m" 4096 && uint "$online" 1000000; then
+        at=$t rv=$a rb=$r rs=$m rc=$online
+        if [ "$rv" -gt "$version" ] && [ "$rv" -ge "$floor" ]; then available=true; fi
+    fi
+    if file "$job" 512 && read -r a r t m <"$job" && uint "$t"; then
+        action=$a result=$r finished=$t text=$m
+        if [ "$r" = running ]; then
+            if command -v flock >/dev/null && [ -f "$lock" ] && ! (exec 9<"$lock"; flock -n 9) 2>/dev/null; then
+                busy=true
+            else
+                result=error text='上次任务已中断，请重试'
+            fi
+        fi
+    fi
+    if [ "$slot" != "$effective" ] || [ "$invalid" = 1 ]; then
+        updated=0
+        if [ "$busy" = false ]; then result=error text='原更新库失效或已被软件包取代，使用内置规则'; fi
+    fi
+    [ "$auto" = 1 ] && auto=true || auto=false
+    if [ "$auto" = true ]; then
+        if "$timer" running scheduler >/dev/null 2>&1; then
+            auto_running=true
+        elif [ "$busy" = false ] && [ "$result" != error ]; then
+            result=error text='自动更新已启用，但定时任务未运行，请重新开启'
+        fi
+    fi
+    printf '{"supported":true,"source":"%s","version":%s,"count":%s,"services":%s,"bytes":%s,"builtin_version":%s,' \
+        "$source" "$version" "$count" "$services" "$bytes" "$built"
+    printf '"remote_version":%s,"remote_count":%s,"remote_services":%s,"remote_bytes":%s,"available":%s,' \
+        "$rv" "$rc" "$rs" "$rb" "$available"
+    printf '"auto":%s,"auto_running":%s,"busy":%s,"action":"%s","result":"%s","message":"%s","checked_at":%s,"finished_at":%s,"updated_at":%s}\n' \
+        "$auto" "$auto_running" "$busy" "$action" "$result" "$text" "$at" "$finished" "$updated"
+}
+fetch() {
+    # Enforce a hard file limit even on older curl with a chunked response.
+    # BusyBox ash measures -f in 512-byte blocks. No redirects or curlrc.
+    local response
+    response=$(ulimit -f "$((($2 + 511) / 512))" &&
+        curl -q --proto '=https' --max-redirs 0 --connect-timeout 8 --max-time 30 \
+            --max-filesize "$2" --fail --silent --output "$3" --write-out '%{http_code}' "$url/$1") &&
+        [ "$response" = 200 ] && file "$3" "$2"
+}
+notify() {
+    # Target only the daemon. Never signal the observer or restart a service,
+    # and never send HUP to a pre-hot-reload binary.
+    local old new values i=0
+    "$init" running daemon >/dev/null 2>&1 || return 0
+    old=$(jsonfilter -e '@.rules.generation' 2>/dev/null <"$run/status.json") &&
+        uint "$old" && [ "$old" -gt 0 ] || return 1
+    ubus -t 3 call service signal '{"name":"flowloom","instance":"daemon","signal":1}' >/dev/null || return 1
+    while [ "$i" -lt 5 ]; do
+        i=$((i+1))
+        sleep 1
+        values=$(jsonfilter -e '@.rules.generation' -e '@.rules.version' -e '@.rules.reload_error' \
+            2>/dev/null <"$run/status.json") || continue
+        set -- "$1" $values
+        [ "$#" = 3 ] || continue
+        new=$2
+        uint "$new" && [ "$new" -gt "$old" ] && [ "$3" = "$1" ] && return 0
+    done
+    return 1
+}
+switch_to() {
+    local target=$1 pick=$2 flag=$3 min=$4 sha=$5 wanted=$6
+    exec 8>>"$run/rules-switch.lock"
+    flock 8 || fail '无法锁定规则切换'
+    if [ "$target" != "$current" ]; then
+        point "$target" || fail '创建活动规则链接失败'
+        if ! notify "$wanted"; then
+            point "$current" && notify "$previous" || fail '引擎未确认切换，已保留原启动配置，请检查运行状态'
+            fail '引擎未确认新规则，已恢复原规则'
+        fi
+        updated=$(date +%s)
+    fi
+    if ! save "$pick" "$flag" "$min" "$sha"; then
+        if [ "$target" != "$current" ]; then
+            point "$current" && notify "$previous" || fail '写入失败，请检查活动规则和磁盘空间'
+        fi
+        fail '无法保存更新状态，已保留原规则'
+    fi
+    if [ "$pick" = builtin ]; then info "$builtin" || return 0; fi
+    remember "$pick" "$min" "$sha" || :
+}
+finish() {
+    job_write "$1" "$(date +%s)" "$2"
+    exit 0
+}
+fail() { finish error "$1"; }
+success() { finish success "$1"; }
+network_tools() {
+    command -v curl >/dev/null && command -v usign >/dev/null &&
+        [ -s /etc/ssl/certs/ca-certificates.crt ] || fail '请先安装 curl、ca-bundle 和 usign'
+    command -v sha256sum >/dev/null && command -v cmp >/dev/null ||
+        fail '缺少 sha256sum 或 cmp，请检查 BusyBox'
+}
+automatic() {
+    if [ "$1" = 1 ]; then
+        network_tools
+        save "$slot" 1 "$floor" "$pinned" || fail '无法保存自动更新设置'
+        if ! "$timer" enable || ! "$timer" start || ! "$timer" running scheduler; then
+            save "$slot" 0 "$floor" "$pinned" || fail '定时任务未启动，请检查存储'
+            fail '未能启动定时检查，已关闭自动更新'
+        fi
+        success '已开启每天自动检查和更新'
+    fi
+    save "$slot" 0 "$floor" "$pinned" || fail '无法保存自动更新设置'
+    "$timer" stop || :
+    success '已暂停自动更新'
+}
+worker() {
+    trap 'rm -f "$tmp/manifest" "$tmp/manifest.sig" "$tmp/services.flr"; rmdir "$tmp" 2>/dev/null || :' EXIT
+    if ! state; then
+        [ "$action" = restore ] || fail '更新状态损坏，请恢复内置规则'
+    fi
+    if [ "$action" != check ]; then
+        command -v fsync >/dev/null || fail '缺少 fsync，无法安全写入规则设置'
+    fi
+    case "$action" in
+        auto_on) automatic 1 ;;
+        auto_off) automatic 0 ;;
+    esac
+    selected || fail '内置规则校验失败，请检查核心版本'
+    previous=$version
+    if [ "$action" = restore ]; then
+        switch_to "$builtin" builtin 0 "$floor" "$pinned" "$built"
+        "$timer" stop || :
+        success '已恢复内置规则并暂停自动更新'
+    fi
+    network_tools
+    [ ! -L "$tmp" ] && mkdir -p "$tmp" || fail '无法创建临时目录'
+    fetch manifest 256 "$tmp/manifest" && fetch manifest.sig 512 "$tmp/manifest.sig" ||
+        fail '无法获取清单，请检查网络、时钟和 CA 证书'
+    manifest "$tmp" || fail '清单格式或签名无效'
+    [ "$rev" -ge "$built" ] && [ "$rev" -ge "$floor" ] || fail '拒绝旧版规则'
+    if [ "$rev" = "$floor" ] && [ "$digest" != "$pinned" ]; then fail '同版本摘要冲突'; fi
+    if [ "$rev" = "$built" ] && ! image_ok "$builtin"; then fail '内置版本摘要冲突'; fi
+    [ "$nsvc" = "$services" ] || fail '应用目录不同，请先升级识别核心'
+    printf '%s %s %s %s %s\n' "$(date +%s)" "$rev" "$len" "$nsvc" "$nrules" >"$seen.new" &&
+        mv -f "$seen.new" "$seen" || fail '无法缓存检查结果'
+    if [ "$rev" = "$previous" ]; then success '已是最新规则'; fi
+    if [ "$action" = check ]; then success '发现可用的新规则'; fi
+    fetch "$digest.flr" "$len" "$tmp/services.flr" || fail '规则下载失败，仍使用原规则'
+    image_ok "$tmp/services.flr" || fail '规则长度、摘要、内容或兼容性校验失败'
+    [ "$slot" = a ] && next=b || next=a
+    dir=$root/slot-$next
+    [ ! -L "$root" ] && [ ! -L "$dir" ] && mkdir -p "$dir" && chmod 700 "$root" "$dir" ||
+        fail '无法创建持久化目录'
+    for name in manifest manifest.sig services.flr; do
+        cp "$tmp/$name" "$dir/$name.new" && fsync "$dir/$name.new" &&
+            mv -f "$dir/$name.new" "$dir/$name" ||
+            fail '保存新规则失败，请检查存储空间'
+    done
+    manifest "$dir" && image_ok "$dir/services.flr" || fail '已写入规则未通过复检'
+    fsync "$dir" || fail '无法确认规则已落盘'
+    switch_to "$dir/services.flr" "$next" "$auto" "$rev" "$digest" "$rev"
+    success '新规则已通过验证并启用'
+}
+deny() { printf '{"ok":false,"message":"%s"}\n' "$1"; exit 0; }
+submit() {
+    runtime && command -v flock >/dev/null || deny '更新服务不可用，请检查 flock 和运行目录'
+    exec 9>>"$lock"
+    flock -n 9 || deny '另一项规则任务正在执行'
+    if [ "$1" = scheduled ]; then
+        enabled || exit 0
+        action=apply
+    else
+        action=$1
+    fi
+    job_write running 0 '正在处理' || deny '无法保存任务状态'
+    # Leave no rpcd pipe open. The worker inherits the file description and
+    # therefore keeps the lock until its entire operation has completed.
+    (worker) </dev/null >/dev/null 2>&1 &
+    printf '{"ok":true,"message":"已提交规则任务"}\n'
+}
+schedule() {
+    local delay=300 child=
+    trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null || :; fi; exit 0' TERM INT
+    while enabled; do
+        sleep "$delay" & child=$!
+        wait "$child" || exit 0
+        child=
+        # Re-check opt-in under the lock to avoid racing a restore or pause.
+        "$0" scheduled >/dev/null || :
+        delay=86400
+    done
+}
+case "${1:-}" in
+    prepare) prepare ;;
+    auto_enabled) enabled ;;
+    status) status ;;
+    schedule) schedule ;;
+    check|apply|restore|auto_on|auto_off|scheduled) submit "$1" ;;
+    *) exit 2 ;;
+esac

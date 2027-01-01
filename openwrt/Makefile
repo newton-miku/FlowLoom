@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=11
+PKG_RELEASE:=12
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(wildcard $(FLOWLOOM_ROOT)/app/*.h) \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -32,7 +32,7 @@ define Package/flowloom-core
   SECTION:=net
   CATEGORY:=Network
   TITLE:=FlowLoom recognition core
-  DEPENDS:=+libbpf
+  DEPENDS:=+libbpf +jsonfilter +usign
 endef
 
 define Package/flowloom-core/description
@@ -153,10 +153,13 @@ define Package/flowloom-core/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/share/flowloom $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_DIR) $(1)/usr/libexec/flowloom
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/interfaces $(1)/usr/libexec/flowloom/
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/rules $(1)/usr/libexec/flowloom/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(PKG_BUILD_DIR)/flowloom-observer $(1)/usr/sbin/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/observe.bpf.o $(1)/usr/lib/flowloom/
 	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/
+	$(INSTALL_DATA) $(FLOWLOOM_PACKAGE_DIR)/root/usr/share/flowloom/rules.pub $(1)/usr/share/flowloom/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom $(1)/etc/init.d/
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/etc/init.d/flowloom-rules $(1)/etc/init.d/
 	$(INSTALL_CONF) $(FLOWLOOM_PACKAGE_DIR)/root/etc/config/flowloom.settings $(1)/etc/config/
 endef
 

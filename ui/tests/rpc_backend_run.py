@@ -84,6 +84,7 @@ esac
                FLOWLOOM_POLICY_INIT=shell_path(monitor),
                FLOWLOOM_CORE_INIT=shell_path(core_init),
                FLOWLOOM_CORE_BIN=shell_path(core),
+               FLOWLOOM_RULES_BIN=shell_path(t / "mock updater"),
                FLOWLOOM_INTERFACES_BIN=shell_path(t / "absent-interfaces"),
                MOCK_INFO=shell_path(info),
                MOCK_PAGE_INPUT=shell_path(page_input),
@@ -138,6 +139,18 @@ esac
     assert all(type(schema["configure"][key]) is bool for key in ["enabled", "learning", "http"])
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
     assert schema["route"] == {"action": "", "config": ""}
+    assert schema["rule_update"] == {"action": ""} and schema["rule_status"] == {}
+    assert call("rule_status") == {"supported": False}
+    assert not call("rule_update", {"action": "check"}, expect_ok=False)["ok"]
+    updater = t / "mock updater"
+    updater.write_bytes(b'#!/bin/sh\n[ "$#" = 1 ] || exit 2\n'
+                        b'printf \'{"action":"%s"}\\n\' "$1"\n')
+    updater.chmod(0o755)
+    assert call("rule_status") == {"action": "status"}
+    for action in contract["rule_actions"]:
+        assert call("rule_update", {"action": action}) == {"action": action}
+    for action in ["scheduled", "prepare", "status", "check\n", "https://example.invalid/", "", 123]:
+        assert not call("rule_update", {"action": action}, expect_ok=False)["ok"]
     assert call("status")["online"] is False
     state = runtime / "status.json"
     records = runtime / "records.json"

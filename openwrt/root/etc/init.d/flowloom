@@ -10,6 +10,7 @@ RULES=/usr/share/flowloom/services.flr
 OBJECT=/usr/lib/flowloom/observe.bpf.o
 SBIN=/usr/sbin
 INTERFACES=/usr/libexec/flowloom/interfaces
+UPDATER=/usr/libexec/flowloom/rules
 
 read_setting() {
     [ -r "$CONFIG" ] || return 0
@@ -56,6 +57,9 @@ start_service() {
     fi
     case "$iface" in *,*) learning=0 ;; esac
     [ ! -L "$RUNDIR" ] && mkdir -p "$RUNDIR" && chmod 700 "$RUNDIR" || return 1
+    if [ -x "$UPDATER" ] && "$UPDATER" prepare; then
+        RULES=$RUNDIR/active.flr
+    fi
 
     set -- "$SBIN/flowloomd" --interface "$iface" --profile "$profile" --mode "$mode" \
         --rules "$RULES" --state-dir "$RUNDIR"
