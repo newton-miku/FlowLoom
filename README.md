@@ -76,6 +76,11 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 - [Signed rule updates](docs/OPENWRT.md#optional-rule-updates) are opt-in.
   A compatible image can reload while observation continues. Restore the
   built-in image offline to pause automatic updates and undo a selection.
+- The [WAN reference](docs/OPENWRT.md#physical-wan-reference) samples dedicated
+  port counters every 30 seconds. Hardware forwarding may bypass the observer.
+  Only observed flows contribute to application shares.
+- [DNS diagnostics](observer/README.md#dns-visibility) count visible UDP/53
+  requests, replies and matches. They retain no question names or answers.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 
 ## Repository layout
@@ -99,8 +104,9 @@ from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
 
 The built-in v3 catalogue contains 130 services, 627 domain rules and
-46 public DNS endpoint rules. Rebuild it with `engine/tools/rulec.py` after a
-reviewed data change.
+46 public DNS endpoint rules. The signed v4 update adds 109 exact TLS hosts
+for the same services. See the [rule sources](docs/RULE_SOURCES.md) for
+coverage and the reproducible build procedure.
 
 Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
 

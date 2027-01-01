@@ -129,6 +129,13 @@ reduce accuracy. Forwarding continues independently.
 
 ## DNS visibility
 
+Two design references inform this metric. [dnstrack](https://github.com/chenjiandongx/dnstrack/blob/c4dbcb1bcca0c9a8d6fe3145fb3afcfca2c080cf/pcap.go)
+tracks requests and replies by transaction ID and device.
+[packetd](https://github.com/packetd/packetd/blob/aa14ed572c5094107b4e2d63755e89dc87cf3c42/connstream/udp.go)
+keeps UDP stream state across datagrams so a reply can complete a round trip.
+FlowLoom confines the transaction ID to an existing flow and bounds the
+pairing window. Neither project is a runtime dependency.
+
 In `observe` mode, UDP/53 reads the transaction ID, flags and question
 count. The diagnostic does not read question names or answers, emit DNS
 payloads, store resolver mappings, select WANs or infer applications. The
