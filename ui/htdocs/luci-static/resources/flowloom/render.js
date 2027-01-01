@@ -2145,16 +2145,22 @@
         '<span><b>' + title + '</b><small id="fl-' + key + '-help">' + esc(help) + '</small></span>' +
         control + '</' + tag + '>';
     }
-    var contents = field('enabled', '识别引擎', '启用后统计观察接口可见的连接。') +
+    function group(title, controls, status) {
+      return '<section class="fl-settings-group" aria-label="' + title + '"><div class="fl-card-title">' + title +
+        (status || '') + '</div>' + controls + '</section>';
+    }
+    var scope = field('enabled', '识别引擎', '统计所选接口可见的连接。') +
       (this.observers ? this.interfacePicker(set.interface, busy) :
         field('interface', '观察接口', loading ? '通常选择连接局域网设备的网桥。' : this.interfaceHelp(set.interface),
-          ifaceRows.map(function (row) { return [row.name, row.label]; }))) +
-      field('profile', '资源档位', '流表容量越大，所需内存越多。', profiles) +
-      field('detail_rows', '明细容量', '仅影响全网最近的连接记录。', capacities) +
-      '<div data-fl-budget class="fl-budget" aria-live="polite">' + this.budgetSummary(budget) + '</div>' +
-      field('mode', '工作模式', '仅计数时不识别应用，也不学习。', modes) +
+          ifaceRows.map(function (row) { return [row.name, row.label]; })));
+    var recognition = field('mode', '工作模式', '仅计数时不识别应用，也不学习。', modes) +
       field('learning', '后续连接学习', learningHelp(multiple, learning)) +
-      field('http', '明文 HTTP Host', '从明文请求中提取主机名，可能接触敏感请求头。');
+      field('http', '明文 HTTP Host', '提取域名可能接触敏感请求头。');
+    var limits = field('profile', '资源档位', '流表容量越大，所需内存越多。', profiles) +
+      field('detail_rows', '明细容量', '限制全网保留的连接记录条数。', capacities) +
+      '<div data-fl-budget class="fl-budget" aria-live="polite">' + this.budgetSummary(budget) + '</div>';
+    var contents = group('观察范围', scope, '<small data-fl-refreshing aria-live="polite">' + this.settingStatus() + '</small>') +
+      group('识别方式', recognition) + group('资源与容量', limits);
     var actions = '<div class="fl-settings-footer"><p>保存会重启或停止引擎，重置统计并清空明细。</p>' +
       '<div class="fl-actions"><button type="button" class="fl-button" data-fl-action="reset-settings"' +
       (busy || !dirty ? ' disabled' : '') + '>撤销修改</button>' +
@@ -2165,11 +2171,10 @@
       '<div class="fl-privacy-note"><b>记录范围</b><p>可能包含客户端、目标 IP、端口和识别证据。识别模式下还可能包含域名。</p>' +
       '<b>保留方式</b><p>默认关闭。新记录会覆盖最旧的记录，到期、停止或重启后清空。</p></div>' +
       this.link('unknown', '查看和导出明细 →');
-    return this.heading('采集与隐私', '调整观察范围与资源占用，按需开启限时明细。') +
-      '<div class="fl-grid fl-settings-layout">' +
-      card('观察设置 <small data-fl-refreshing aria-live="polite">' + this.settingStatus() +
-        '</small>', contents + actions, 'fl-settings-card') +
-      card('明细留存 <small>独立开关</small>', detail, 'fl-privacy-card') + '</div>';
+    return '<div class="fl-settings-page">' +
+      this.heading('采集与隐私', '观察设置需保存，明细开关独立。') +
+      '<div class="fl-grid fl-settings-layout"><div class="fl-card fl-settings-card">' + contents + actions + '</div>' +
+      card('明细留存 <small>独立开关</small>', detail, 'fl-privacy-card') + '</div></div>';
   };
   App.prototype.detailPanel = function () {
     var busy = this.detailPending;

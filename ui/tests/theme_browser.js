@@ -212,6 +212,16 @@ async function test(browser, width, scheme) {
     } else {
       const picker = page.locator('.fl-observers summary');
       const choice = name => page.locator('[data-fl-observer][value="' + name + '"]');
+      assert.deepEqual(await page.locator('.fl-settings-group').evaluateAll(groups =>
+        groups.map(node => node.getAttribute('aria-label'))), ['观察范围', '识别方式', '资源与容量']);
+      assert.equal(await page.locator('.fl-settings-page').evaluate(settings => {
+        const heading = settings.querySelector('.fl-section-head > div').getBoundingClientRect();
+        const button = settings.querySelector('[data-fl-action=refresh]').getBoundingClientRect();
+        const fields = [...settings.querySelectorAll('.fl-setting > :last-child')];
+        const right = fields[0].getBoundingClientRect().right;
+        return heading.right <= button.left && heading.top < button.bottom && button.top < heading.bottom &&
+          fields.every(field => Math.abs(field.getBoundingClientRect().right - right) < 1);
+      }), true, 'settings control alignment');
       await picker.click();
       assert.equal(await choice('lan1').isDisabled(), true);
       assert.equal(await choice('wan').isDisabled(), true);

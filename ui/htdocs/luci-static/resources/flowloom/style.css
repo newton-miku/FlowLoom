@@ -489,17 +489,22 @@
 .fl-rule-row .fl-pill { font-size: 11px; padding: 2px 6px; }
 
 /* The retention controls have their own lifecycle and never save the form. */
-.fl-settings-layout { grid-template-columns: minmax(0, 1.6fr) minmax(322px, 1fr); }
-.fl-settings-layout .fl-card-title { margin-bottom: 10px; }
-.fl-shell .fl-setting {
-  display: grid; min-height: 76px; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-  gap: 5px 12px; margin: 0; padding-block: 10px; color: var(--fl-ink); cursor: pointer;
+.fl-settings-layout { grid-template-columns: minmax(0, 1.8fr) minmax(322px, 1fr); align-items: start; }
+.fl-settings-layout .fl-card-title { margin-bottom: 6px; }
+.fl-root .fl-shell .fl-settings-page .fl-section-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
+  border: none; padding: 0 2px; background: transparent;
 }
-.fl-shell .fl-setting + .fl-setting { border-top: 1px solid var(--fl-line); }
-.fl-shell .fl-select-setting { grid-template-columns: minmax(0, 1fr) minmax(180px, 43%); }
+.fl-root .fl-settings-page .fl-section-head h1 { border: none; padding: 0; margin-bottom: 4px; }
+.fl-settings-group + .fl-settings-group { margin-top: 14px; padding-top: 19px; border-top: 1px solid var(--fl-line); }
+.fl-shell .fl-setting {
+  display: grid; min-height: 64px; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 5px 12px; margin: 0; padding-block: 8px; color: var(--fl-ink); cursor: pointer;
+}
+.fl-shell .fl-select-setting { grid-template-columns: minmax(0, 1fr) minmax(180px, min(43%, 320px)); }
 .fl-setting > span:first-child { min-width: 0; }
 .fl-setting b, .fl-privacy-note b { display: block; font-size: 14px; font-weight: 630; line-height: 22px; }
-.fl-setting small { display: block; margin-top: 3px; }
+.fl-setting small { display: block; margin-top: 2px; }
 .fl-setting .fl-switch { justify-self: end; }
 .fl-setting .fl-switch input:disabled + span { opacity: .44; cursor: default; }
 .fl-setting .fl-switch input:focus-visible { outline: none; }
@@ -533,8 +538,8 @@
 .fl-shell .fl-observers [data-fl-conflict] { max-width: 9em; margin: 0; font-size: 12px; color: var(--fl-warn); }
 .fl-shell .fl-observers label small:empty { display: none; }
 .fl-shell .fl-budget {
-  min-height: 56px; margin: 0 0 8px; padding: 8px 12px; border-radius: 8px;
-  line-height: 20px; font-size: 12px; background: var(--fl-bg); color: var(--fl-muted); overflow-wrap: anywhere;
+  min-height: 44px; margin: 0 0 14px; padding-top: 4px;
+  line-height: 20px; font-size: 12px; color: var(--fl-muted); overflow-wrap: anywhere;
 }
 .fl-budget span { display: block; }
 .fl-budget .fl-placeholder { display: inline-block; height: 14px; vertical-align: middle; }
@@ -554,7 +559,7 @@
 .fl-settings-footer p { color: var(--fl-warn); }
 .fl-privacy-card { display: flex; flex-direction: column; }
 .fl-privacy-card [data-fl-detail] { margin-top: 8px; }
-.fl-privacy-card .fl-capture { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; border-radius: var(--fl-radius-inner); background: var(--fl-bg); }
+.fl-privacy-card .fl-capture { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .fl-capture-status { min-height: 48px; }
 .fl-capture-status b { display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 24px; }
 .fl-capture-status b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fl-muted); }
@@ -577,7 +582,7 @@
 }
 @container flowloom (max-width: 600px) {
   .fl-rule-list { grid-template-columns: 1fr; }
-  .fl-shell .fl-budget { min-height: 76px; }
+  .fl-shell .fl-budget { min-height: 64px; }
   [data-fl-rule-catalog] { height: 342px; }
   .fl-rule-tools { grid-template-columns: minmax(108px, .7fr) minmax(0, 1.3fr); gap: 8px; }
   .fl-shell .fl-select-setting { grid-template-columns: minmax(0, 1fr); }
@@ -588,10 +593,10 @@
   .fl-rule-metrics strong { font-size: 19px; }
   .fl-capacity > div { padding-inline: 6px; }
   .fl-capacity > div > span { font-size: 11px; }
-  .fl-privacy-card .fl-capture { padding: 14px; }
+  .fl-settings-group + .fl-settings-group { margin-top: 10px; padding-top: 18px; }
 }
 @container flowloom (max-width: 380px) {
-  .fl-shell .fl-budget { min-height: 96px; }
+  .fl-shell .fl-budget { min-height: 84px; }
   .fl-rule-metrics, .fl-capacity { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
   .fl-rule-metrics > div:nth-child(3) { border: 0; padding-left: 0; }
   .fl-rule-diagnostic:first-child { grid-template-rows: auto 220px 1fr; }
