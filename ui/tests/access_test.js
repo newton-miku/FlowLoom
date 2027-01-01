@@ -130,6 +130,11 @@ function harness(canWrite = true, page = 'overview') {
   await wait();
   assert.match(root.html, /Top 5 · 点击设备查看详情/);
   assert.match(root.html, /Top 5 · 点击应用查看明细/);
+  const rendered = app.recordTable([{ ...rows[0], host: 'release-assets.<unsafe>&example.com' }]);
+  assert.match(rendered, /<th>域名 \/ 目标 IP<\/th><th>协议 \/ 目标端口<\/th><th>客户端<\/th>/);
+  assert.match(rendered, /release-assets\.<wbr>&lt;unsafe&gt;&amp;example\.<wbr>com/);
+  assert.doesNotMatch(rendered, /<unsafe>/);
+  assert.match(rendered, /TCP \/ 443<small>源端口 50001<\/small><\/td><td>192\.0\.2\.10<\/td>/);
   assert.equal(calls.includes('records'), false);
   assert.equal(calls.includes('settings'), false);
   for (const [left, online, phase] of [[0, true, 'off'], [null, true, 'error'],

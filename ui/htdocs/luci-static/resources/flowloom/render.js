@@ -119,6 +119,17 @@
     return ' data-fl-access="' + type + '" data-fl-access-key="' + esc(key) +
       '" role="button" tabindex="0" aria-haspopup="dialog" aria-label="查看' + esc(label) + '详情"';
   }
+  function focusAccess(root, type, key) {
+    // Match a keyboard trigger, never the (duplicate) SVG chart segment.
+    var rows = root.querySelectorAll('[data-fl-access][tabindex]');
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row.hidden && row.getAttribute('data-fl-access') === type && row.getAttribute('data-fl-access-key') === key) {
+        row.focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
   var detailValue = function (value) { return value == null || value === '' ? '—' : esc(value); };
   var identitySource = function (value) {
     if (value === 'hostname') return '主机名';
@@ -171,7 +182,8 @@
       .filter(Boolean).join(' · ') || num(x.flows) + ' 条连接';
   };
   var lease = function (status) {
-    var left = status && status.detail_left;
+    if (!status || status.online !== true) return null;
+    var left = status.detail_left;
     return Number.isInteger(left) && left >= 0 && left <= 604800 ? left : null;
   };
   var themeModes = ['system', 'light', 'dark'];
@@ -195,13 +207,17 @@
   };
 
   function App(root, api, opts) {
-    this.root = root; this.api = api || {}; this.opts = opts || {}; this.canWrite = this.opts.canWrite !== false;
+    this.root = root; this.api = api || {}; this.opts = opts || {};
+    this.writeAllowed = this.opts.canWrite !== false;
     this.page = this.opts.page;
     this.themeMode = themeModeRead();
     this.themeMedia = scope.matchMedia && scope.matchMedia('(prefers-color-scheme: dark)');
     this.timer = null; this.active = true;
     this.refreshId = 0; this.detailId = 0; this.detailPending = ''; this.stopRequested = false;
     this.expiryTimer = null; this.confirmTimer = null; this.expires = 0;
+    this.recordError = false; this.detailNotice = '';
+    this.privateRevoked = false; this.permissionId = 0;
+    this.capturePoll = null; this.lastResume = null;
     this.deviceInfoAt = 0;
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
@@ -211,8 +227,17 @@
     this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, deviceInfo: {}, notice: '', loading: true, selectedDeviceKey: '', detailContext: null };
     this.draft = null; this.preview = ''; this.builderValues = {}; this.recordMode = 'all'; this.recordSearch = '';
     if (scope.FlowLoomIcons && typeof scope.FlowLoomIcons.bind === 'function') scope.FlowLoomIcons.bind(root);
-    this._bind(); this.watchTheme(); this.render(); this.refresh();
+    this._bind(); this.watchTheme(); this.watchVisibility(); this.render(); this.refresh();
   }
+  // The LuCI view supplies the permission. A live downgrade must invalidate
+  // requests and remove private content even when no further poll will run.
+  Object.defineProperty(App.prototype, 'canWrite', {
+    get: function () { return this.writeAllowed && !this.privateRevoked; },
+    set: function (allowed) {
+      this.writeAllowed = allowed === true;
+      if (!this.writeAllowed && this.active && !this.privateRevoked) this.revokePrivate();
+    }
+  });
   App.prototype.isDark = function () {
     return this.themeMode === 'system' ? systemDark(this.themeMedia) : this.themeMode === 'dark';
   };
@@ -241,6 +266,17 @@
       this.themeObserver = new scope.MutationObserver(this.onThemeChange);
       this.themeObserver.observe(doc, { attributes: true, attributeFilter: ['data-darkmode'] });
     }
+  };
+  App.prototype.watchVisibility = function () {
+    if (this.page && this.page !== 'capture') return;
+    var self = this, doc = scope.document;
+    this.onResume = function (event) {
+      if (doc && doc.hidden) { self.lastResume = null; return; }
+      if (event.type === 'pageshow' && !event.persisted) return;
+      self.pollCapture(true);
+    };
+    if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', this.onResume);
+    if (scope.addEventListener) scope.addEventListener('pageshow', this.onResume);
   };
   App.prototype._bind = function () {
     var self = this;
@@ -357,10 +393,7 @@
     var dialog = this.root.querySelector('[data-fl-access-dialog]');
     if (dialog && dialog.open && dialog.close) dialog.close();
     this.render();
-    this.root.querySelectorAll('[data-fl-access]').forEach(function (row) {
-      if (row.getAttribute('data-fl-access') === c.type && row.getAttribute('data-fl-access-key') === c.key)
-        row.focus({ preventScroll: true });
-    });
+    focusAccess(this.root, c.type, c.key);
   };
   App.prototype.destroy = function () {
     this.active = false;
@@ -369,6 +402,9 @@
     if (media && media.removeEventListener) media.removeEventListener('change', this.onThemeChange);
     else if (media && media.removeListener) media.removeListener(this.onThemeChange);
     if (this.themeObserver) this.themeObserver.disconnect();
+    var doc = scope.document;
+    if (this.onResume && doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', this.onResume);
+    if (this.onResume && scope.removeEventListener) scope.removeEventListener('pageshow', this.onResume);
     if (this.timer) clearInterval(this.timer);
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
     this.clearRecords();
@@ -377,6 +413,41 @@
   App.prototype.call = function (name, args) {
     var fn = this.api[name]; if (typeof fn !== 'function') return Promise.resolve({});
     try { return Promise.resolve(fn.apply(this.api, args || [])); } catch (e) { return Promise.reject(e); }
+  };
+  App.prototype.revokePrivate = function () {
+    this.privateRevoked = true;
+    this.discardAccess();
+    ++this.permissionId;
+    ++this.refreshId;
+    ++this.detailId;
+    if (this.confirmTimer) clearTimeout(this.confirmTimer);
+    if (this.timer) clearInterval(this.timer);
+    this.confirmTimer = this.timer = this.capturePoll = this.lastResume = null;
+    this.detailPending = this.detailNotice = this.refreshNotice = this.state.notice = '';
+    this.recordError = this.stopRequested = this.refreshing = this.saving = this.state.loading = false;
+    this.deviceInfoAt = 0;
+    this.deviceSearch = this.preview = '';
+    this.draft = null; this.builderValues = {};
+    this.captureDraft = {}; this.interfaces = {};
+    this.state.deviceInfo = {};
+    this.state.settings = {};
+    this.state.policy = {};
+    this.clearRecords(true);
+    this.render();
+  };
+  App.prototype.pollCapture = function (resume) {
+    var self = this, doc = scope.document;
+    if (!this.active || !this.canWrite || this.state.tab !== 'capture' || (doc && doc.hidden) ||
+        this.state.loading || this.refreshing || this.saving || this.detailPending || this.capturePoll) return;
+    // Restoring a page from the browser cache can dispatch both events.
+    if (resume && this.lastResume !== null && Date.now() - this.lastResume < 250) return;
+    if (resume) this.lastResume = Date.now();
+    // A failed settings load needs the full view. Even when capture is off,
+    // another session may enable it. Recheck status without touching drafts.
+    var request = this.capturePoll = this.failed ? this.refresh() : this.readDetails();
+    var done = function () { if (self.capturePoll === request) self.capturePoll = null; };
+    request.then(done, done);
+    return request;
   };
   App.prototype.openAccess = function (type, key) {
     var s = this.state;
@@ -432,8 +503,8 @@
   App.prototype.accessStatus = function (c, status, started) {
     var self = this, left = lease(status), phase;
     if (!this.canWrite || !status || left === null) phase = 'error';
-    else if (!left || this.stopRequested || this.detailPending) phase = 'off';
-    else if (status.online !== true) phase = 'error';
+    else if (this.stopRequested || this.detailPending) phase = 'error';
+    else if (!left) phase = 'off';
     else if (c.epoch !== String(status.device_epoch || '') || c.interface !== status.interface) phase = 'changed';
     else if (status.mode === 'count' && c.type !== 'device') phase = 'count';
     if (phase) { this.resetAccess(c, phase); return false; }
@@ -510,13 +581,9 @@
   App.prototype.refresh = function () {
     var self = this;
     if (!this.active) return Promise.resolve();
-    if (!this.canWrite && (this.state.detailContext || this.state.deviceInfo.devices || this.state.records.rows)) {
-      this.discardAccess();
-      ++this.detailId;
-      this.clearRecords(true);
-      this.state.deviceInfo = {};
-      this.state.settings = {};
-      this.render();
+    if (this.privateRevoked && this.writeAllowed) {
+      this.privateRevoked = false;
+      this.state.loading = true;
     }
     if (this.state.detailContext) return this.checkAccess();
     if (!this.canWrite && privatePage(this.page)) {
@@ -565,7 +632,7 @@
       ]);
     }).then(function (a) {
       if (!self.active || id !== self.refreshId) return;
-      if (self.detailPending || detail !== self.detailId || self.stopRequested)
+      if (self.detailPending || detail !== self.detailId)
         status = Object.assign({}, status, { detail_left: self.state.status.detail_left || 0 });
       if (inventoryChanged) {
         self.state.selectedDeviceKey = '';
@@ -595,33 +662,49 @@
       var first = self.state.loading;
       self.state.loading = false;
       self.refreshing = false;
-      if (self.failed) { self.failed = false; self.state.notice = ''; }
-      if (first || self.state.tab === tab) self.render();
-      if (!self.timer && self.page !== 'routes') self.timer = setInterval(function () {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
-        else if (self.state.tab === 'unknown' || (self.state.tab === 'capture' && self.expires)) self.readDetails();
-      }, self.page === 'overview' ? 5000 : 15000);
-      if (detail === self.detailId && (self.state.tab === 'unknown' || (self.state.tab === 'capture' && lease(status))))
-        return self.readDetails(false, null, { status: status, started: started });
+      if (self.failed) {
+        self.failed = false;
+        if (self.state.notice === self.refreshNotice) self.state.notice = '';
+        self.refreshNotice = '';
+      }
+      // Resolve the current status before drawing the view. Otherwise a
+      // manual refresh can paint a stale warning or a misleading "closed".
+      var reading;
+      if (detail === self.detailId && (self.state.tab === 'unknown' || self.state.tab === 'capture'))
+        reading = self.readDetails(false, null, { status: status, started: started });
+      if (first || self.state.tab === tab) self.render(!inventoryChanged);
+      self.startPolling();
+      return reading;
     }).catch(function (e) {
       if (!self.active || id !== self.refreshId) return;
       self.failed = true;
       self.refreshing = false;
-      self.state.loading = false; self.state.notice = '读取失败：' + (e.message || e);
-      if (detail === self.detailId) self.clearRecords();
+      self.state.loading = false;
+      self.refreshNotice = self.state.notice = '读取失败：' + (e.message || e);
+      if (detail === self.detailId) self.clearRecords(true);
+      if (self.state.tab === 'capture') self.startPolling();
       self.render();
     });
   };
+  App.prototype.startPolling = function () {
+    if (this.timer || this.page === 'routes') return;
+    var self = this;
+    this.timer = setInterval(function () {
+      if (!self.active || self.privateRevoked || (typeof document !== 'undefined' && document.hidden)) return;
+      if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
+      else if (self.state.tab === 'unknown') self.readDetails();
+      else if (self.state.tab === 'capture') self.pollCapture();
+    }, this.page === 'overview' ? 5000 : 15000);
+  };
   App.prototype.action = function (name) {
-    var self = this, s = this.state;
+    var self = this, s = this.state, permission = this.permissionId;
     if (name === 'dismiss-notice') {
       s.notice = '';
       var notice = this.root.querySelector('[data-fl-notice]');
       if (notice) { notice.textContent = ''; notice.hidden = true; }
       return;
     }
-    if (name === 'refresh') return s.tab === 'unknown' && !this.failed ? this.readDetails() : this.refresh();
+    if (name === 'refresh') return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh();
     if (name.indexOf('theme-') === 0) {
       var nextTheme = name.slice(6);
       if (themeModes.indexOf(nextTheme) >= 0) {
@@ -631,7 +714,7 @@
       }
       return;
     }
-    if (!this.canWrite || this.failed) return;
+    if (!this.canWrite || (this.failed && !(name === 'capture-stop' && this.stopRequested))) return;
     if (name === 'access-refresh') return this.readAccess();
     if (name === 'access-csv' || name === 'access-ndjson') return this.readAccess(name.slice(7));
     if (this.page) {
@@ -639,8 +722,10 @@
         if (this.page !== 'routes' || s.policy.installed !== true) return;
       } else if (name.indexOf('export') === 0 ? this.page !== 'unknown' : this.page !== 'capture') return;
     }
-    if (name === 'export') return this.readDetails('csv');
-    if (name === 'export-ndjson') return this.readDetails('ndjson');
+    if (name === 'export' || name === 'export-ndjson') {
+      if (this.canExport()) return this.readDetails(name === 'export' ? 'csv' : 'ndjson');
+      return;
+    }
     if (name === 'capture-start' || name === 'capture-stop') return this.setDetail(name === 'capture-start');
     if (name === 'configure') return this.saveSettings();
     if (name === 'reset-settings' && !this.saving) {
@@ -661,6 +746,7 @@
       this.draft = config;
       if (name === 'route-apply' && !window.confirm('确认应用当前策略？已有连接不会被重选。')) return;
       return this.call('route', [name === 'route-plan' ? 'plan' : 'apply', config]).then(function (r) {
+        if (!self.active || permission !== self.permissionId) return;
         s.notice = r && r.message || (r && r.ok ? '已完成' : '策略操作失败');
         self.preview = r && r.ok === true && name === 'route-plan' && self.draft === config ? r.preview || '' : '';
         // Monitor startup can fail after policy activation. Refresh either way.
@@ -670,7 +756,11 @@
     }
     if (name === 'route-stop') {
       if (!window.confirm('确认停止 FlowLoom 接管？')) return;
-      return this.call('route', ['stop', '']).then(function (r) { s.notice = r && r.message || (r && r.ok ? '已停止' : '停止接管失败'); self.preview = ''; return self.refresh(); });
+      return this.call('route', ['stop', '']).then(function (r) {
+        if (!self.active || permission !== self.permissionId) return;
+        s.notice = r && r.message || (r && r.ok ? '已停止' : '停止接管失败');
+        self.preview = ''; return self.refresh();
+      });
     }
   };
   App.prototype.clearRecords = function (forgetSearch) {
@@ -695,20 +785,33 @@
     if (this.state.tab === 'unknown') this.renderRecordsBody();
     if (this.state.tab === 'capture') {
       var panel = this.root.querySelector('[data-fl-detail]');
-      if (panel) panel.innerHTML = this.detailPanel();
+      if (panel) {
+        var focused = scope.document && scope.document.activeElement;
+        var action = focused && !focused.disabled && panel.contains && panel.contains(focused) &&
+          focused.getAttribute('data-fl-action');
+        panel.innerHTML = this.detailPanel();
+        if (action === 'capture-start' || action === 'capture-stop') {
+          var button = panel.querySelector('[data-fl-action="' + action + '"]');
+          // Starting and renewing use the same action but different consent.
+          if (button && !button.disabled && button.textContent === focused.textContent)
+            button.focus({ preventScroll: true });
+        }
+      }
       this.paintSettings();
     }
   };
-  App.prototype.detailFailure = function (message, readFailed) {
+  App.prototype.detailFailure = function (message, uncertain) {
     this.detailPending = '';
     this.clearRecords(true);
-    this.recordError = !!readFailed;
-    this.state.notice = message;
+    // Clearing the browser cache is not confirmation that the daemon stopped.
+    this.recordError = uncertain !== false;
+    this.detailNotice = this.state.notice = message;
     this.paintDetails();
   };
   App.prototype.setDetail = function (start) {
     if (!this.active || !this.canWrite || this.detailPending || this.saving || this.state.loading ||
-        this.failed || (start && !this.state.settings.enabled)) return;
+        (this.failed && !this.stopRequested) ||
+        (start && (this.recordError || this.stopRequested || !this.state.settings.enabled))) return;
     var self = this, id = ++this.detailId;
     this.detailPending = start ? 'start' : 'stop';
     this.stopRequested = !start;
@@ -737,11 +840,10 @@
       }
       return true;
     };
-    var snapshot = initial ? Promise.resolve(initial.status) : this.call('status');
-    return snapshot.then(function (status) {
+    var accept = function (status) {
       if (!current()) return;
       var left = lease(status);
-      self.recordError = false;
+      if (left && !self.state.settings.enabled) left = null;
       if (self.detailPending && (left == null || (left > 0) !== (self.detailPending === 'start'))) {
         if (!retries) return self.detailFailure('核心尚未确认明细操作，请检查服务状态并重试。');
         self.confirmTimer = setTimeout(function () {
@@ -751,14 +853,19 @@
         return;
       }
       if (left === 0) self.stopRequested = false;
+      var uncertain = left === null || self.stopRequested;
+      if (self.detailNotice && (!uncertain || !self.recordError)) {
+        if (self.state.notice === self.detailNotice) self.state.notice = '';
+        self.detailNotice = '';
+      }
+      self.recordError = uncertain;
       if (self.detailPending) {
-        self.state.notice = left > 0 ? '已开启明细' : '已停止并清空明细';
+        self.detailNotice = self.state.notice = left > 0 ? '已开启明细' : '已停止并清空明细';
         self.detailPending = '';
       }
-      if (!left || status.online !== true || self.stopRequested || !self.state.settings.enabled) {
-        self.recordError = left == null || (!!left && status.online !== true);
+      if (!left || self.stopRequested) {
         self.clearRecords(true);
-        if (download) self.state.notice = '无法确认明细仍在采集中，已取消导出。';
+        if (download) self.detailNotice = self.state.notice = '无法确认明细仍在采集中，已取消导出。';
         self.paintDetails();
         return;
       }
@@ -773,21 +880,21 @@
           var checkedAt = Date.now(), verified = await self.call('status');
           if (!current()) return;
           var verifiedLeft = lease(verified);
-          if (!verifiedLeft || verified.online !== true || self.stopRequested || self.detailPending ||
+          if (!verifiedLeft || self.stopRequested || self.detailPending ||
               verified.device_epoch !== status.device_epoch || verified.interface !== status.interface) {
             return self.detailFailure(verifiedLeft === 0 ? '明细已停止，缓存已清空。' :
-              '明细状态已变化，缓存已清空。', verifiedLeft === null);
+              '明细状态已变化，缓存已清空。', verifiedLeft !== 0);
           }
           until = Math.min(until, checkedAt + verifiedLeft * 1000);
         }
         var delay = until - Date.now();
-        if (delay <= 0) return self.detailFailure('明细已到期，缓存已清空。');
+        if (delay <= 0) return self.detailFailure('明细已到期，缓存已清空。', false);
         self.clearRecords();
         self.state.status.detail_left = Math.ceil(delay / 1000);
         self.expires = until;
         self.expiryTimer = setTimeout(function () {
           ++self.detailId;
-          self.detailFailure('明细已到期，缓存已清空。');
+          self.detailFailure('明细已到期，缓存已清空。', false);
         }, delay);
         if (fetchRecords && self.state.tab === 'unknown') {
           if (!records || !Array.isArray(records.rows)) throw new Error('缺少明细记录');
@@ -796,7 +903,9 @@
         }
         self.paintDetails();
       });
-    }).catch(function (e) {
+    };
+    var snapshot = initial ? Promise.resolve(accept(initial.status)) : this.call('status').then(accept);
+    return snapshot.catch(function (e) {
       if (current()) self.detailFailure('无法确认明细状态：' + (e.message || e), true);
     });
   };
@@ -838,7 +947,7 @@
   App.prototype.saveSettings = function () {
     if (!this.active || this.state.tab !== 'capture' || !this.canWrite || this.failed || this.saving ||
         this.refreshing || this.state.loading || this.detailPending || !Object.keys(this.captureDraft).length) return;
-    var self = this, v = this.captureValues();
+    var self = this, v = this.captureValues(), permission = this.permissionId;
     if (!validIface(v.interface) || !['tiny', 'small', 'medium', 'large'].includes(v.profile) ||
         !['count', 'observe'].includes(v.mode)) {
       this.state.notice = '请检查观察接口、资源档位与模式。';
@@ -851,22 +960,28 @@
     this.paintDetails();
     return this.call('configure', [!!v.enabled, v.interface, v.profile, v.mode, !!v.learning, !!v.http])
       .then(function (r) {
-        if (!self.active) return;
+        if (!self.active || permission !== self.permissionId) return;
         if (r && r.ok === true) {
           self.captureDraft = {};
           self.state.notice = r.message || '设置已保存';
         } else self.state.notice = '设置失败：' + (r && r.message || '请检查设置');
       }, function (e) {
+        if (!self.active || permission !== self.permissionId) return;
         self.state.notice = '保存失败：' + (e.message || e);
       }).then(function () {
+        if (!self.active || permission !== self.permissionId) return;
         self.saving = false;
         // The backend may have committed settings before a restart failed.
         // Re-read both settings and detail availability after every reply.
         return self.refresh();
       });
   };
+  App.prototype.canExport = function () {
+    return this.active && this.canWrite && !this.failed && !this.recordError &&
+      !this.detailPending && !this.stopRequested && Date.now() < this.expires;
+  };
   App.prototype.exportRows = function (format) {
-    if (!this.active || !this.canWrite || this.detailPending || this.stopRequested || Date.now() >= this.expires) return;
+    if (!this.canExport()) return;
     var rows = M.matchRecords ? M.matchRecords((this.state.records || {}).rows || [], this.recordMode, this.recordSearch) : ((this.state.records || {}).rows || []);
     if (!rows.length) { this.state.notice = '当前筛选没有可导出的记录。'; return; }
     this.downloadRows(rows, format);
@@ -904,7 +1019,7 @@
     var tag = this.page ? 'a' : 'button';
     return '<' + tag + ' class="fl-link" ' + attr + '>' + esc(label) + '</' + tag + '>';
   };
-  App.prototype.render = function () {
+  App.prototype.render = function (sameInventory) {
     var self = this, s = this.state.status || {}, readonly = !this.canWrite;
     var policyEnabled = s.capabilities && s.capabilities.policy === true;
     var nav = '', header = '', reason = '';
@@ -939,7 +1054,13 @@
     else body = this.renderTab();
     this.dark = this.isDark();
     var theme = (this.themeMode === 'system' ? ' fl-system' : '') + (this.dark ? ' fl-dark' : ' fl-force-light');
+    // Read focus immediately before replacement. The user may have moved
+    // elsewhere while awaiting the RPC, and ranks can change between polls.
     var focused = typeof document !== 'undefined' && document.activeElement;
+    if (focused && !this.root.contains(focused)) focused = null;
+    var restoreAccess = sameInventory && s.online === true && !readonly && !this.state.detailContext && focused &&
+      focused.matches('[data-fl-access][tabindex]') &&
+      !focused.matches('[data-fl-access="device"][data-fl-access-key^="row:"]');
     var restoreChart = focused && focused.matches && focused.matches('[data-fl-chart]') ?
       Number(focused.getAttribute('aria-valuenow')) : null;
     var restoreTheme = focused && focused.matches && focused.matches('.fl-theme-choice') && focused.getAttribute('data-fl-action');
@@ -960,7 +1081,7 @@
       (this.state.notice ? '' : ' hidden') + '>' + esc(this.state.notice) + '</div>' +
       '<button type="button" class="fl-icon-button" data-fl-action="dismiss-notice" data-fl-notice-close ' +
       'aria-label="关闭提示">×</button></div>' + body + '</main><div class="fl-footer">FlowLoom 0.1 · 本地快照 · ' +
-      (readonly ? '只读会话' : '明细默认关闭') + ' · 快照年龄 ' + esc(duration(s.age)) + '</div></div>';
+      (readonly ? '只读会话 · ' : '') + '快照年龄 ' + esc(duration(s.age)) + '</div></div>';
     if (restoreTheme) {
       var choice = this.root.querySelector('.fl-theme-choice[data-fl-action="' + restoreTheme + '"]');
       if (choice) choice.focus({ preventScroll: true });
@@ -989,6 +1110,8 @@
     }
     var nextLegend = this.root.querySelector && this.root.querySelector('.fl-donut-legend');
     if (nextLegend) nextLegend.scrollTop = legendScroll;
+    if (restoreAccess)
+      focusAccess(this.root, focused.getAttribute('data-fl-access'), focused.getAttribute('data-fl-access-key'));
     if (this.state.detailContext) {
       var dialog = this.root.querySelector('[data-fl-access-dialog]');
       if (dialog) {
@@ -1212,16 +1335,20 @@
     if (!rows.length) return '<div class="fl-empty">' + esc(message || '当前筛选没有记录。') + '</div>';
     var body = rows.map(function (x) {
       var target = recordTarget(x), sub = x.host && x.dst && x.host !== x.dst ? x.dst : '';
-      return '<tr><td>' + esc(x.client || '—') + '</td><td><strong>' + esc(target) + '</strong>' +
+      // Optional breaks between DNS labels keep the copied hostname intact.
+      var display = esc(target);
+      if (x.host && display.length > 20) display = display.replace(/\./g, '.<wbr>');
+      return '<tr><td><strong>' + display + '</strong>' +
         (sub ? '<small>' + esc(sub) + '</small>' : '') + '<small>' +
         esc(M.known(x) ? x.name || '#' + x.id : '未识别') + '</small></td><td>' + esc(String(x.proto || '').toUpperCase()) +
         ' / ' + esc(x.port == null ? '—' : x.port) + '<small>源端口 ' + esc(x.sport == null ? '—' : x.sport) + '</small></td>' +
+        '<td>' + esc(x.client || '—') + '</td>' +
         '<td>' + esc(trafficValue(x.up_bytes)) + ' ↑<br>' + esc(trafficValue(x.down_bytes)) + ' ↓</td><td>' +
         esc(recordTime(x.last)) + '</td><td>' + pill(reason(x.reason), Number(x.id) > 0 ? 'ok' : 'attention') +
         '<small>' + esc(evidence(x.evidence)) + (x.gap ? ' · ' + esc(M.gapLabel(x)) : '') + '</small></td><td>' + num(x.flows) + '</td></tr>';
     }).join('');
-    return '<div class="fl-record-view"><div class="fl-record-hint">↔ 左右滑动查看端口、流量和识别证据</div>' +
-      '<div class="fl-table-wrap fl-access-table" tabindex="0" role="region" aria-label="访问明细表"><table><thead><tr><th>客户端</th><th>域名 / 目标 IP</th><th>协议 / 端口</th><th>上下行</th><th>最近访问</th><th>原因 / 证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
+    return '<div class="fl-record-view"><div class="fl-record-hint">↔ 左右滑动查看客户端、流量和识别证据</div>' +
+      '<div class="fl-table-wrap fl-access-table" tabindex="0" role="region" aria-label="访问明细表"><table><thead><tr><th>域名 / 目标 IP</th><th>协议 / 目标端口</th><th>客户端</th><th>上下行</th><th>最近访问</th><th>原因 / 证据</th><th>流</th></tr></thead><tbody>' + body + '</tbody></table></div></div>';
   };
   App.prototype.accessRows = function () {
     var c = this.state.detailContext;
@@ -1529,19 +1656,31 @@
             gapLine(x) + '</span>';
         }).join('') + '</div>';
     }
+    var disabled = this.canExport() ? '' : ' disabled';
     var missing = this.recordError ? '读取失败，请检查权限并刷新。' : !this.expires ?
       '当前筛选没有记录。明细未开启或已到期。' : !rows.length ? '还没有采集到明细。' : '当前筛选没有记录。';
     return this.heading('其他 / 未识别', '可按域名、目标 IP、端口、协议、客户端和原因检索。细分原因支持中文或代码。',
-      this.link('capture', '采集设置') + '<button class="fl-button primary" data-fl-action="export">导出当前 CSV</button>' +
-      '<button class="fl-button" data-fl-action="export-ndjson">导出 NDJSON</button>') +
+      this.link('capture', '采集设置') + '<button class="fl-button primary" data-fl-action="export"' + disabled + '>导出当前 CSV</button>' +
+      '<button class="fl-button" data-fl-action="export-ndjson"' + disabled + '>导出 NDJSON</button>') +
       card('记录筛选 <small data-fl-filter-count>' + num(filtered.length) + ' / ' + num(rows.length) + ' 行 · 被覆盖 ' + num(rec.evicted) + ' 行</small>', '<div class="fl-form-grid fl-record-filter"><label>范围<select data-fl-record-mode><option value="all" ' + (this.recordMode === 'all' ? 'selected' : '') + '>全部</option><option value="unknown" ' + (this.recordMode === 'unknown' ? 'selected' : '') + '>未识别</option><option value="known" ' + (this.recordMode === 'known' ? 'selected' : '') + '>已识别</option></select></label><label>关键词<input data-fl-record-search value="' + esc(this.recordSearch) + '" placeholder="域名、IP、端口、原因、客户端"></label></div><div data-fl-endpoints>' + summary + '</div><div id="fl-records-table">' + this.recordTable(filtered, missing) + '</div>');
   };
   App.prototype.renderRecordsBody = function () {
     var self = this, view = document.createElement('div');
     view.innerHTML = this.unknown();
+    var disabled = !this.canExport();
+    this.root.querySelectorAll('[data-fl-action="export"], [data-fl-action="export-ndjson"]').forEach(function (button) {
+      button.disabled = disabled;
+    });
     ['[data-fl-filter-count]', '[data-fl-endpoints]', '#fl-records-table'].forEach(function (selector) {
       var current = self.root.querySelector(selector), next = view.querySelector(selector);
-      if (current && next) current.replaceWith(next);
+      if (!current || !next) return;
+      // Retain the scrolling region (and native keyboard focus) while
+      // replacing every row. An empty or revoked result removes the region.
+      if (selector === '#fl-records-table' && current.querySelector) {
+        var body = current.querySelector('tbody'), replacement = next.querySelector('tbody');
+        if (body && replacement) { body.replaceWith(replacement); return; }
+      }
+      current.replaceWith(next);
     });
   };
   App.prototype.routes = function () {
@@ -1681,19 +1820,22 @@
       card('明细留存 <small>独立开关</small>', detail, 'fl-privacy-card') + '</div>';
   };
   App.prototype.detailPanel = function () {
-    var left = this.state.status.detail_left || 0, busy = this.detailPending;
-    var blocked = busy || this.saving || this.state.loading || this.failed;
+    var busy = this.detailPending;
+    var unknown = this.failed || this.recordError;
+    var left = unknown || this.stopRequested ? 0 : this.state.status.detail_left || 0;
+    var blocked = busy || this.saving || this.state.loading || (this.failed && !this.stopRequested);
     var title = busy ? '等待核心确认' : this.stopRequested ? '停止尚未确认' :
-      this.failed ? '状态未知' : this.saving ? '正在应用设置' : (left > 0 ? '已开启' : '已关闭');
+      this.saving ? '正在应用设置' : unknown ? '状态未知' : (left > 0 ? '已开启' : '已关闭');
     var subtitle = busy ? (busy === 'start' ? '正在开启' : '正在停止并清空') :
-      this.stopRequested ? '请检查服务状态或重试停止' : this.failed ? '请刷新后重试' :
-      this.saving ? '正在更新引擎状态' : left > 0 ? '剩余 ' + duration(left) :
+      this.stopRequested ? '请检查服务状态或重试停止' : this.saving ? '正在更新引擎状态' :
+      unknown ? '将自动重试，也可手动刷新' : left > 0 ? '剩余 ' + duration(left) :
       !this.state.settings.enabled ? '请先启用识别引擎并保存' : '未保存逐条记录';
     return '<div class="fl-capture"><div class="fl-capture-status' +
-      (!blocked && left > 0 ? ' active' : '') + '" aria-live="polite">' +
+      (!blocked && !unknown && !this.stopRequested && left > 0 ? ' active' : '') + '" aria-live="polite">' +
       (this.state.loading ? skeleton() : '<b>' + title + '</b><span>' + esc(subtitle) + '</span>') +
       '</div><div class="fl-actions"><button type="button" class="fl-button primary" data-fl-action="capture-start"' +
-      (!blocked && this.state.settings.enabled ? '' : ' disabled') + '>' + (left > 0 ? '续至 7 天' : '开启 7 天') + '</button>' +
+      (!blocked && !unknown && !this.stopRequested && this.state.settings.enabled ? '' : ' disabled') +
+      '>' + (left > 0 ? '续至 7 天' : '开启 7 天') + '</button>' +
       '<button type="button" class="fl-button" data-fl-action="capture-stop"' +
       (blocked ? ' disabled' : '') + '>停止并清空</button></div></div>';
   };

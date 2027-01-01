@@ -15,9 +15,17 @@ function deferred() {
   return { promise, resolve };
 }
 
-function harness() {
-  let now = 0, next = 0, scheduled, renders = 0, blob;
+function harness(page, overrides, canWrite = true) {
+  let now = 0, next = 0, scheduled, interval, renders = 0, blob;
   const timers = new Map(), downloads = [], filenames = [], listeners = {};
+  const events = new Map();
+  const watch = {
+    addEventListener(type, fn) { events.set(type, fn); },
+    removeEventListener(type, fn) {
+      assert.equal(events.get(type), fn);
+      events.delete(type);
+    }
+  };
   const capture = {}, notice = {}, rendered = {};
   const root = {
     classList: { add() {} },
@@ -27,17 +35,21 @@ function harness() {
     querySelector(sel) {
       if (sel === '[data-fl-detail]') return capture;
       if (sel === '[data-fl-notice]') return notice;
-      return { replaceWith(node) { rendered[sel] = node.markup; } };
+      if (['[data-fl-filter-count]', '[data-fl-endpoints]', '#fl-records-table'].includes(sel))
+        return { replaceWith(node) { rendered[sel] = node.markup; } };
+      return null;
     }
   };
   const context = vm.createContext({
     FlowLoomModel: model, Blob, Date: { now() { return now; } },
-    setInterval(callback) { scheduled = callback; return 1; },
+    ...watch,
+    setInterval(callback, delay) { scheduled = callback; interval = delay; return 1; },
     clearInterval() { scheduled = null; },
     setTimeout(fn, delay) { timers.set(++next, { fn, at: now + delay }); return next; },
     clearTimeout(id) { timers.delete(id); },
     URL: { createObjectURL(data) { blob = data; return 'blob:local'; }, revokeObjectURL() {} },
     document: {
+      ...watch,
       createElement(tag) {
         if (tag === 'a') return { click() { downloads.push(blob); filenames.push(this.download); } };
         return { querySelector() { return { markup: this.innerHTML }; } };
@@ -66,14 +78,278 @@ function harness() {
     records() { ++this.reads; return { rows: this.rows, evicted: 0 }; },
     detail(seconds) { this.commands.push(seconds); return { ok: true }; }
   };
-  context.FlowLoomUI.mount(root, api, { canWrite: true });
+  Object.assign(api, overrides);
+  context.FlowLoomUI.mount(root, api, { canWrite, page, url: target => '#' + target });
   const app = root._flowloom;
   async function tab(name) {
     listeners.click({ target: { closest: () => ({ getAttribute: () => name }) } });
     await flush();
   }
-  return { api, app, capture, notice, rendered, downloads, filenames, tab, advance, timers,
-    repaintCount: () => renders, poll: async () => { scheduled(); await flush(); } };
+  return { api, app, root, capture, notice, rendered, downloads, filenames, tab, advance, timers, events,
+    visibility(hidden) { context.document.hidden = hidden; events.get('visibilitychange')?.({ type: 'visibilitychange' }); },
+    pageshow(persisted) { events.get('pageshow')?.({ type: 'pageshow', persisted }); },
+    repaintCount: () => renders, period: () => interval, tick: () => scheduled,
+    poll: async () => { scheduled(); await flush(); } };
+}
+
+async function checkCapturePolling() {
+  let reads = 0;
+  const h = harness('capture', {
+    status() { ++reads; return { online: true, detail_left: this.remaining }; }
+  });
+  await flush();
+  const { app, api, capture } = h;
+  assert.equal(h.period(), 15000);
+  assert.match(capture.innerHTML, /已关闭/);
+  app.captureDraft.interface = 'lan1';
+  const renders = h.repaintCount();
+  // A second tab can start capture while this page is visible or suspended.
+  api.remaining = 90;
+  await h.poll();
+  assert.match(capture.innerHTML, /已开启/);
+  api.remaining = 0;
+  await h.poll();
+  assert.match(capture.innerHTML, /已关闭/);
+  h.visibility(true);
+  api.remaining = 120;
+  await h.poll();
+  assert.equal(reads, 3);
+  h.visibility(false);
+  await flush();
+  h.pageshow(true);
+  await flush();
+  assert.equal(reads, 4, 'restoration must not issue two requests');
+  assert.match(capture.innerHTML, /已开启/);
+  await h.advance(500);
+  h.pageshow(false);
+  assert.equal(reads, 4, 'normal pageshow should not duplicate first load');
+  h.pageshow(true);
+  await flush();
+  assert.equal(reads, 5);
+  assert.equal(h.repaintCount(), renders);
+  assert.equal(app.captureDraft.interface, 'lan1');
+
+  const status = api.status, slow = deferred();
+  api.status = () => { ++reads; return slow.promise; };
+  await h.poll();
+  h.visibility(true);
+  h.visibility(false);
+  await h.poll();
+  assert.equal(reads, 6, 'overlapping status polls');
+  api.status = status;
+  slow.resolve({ online: true, detail_left: 50 });
+  await flush();
+  for (const field of ['saving', 'refreshing', 'detailPending']) {
+    const original = app[field];
+    app[field] = true;
+    h.visibility(true);
+    h.visibility(false);
+    await h.poll();
+    app[field] = original;
+  }
+  assert.equal(reads, 6, 'background poll interrupted an operation');
+  assert.equal(api.reads, 0);
+  assert.deepEqual(api.commands, []);
+  const retired = h.tick();
+  app.destroy();
+  assert.equal(h.events.size, 0);
+  retired();
+  assert.equal(reads, 6);
+  const denied = harness('capture', { status() { ++reads; } }, false);
+  denied.visibility(true);
+  denied.visibility(false);
+  denied.pageshow(true);
+  await flush();
+  assert.equal(reads, 6);
+  assert.equal(denied.tick(), undefined);
+  denied.app.destroy();
+}
+
+async function checkRevocation() {
+  for (const page of ['overview', 'services', 'rules', 'unknown', 'capture', 'routes']) {
+    let reads = 0;
+    const h = harness(page, {
+      status() { ++reads; return { online: true, detail_left: 120 }; },
+      rows: [{ host: 'private.example' }]
+    });
+    await flush();
+    const { app, api } = h;
+    const tick = h.tick(), before = reads;
+    app.recordSearch = 'private.example';
+    app.state.deviceInfo = { devices: [{ name: 'private-device' }] };
+    app.state.settings = { enabled: true, interface: 'lan1' };
+    app.captureDraft.interface = 'lan1';
+    app.canWrite = false;
+    assert.equal(app.expires, 0);
+    assert.equal(app.recordSearch, '');
+    assert.equal(app.state.detailContext, null);
+    assert.equal(app.state.records.rows, undefined);
+    assert.equal(app.state.deviceInfo.devices, undefined);
+    assert.equal(app.state.settings.enabled, undefined);
+    assert.equal(app.captureDraft.interface, undefined);
+    assert.equal(h.timers.size, 0);
+    assert.ok(!h.tick());
+    assert.match(h.root.html, /只读会话/);
+    assert.doesNotMatch(h.root.html, /private\.example|private-device|data-fl-access=|data-fl-action="export/);
+    await app.readDetails('csv');
+    await app.action('export-ndjson');
+    app.canWrite = true;
+    tick?.();
+    h.visibility(false);
+    await flush();
+    assert.equal(reads, before, 'restoring permission automatically read data');
+    assert.equal(h.downloads.length, 0);
+    assert.deepEqual(api.commands, []);
+    await app.action('refresh');
+    assert.ok(reads > before);
+    assert.doesNotMatch(h.root.html, /只读会话/);
+    app.destroy();
+  }
+  const late = deferred(), h = harness('unknown', { remaining: 120 });
+  await flush();
+  h.api.records = () => late.promise;
+  const reading = h.app.action('export');
+  await flush();
+  h.app.canWrite = false;
+  h.app.canWrite = true;
+  late.resolve({ rows: [{ host: 'private.example' }] });
+  await reading;
+  assert.equal(h.downloads.length, 0);
+  assert.equal(h.app.state.records.rows, undefined);
+  assert.match(h.root.html, /只读会话/);
+  h.app.destroy();
+}
+
+async function checkPrivacyState() {
+  // Full refresh failures need a complete retry, including after first load.
+  const first = harness('capture', { status() { throw new Error('initial read'); } });
+  await flush();
+  assert.match(first.root.html, /状态未知/);
+  assert.match(first.root.html, /data-fl-action="capture-start" disabled/);
+  await first.app.action('capture-start');
+  first.api.status = () => ({ online: true });
+  await first.poll();
+  assert.match(first.root.html, /状态未知/);
+  assert.doesNotMatch(first.root.html, /initial read|未保存逐条记录/);
+  first.api.status = () => ({ online: true, detail_left: 90 });
+  await first.poll();
+  assert.match(first.capture.innerHTML, /已开启/);
+  first.api.status = () => ({ online: false, detail_left: 0 });
+  await first.app.action('refresh');
+  assert.match(first.root.html, /状态未知/);
+  assert.doesNotMatch(first.root.html, /已关闭|未保存逐条记录/);
+  assert.match(first.root.html, /data-fl-action="capture-start" disabled/);
+  await first.app.action('capture-start');
+  assert.deepEqual(first.api.commands, []);
+  assert.equal(first.api.reads, 0);
+  first.app.destroy();
+
+  const calls = [];
+  const h = harness('capture', {
+    remaining: 120,
+    settings() { calls.push('settings'); return { enabled: true, interface: 'br-lan' }; },
+    interfaces() { calls.push('interfaces'); return {}; },
+    policy() { calls.push('policy'); return { installed: true }; },
+    status() { calls.push('status'); return { online: true, detail_left: this.remaining }; }
+  });
+  const { app, api, capture, notice } = h;
+  await flush();
+  const status = api.status, renders = h.repaintCount();
+  assert.deepEqual(calls.splice(0), ['status', 'settings', 'interfaces', 'policy']);
+  assert.match(capture.innerHTML, /已开启/);
+  const uncertain = () => {
+    assert.match(capture.innerHTML, /状态未知/);
+    assert.match(capture.innerHTML, /data-fl-action="capture-start" disabled/);
+    assert.doesNotMatch(capture.innerHTML, /已关闭|未保存逐条记录|已开启|续至|status active/);
+    assert.equal(app.expires, 0);
+    assert.equal(app.state.records.rows, undefined);
+    assert.equal(app.recordSearch, '');
+    app.exportRows('csv');
+    assert.equal(h.downloads.length, 0);
+  };
+  app.state.records.rows = [{ host: 'sensitive.example' }];
+  app.recordSearch = 'sensitive';
+  api.status = () => Promise.reject(new Error('transport'));
+  await h.poll();
+  uncertain();
+  await app.action('capture-start');
+  assert.match(notice.textContent, /transport/);
+  api.status = status;
+  await h.poll();
+  assert.deepEqual(calls, ['status']);
+  assert.match(capture.innerHTML, /已开启/);
+  assert.equal(notice.textContent, '');
+  assert.equal(h.repaintCount(), renders, 'a polling failure replaced the settings form');
+  assert.doesNotMatch(h.root.html, /明细默认关闭/);
+  assert.deepEqual(api.commands, []);
+
+  for (const snapshot of [null, {}, { online: false, detail_left: 0 }, { online: false, detail_left: 10 },
+    { online: true, detail_left: '0' }, { online: true, detail_left: 604801 }]) {
+    api.status = () => snapshot;
+    await h.poll();
+    uncertain();
+    api.status = status;
+    await h.poll();
+    assert.match(capture.innerHTML, /已开启/);
+  }
+  api.status = () => { throw new Error('transient'); };
+  await h.poll();
+  api.status = status;
+  await app.action('refresh');
+  assert.doesNotMatch(h.root.html, /transient/);
+  assert.equal(notice.textContent, '');
+  api.status = () => Promise.reject(new Error('another failure'));
+  await h.poll();
+  app.state.notice = 'other notification';
+  api.status = status;
+  await h.poll();
+  assert.equal(notice.textContent, 'other notification');
+
+  const detail = api.detail;
+  api.detail = () => Promise.reject(new Error('lost response'));
+  await app.action('capture-start');
+  uncertain();
+  await h.poll();
+  assert.match(capture.innerHTML, /已开启/);
+  assert.equal(notice.textContent, '');
+  await app.action('capture-stop');
+  assert.match(capture.innerHTML, /停止尚未确认/);
+  assert.match(capture.innerHTML, /data-fl-action="capture-start" disabled/);
+  assert.doesNotMatch(capture.innerHTML, /续至/);
+  await app.action('capture-start');
+  assert.equal(app.stopRequested, true);
+  api.status = () => Promise.reject(new Error('unreachable'));
+  await app.action('refresh');
+  assert.match(h.root.html, /停止尚未确认/);
+  assert.match(h.root.html, /data-fl-action="capture-stop">/);
+  await app.action('capture-stop');
+  assert.match(notice.textContent, /lost response/);
+  api.status = status;
+  await app.action('refresh');
+  assert.match(capture.innerHTML, /停止尚未确认/);
+  api.status = () => ({ online: false, detail_left: 0 });
+  await h.poll();
+  assert.match(capture.innerHTML, /停止尚未确认/);
+  assert.match(capture.innerHTML, /data-fl-action="capture-stop">/);
+  api.detail = detail;
+  await app.action('capture-stop');
+  await h.advance(2100);
+  assert.match(capture.innerHTML, /停止尚未确认/);
+  assert.doesNotMatch(notice.textContent, /已停止并清空/);
+  api.status = status;
+  api.remaining = 0;
+  await h.poll();
+  assert.match(capture.innerHTML, /已关闭/);
+  assert.equal(notice.textContent, '');
+  await app.action('capture-start');
+  await h.advance(2100);
+  uncertain();
+  api.remaining = 30;
+  await h.poll();
+  assert.match(capture.innerHTML, /已开启/);
+  assert.deepEqual(api.commands, [0, 604800]);
+  assert.equal(api.reads, 0, 'the capture page fetched private records');
+  app.destroy();
 }
 
 async function checkGaps() {
@@ -151,6 +427,9 @@ async function checkGaps() {
 }
 
 async function main() {
+  await checkCapturePolling();
+  await checkRevocation();
+  await checkPrivacyState();
   await checkGaps();
   for (const code of ['no_endpoint_rule', 'missing_fragment', 'duplicate_ordinal', 'count_only'])
     assert.match(model.reason(code), /[\u4e00-\u9fff]/);
@@ -256,6 +535,14 @@ async function main() {
   assert.ok(!app.state.records.rows);
   assert.equal(downloads.length, 1);
   api.records = records;
+  assert.match(app.unknown(), /data-fl-action="export" disabled/);
+  assert.match(app.unknown(), /data-fl-action="export-ndjson" disabled/);
+  await app.action('export');
+  await app.action('export-ndjson');
+  assert.equal(downloads.length, 1);
+  assert.ok(!app.state.records.rows);
+  await h.poll();
+  assert.doesNotMatch(app.unknown(), /data-fl-action="export(-ndjson)?" disabled/);
 
   await app.action('capture-stop');
   await advance(2100);

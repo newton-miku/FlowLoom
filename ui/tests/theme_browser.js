@@ -90,6 +90,36 @@ async function screenshot(page, name) {
   await page.screenshot({ path: path.join(screenshots, name + '.png'), fullPage: true });
 }
 
+async function captureFocus(page) {
+  const checks = await page.locator('.fl-root').evaluate(async root => {
+    const app = root._flowloom, original = app.api.status;
+    const live = await original(), button = name => root.querySelector('[data-fl-action=capture-' + name + ']');
+    const retained = [];
+    for (const name of ['start', 'stop']) {
+      button(name).focus();
+      await app.pollCapture();
+      retained.push(document.activeElement === button(name));
+    }
+    app.api.status = () => ({ ...live, detail_left: 0 });
+    await app.pollCapture();
+    button('start').focus();
+    await app.pollCapture();
+    retained.push(document.activeElement === button('start'));
+    app.api.status = original;
+    await app.pollCapture();
+    const changed = document.activeElement !== button('start');
+    const outside = document.body.appendChild(document.createElement('button'));
+    button('stop').focus();
+    const poll = app.pollCapture();
+    outside.focus();
+    await poll;
+    const left = document.activeElement === outside;
+    outside.remove();
+    return { retained, changed, left };
+  });
+  assert.deepEqual(checks, { retained: [true, true, true], changed: true, left: true });
+}
+
 async function test(browser, width, scheme) {
   const dark = scheme === 'dark', frame = width + '-' + scheme;
   const page = await browser.newPage({ viewport: { width, height: 920 }, colorScheme: scheme, offline: true });
@@ -185,6 +215,7 @@ async function test(browser, width, scheme) {
     } else {
       const picker = page.locator('select[data-fl-interface]');
       await picker.selectOption('lan1');
+      await captureFocus(page);
       await choose(inverse);
       assert.equal(await picker.inputValue(), 'lan1');
       await page.locator('[data-fl-action=refresh]').click();

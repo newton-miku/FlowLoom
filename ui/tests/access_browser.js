@@ -16,9 +16,105 @@ const executablePath = process.env.CHROME_PATH || [
 ].find(file => fs.existsSync(file));
 const demo = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
+async function checkColumns(table) {
+  assert.deepEqual((await table.locator('thead th').allTextContents()).slice(0, 3),
+    ['域名 / 目标 IP', '协议 / 目标端口', '客户端']);
+  assert.ok(await table.evaluate(el => {
+    const right = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+    return [...el.querySelectorAll('tr')].every(row => [...row.cells].slice(0, 2).every(cell =>
+      cell.getBoundingClientRect().right <= right + 1 && cell.scrollWidth <= cell.clientWidth + 1));
+  }), 'Destination and protocol must be readable before swiping');
+}
+
+async function checkFocus(root) {
+  const result = await root.evaluate(async el => {
+    const app = el._flowloom, original = app.api.status, live = await original();
+    const changes = {};
+    app.api.status = () => ({ ...live, ...changes });
+    const check = async (selector, update) => {
+      const before = el.querySelector(selector);
+      before.focus();
+      Object.assign(changes, update);
+      await app.refresh();
+      return document.activeElement.matches(selector) &&
+        document.activeElement.dataset.flAccessKey === before.dataset.flAccessKey;
+    };
+    const swap = (rows, a, b) => {
+      const out = structuredClone(rows);
+      for (const field of ['up_bytes', 'down_bytes'])
+        [out[a][field], out[b][field]] = [out[b][field], out[a][field]];
+      return out;
+    };
+    const service = '.fl-app-rank[data-fl-access-key="1015"]';
+    const moved = await check(service, { services: swap(live.services,
+      live.services.findIndex(x => x.id === 1015), live.services.findIndex(x => x.id === 1039)) });
+    const rank = el.querySelector(service + ' .fl-rank-index').textContent;
+    const device = await check('.fl-device-rank[data-fl-access-key="02:00:00:00:00:01"]',
+      { devices: swap(live.devices, 1, 2) });
+    const legend = await check('.fl-donut-item[data-fl-access="category"]');
+    const coverage = await check('.fl-metric[data-fl-access="unknown"]');
+    // During an in-flight request, keyboard focus can leave the LuCI view.
+    const outside = document.body.appendChild(document.createElement('button'));
+    el.querySelector(service).focus();
+    const refresh = app.refresh();
+    outside.focus();
+    await refresh;
+    const left = document.activeElement === outside;
+    outside.remove();
+    const offline = await check(service, { online: false });
+    changes.online = true;
+    await app.refresh();
+    const changedEpoch = await check(service, { device_epoch: 'new-run' });
+    const changedInterface = await check(service, { interface: 'br-test' });
+    const missing = await check(service, { services: [] });
+    const redirected = document.activeElement.hasAttribute('data-fl-access');
+    changes.devices = [{ up_bytes: '3', down_bytes: '7', flows: 1 }];
+    await app.refresh();
+    const anonymous = await check('.fl-device-rank[data-fl-access-key="row:0"]');
+    app.api.status = original;
+    await app.refresh();
+    return { moved, rank, device, legend, coverage, left, offline, changedEpoch, changedInterface, missing, redirected, anonymous };
+  });
+  assert.deepEqual(result, { moved: true, rank: '2', device: true, legend: true, coverage: true,
+    left: true, offline: false, changedEpoch: false, changedInterface: false, missing: false,
+    redirected: false, anonymous: false });
+}
+
+async function checkRecordRefresh(page, width) {
+  await page.locator('[data-fl-tab="unknown"]').click();
+  const table = page.locator('#fl-records-table .fl-access-table');
+  await table.waitFor();
+  await checkColumns(table);
+  await table.focus();
+  const offset = await table.evaluate(el => { el.scrollLeft = 331; return el.scrollLeft; });
+  if (width < 600) assert.equal(offset, 331);
+  const root = page.locator('.fl-root');
+  await root.evaluate(async el => {
+    const app = el._flowloom, data = structuredClone(await app.api.records());
+    data.rows[0].host = 'refreshed.example.net';
+    app.api.records = () => data;
+    await app.readDetails();
+  });
+  assert.deepEqual(await table.evaluate(el => [el === document.activeElement, el.scrollLeft]), [true, offset]);
+  assert.equal(await table.locator('tbody strong').first().textContent(), 'refreshed.example.net');
+  const search = page.locator('[data-fl-record-search]');
+  await search.fill('refreshed.example.net');
+  await root.evaluate(el => el._flowloom.readDetails());
+  assert.ok(await search.evaluate(el => el === document.activeElement));
+  assert.equal(await table.locator('tbody tr').count(), 1);
+  await root.evaluate(async el => {
+    await el._flowloom.api.detail(0);
+    await el._flowloom.readDetails();
+  });
+  assert.equal(await table.count(), 0);
+  assert.equal(await search.inputValue(), '');
+  assert.doesNotMatch(await root.innerText(), /refreshed\.example\.net/);
+}
+
 async function check(page, width) {
   await page.goto(demo);
   await page.waitForSelector('[data-fl-device]:visible');
+  await checkFocus(page.locator('.fl-root'));
   const before = await page.locator('.fl-donut-layout').boundingBox();
   assert.ok(before && before.height >= 230, 'stable donut card height');
   const trigger = page.locator('[data-fl-device]:visible').first();
@@ -31,11 +127,35 @@ async function check(page, width) {
   assert.equal(await dialog.locator('.fl-address-row').count(), 3);
   const table = dialog.locator('.fl-access-table');
   await table.waitFor();
+  await checkColumns(table);
   if (width < 841) assert.match(await dialog.locator('.fl-record-hint').innerText(), /左右滑动/);
   assert.equal(await table.locator('thead th').count(), 7);
   assert.equal(await table.locator('tbody tr').count(), 17);
   assert.equal(await table.locator('tbody tr').filter({ hasText: '50005' }).locator('strong').innerText(), '203.0.113.48');
   const search = dialog.locator('[data-fl-access-search]');
+  const host = 'release-assets.githubusercontent.com';
+  await search.fill(host);
+  const row = table.locator('tbody tr');
+  assert.equal(await row.count(), 1);
+  const hostname = row.locator('strong');
+  assert.equal(await hostname.evaluate(el => {
+    const suffix = document.createRange();
+    suffix.setStart(el.lastChild, el.lastChild.length - 3);
+    suffix.setEnd(el.lastChild, el.lastChild.length);
+    return suffix.getClientRects().length;
+  }), 1, 'Keep the last three letters of .com on one line');
+  assert.equal(await hostname.evaluate(el => {
+    const selection = getSelection();
+    selection.selectAllChildren(el);
+    const text = selection.toString();
+    selection.removeAllRanges();
+    return text;
+  }), host);
+  assert.match(await row.locator('td').nth(1).innerText(), /TCP \/ 443\s*源端口 50302/);
+  assert.equal(await row.locator('td').nth(2).innerText(), '2001:db8:10::10');
+  const [download] = await Promise.all([page.waitForEvent('download'),
+    dialog.locator('[data-fl-action="access-ndjson"]').click()]);
+  assert.equal(JSON.parse(fs.readFileSync(await download.path(), 'utf8').trim()).host, host);
   await search.fill('assets.example.net');
   assert.equal(await table.locator('tbody tr').count(), 2);
   await search.fill('192.0.2.10');
@@ -126,14 +246,15 @@ async function check(page, width) {
   await page.locator('[data-fl-devices] [data-fl-access] .fl-device-volume').first().click();
   assert.equal(await dialog.locator('.fl-address-row').count(), 3);
   await page.keyboard.press('Escape');
+  await checkRecordRefresh(page, width);
 }
 
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath,
     args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'] });
   try {
-    for (const width of [390, 1440]) {
-      const page = await browser.newPage({ viewport: { width, height: 844 }, offline: true });
+    for (const width of [320, 390, 1440]) for (const colorScheme of ['light', 'dark']) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme, offline: true });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('request', request => { if (/^https?:/.test(request.url())) errors.push(request.url()); });
