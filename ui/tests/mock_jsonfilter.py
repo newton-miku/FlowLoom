@@ -10,19 +10,28 @@ def main():
     options = sys.argv[1:]
     names = {bool: "boolean", int: "int", float: "double", str: "string",
              list: "array", dict: "object", type(None): "null"}
-    assert len(options) == 4 and options[0] == "-t" and options[2] == "-e"
-    assert options[1] == options[3] and options[1].startswith("@.")
-    field = options[1][2:]
-    if not isinstance(data, dict) or field not in data:
-        return 1
-    value = data[field]
-    if value is None:
-        print("null")
-        return 1
-    # Match jsonfilter's C-string output and its extra LF after each value.
-    text = value.split("\0")[0] if isinstance(value, str) else json.dumps(value)
-    sys.stdout.buffer.write(f"{names[type(value)]}\n{text}\n".encode("utf-8"))
-    return 0
+    assert options and len(options) % 2 == 0
+    # OpenWrt emits matches in option order. Each missing expression fails
+    # the batch but does not suppress output for other expressions.
+    failed = False
+    for action, pattern in zip(options[::2], options[1::2]):
+        assert action in ("-t", "-e") and pattern.startswith("@.")
+        value = data
+        for field in pattern[2:].split("."):
+            if not isinstance(value, dict) or field not in value:
+                failed = True
+                break
+            value = value[field]
+        else:
+            if action == "-t":
+                text = names[type(value)]
+            elif value is None:
+                failed = True
+                continue
+            else:
+                text = value.split("\0")[0] if isinstance(value, str) else json.dumps(value)
+            sys.stdout.buffer.write((text + "\n").encode("utf-8"))
+    return int(failed)
 
 
 if __name__ == "__main__":

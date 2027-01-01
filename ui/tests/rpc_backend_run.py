@@ -193,10 +193,31 @@ esac
     # existing users and configure now applies the core service immediately.
     assert call("settings")["enabled"] is False
     assert call("interfaces") == {"max": 1, "legacy": True}
-    settings.write_text("enabled=true\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=0\n")
-    assert call("settings")["enabled"] is True
+    settings.write_bytes(b"enabled=0\r\ninterface=br-lan\r\nprofile=small\r\nmode=observe\r\n"
+                         b"learning=0\r\nhttp=0\r\nenabled=true")
+    assert call("settings") == dict(enabled=True, interface="br-lan", profile="small",
+                                    mode="observe", learning=False, http=False, detail_rows="256", l0=None)
     assert call("records")["rows"][0]["dst"] == "192.0.2.5"
     assert core_log.read_text().splitlines()[-1] == "running daemon"
+    # The default service check must use the daemon instance specifically.
+    # Neither a live observer nor a malformed procd reply permits access.
+    saved_init = run.pop("FLOWLOOM_CORE_INIT")
+    service = t / "procd.json"
+    run["MOCK_SERVICE"] = shell_path(service)
+    ubus = t / "ubus"
+    ubus.write_bytes(b'#!/bin/sh\n[ "$*" = \'-S call service list {"name":"flowloom"}\' ] || exit 1\n'
+                     b'cat "$MOCK_SERVICE"\n[ "${MOCK_UBUS_FAIL:-0}" = 0 ]\n')
+    ubus.chmod(0o755)
+    for running in (False, "true", 1, None, True):
+        instances = {"observer": {"running": True}, "daemon": {"running": running}}
+        service.write_bytes(json.dumps({"flowloom": {"instances": instances}}).encode())
+        assert bool(call("records")["rows"]) is (running is True)
+    run["MOCK_UBUS_FAIL"] = "1"
+    assert call("records")["rows"] == []
+    del run["MOCK_UBUS_FAIL"]
+    service.write_bytes(b'{"flowloom":{"instances":{"wan":{"running":true}}}}')
+    assert call("records")["rows"] == []
+    run["FLOWLOOM_CORE_INIT"] = saved_init
     for left in (None, 0, -1, 604801, True, "60"):
         state.write_bytes(json.dumps({"detail_left": left}).encode())
         assert call("records")["rows"] == []
@@ -320,6 +341,9 @@ esac
     for left in [0, "60", True, -1, 604801]:
         state.write_bytes(json.dumps(dict(current, detail_left=left)).encode())
         assert call("records_page", params) == expired
+    for epoch in ("", "test\n", "test\nextra", " test", "test ", "test\t", 1, None):
+        state.write_bytes(json.dumps(dict(current, detail_epoch=epoch)).encode())
+        assert call("records_page", params) == expired
     state.write_bytes(json.dumps(current).encode())
     for file in ["detail.request", "detail.processing"]:
         (runtime / file).write_bytes(b"0\n")
@@ -340,11 +364,14 @@ esac
     assert call("records_page", filtered) == sample
     assert page_input.read_bytes() == "".join(f"{filtered[k]}\n" for k in contract["records_page_params"]).encode()
     page_input.unlink()
+    for field in params:
+        assert call("records_page", {k: v for k, v in params.items() if k != field}) == denied
     for field, bad in [("cursor", "a b"), ("cursor", "x" * 161), ("limit", 0), ("limit", 65),
                        ("limit", "64"), ("limit", True), ("scope", "mine"), ("ids", "0"),
                        ("ids", "1,,3"), ("ids", "2,0"), ("ids", "1," * 2048 + "2"),
                        ("clients", "example.test"), ("clients", "1" * 6145),
                        ("query", "中" * 86), ("query", "one\ntwo"), ("query", "\r"),
+                       ("cursor", "x\n1\nall\n\n\n"), ("query", "\n"), ("clients", "\n"),
                        ("query", "test\0"), ("query", "test\t"), ("query", None)]:
         assert call("records_page", {**params, field: bad}) == denied, field
     assert not page_input.exists()

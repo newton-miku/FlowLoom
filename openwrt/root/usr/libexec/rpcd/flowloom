@@ -87,17 +87,33 @@ param() {
     esac
 }
 
+# Read one complete configuration snapshot. No shell expansion of config
+# values, and the last occurrence wins as in the service's init script.
 read_setting() {
-    if [ -r "$SETTINGS" ]; then sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; fi
+    local line cr
+    cr=$(printf '\r')
+    saved_enabled= saved_interface= saved_profile= saved_mode= saved_learning= saved_http= rows=
+    if [ -r "$SETTINGS" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            # Windows-hosted tests and manually copied conffiles may use CRLF.
+            # The value grammar never permits a trailing carriage return.
+            line=${line%"$cr"}
+            case "$line" in
+                enabled=*) saved_enabled=${line#*=} ;;
+                interface=*) saved_interface=${line#*=} ;;
+                profile=*) saved_profile=${line#*=} ;;
+                mode=*) saved_mode=${line#*=} ;;
+                learning=*) saved_learning=${line#*=} ;;
+                http=*) saved_http=${line#*=} ;;
+                detail_rows=*) rows=${line#*=} ;;
+            esac
+        done <"$SETTINGS"
+    fi
+    [ "$rows" = auto ] || valid_rows "$rows" || rows=256
 }
 
 valid_rows() {
     case "$1" in 256|512|1024|2048|4096|8192|16384) return 0 ;; *) return 1 ;; esac
-}
-
-read_rows() {
-    rows=$(read_setting detail_rows)
-    [ "$rows" = auto ] || valid_rows "$rows" || rows=256
 }
 
 read_l0() {
@@ -130,14 +146,9 @@ interfaces() {
 }
 
 read_settings() {
-    local initial
-    enabled=$(read_setting enabled)
-    interface=$(read_setting interface)
-    profile=$(read_setting profile)
-    mode=$(read_setting mode)
-    learning=$(read_setting learning)
-    http=$(read_setting http)
-    read_rows
+    local initial interface
+    read_setting
+    interface=$saved_interface
     read_l0
     if [ -x "$INTERFACES" ]; then
         initial='"interface_default":false,'
@@ -147,9 +158,9 @@ read_settings() {
         : "${interface:=br-lan}"
     fi
     printf '{%s"enabled":%s,"interface":"%s","profile":"%s","mode":"%s","learning":%s,"http":%s,"detail_rows":"%s","l0":%s}\n' \
-        "$initial" "$(json_bool "${enabled:-0}")" "$(json_escape "$interface")" \
-        "$(json_escape "${profile:-small}")" "$(json_escape "${mode:-observe}")" \
-        "$(json_bool "${learning:-0}")" "$(json_bool "${http:-0}")" "$rows" "$l0"
+        "$initial" "$(json_bool "$saved_enabled")" "$(json_escape "$interface")" \
+        "$(json_escape "${saved_profile:-small}")" "$(json_escape "${saved_mode:-observe}")" \
+        "$(json_bool "$saved_learning")" "$(json_bool "$saved_http")" "$rows" "$l0"
 }
 
 write_settings() {
@@ -159,7 +170,8 @@ write_settings() {
     interface=$value
     # An old interface may have disappeared or been reclassified as a WAN.
     # Always permit stopping without changing that stored selection.
-    if [ "$enabled" = 1 ] || [ "$interface" != "$(read_setting interface)" ]; then
+    read_setting
+    if [ "$enabled" = 1 ] || [ "$interface" != "$saved_interface" ]; then
         if [ -x "$INTERFACES" ]; then
             read_l0
             "$INTERFACES" validate "$interface" "$max_interfaces" ||
@@ -180,7 +192,6 @@ write_settings() {
     case "$interface" in *,*) [ "$learning" = 0 ] || fail "多接口观察请关闭策略学习" ;; esac
     param http boolean
     http=$value
-    read_rows
     param detail_rows string "$rows"
     if [ "$rows" != "$value" ]; then
         [ "$value" = auto ] || valid_rows "$value" || fail "无效明细容量"
@@ -337,8 +348,20 @@ route_call() {
 }
 
 detail_ready() {
-    case "$(read_setting enabled)" in 1|true) ;; *) return 1 ;; esac
-    "$CORE_INIT" running daemon >/dev/null 2>&1
+    local service running
+    read_setting || return 1
+    case "$saved_enabled" in 1|true) ;; *) return 1 ;; esac
+    # Query the same procd instance as init's running daemon shortcut.
+    # Keep custom init scripts and systems without ubus on the legacy path.
+    if [ -n "${FLOWLOOM_CORE_INIT:-}" ] || ! command -v ubus >/dev/null 2>&1; then
+        "$CORE_INIT" running daemon >/dev/null 2>&1
+        return
+    fi
+    # An unavailable service or a failed/malformed reply must deny the read.
+    service=$(ubus -S call service list '{"name":"flowloom"}' 2>/dev/null) || return 1
+    running=$(printf '%s' "$service" | jsonfilter -t '@.flowloom.instances.daemon.running' \
+        -e '@.flowloom.instances.daemon.running' 2>/dev/null) || return 1
+    [ "$running" = "boolean${NL}true" ]
 }
 
 detail_call() {
@@ -363,62 +386,69 @@ detail_call() {
 }
 
 records_available() {
+    local fields left prefix
     [ -r "$STATE" ] || return 1
-    # A crash can leave an old snapshot with a positive lease. Require the
-    # configured daemon to be running and deny reads during a pending stop.
-    local left
-    left=$(jsonfilter -t '@.detail_left' -e '@.detail_left' <"$STATE" 2>/dev/null) || return 1
-    case "$left" in "int$NL"*) left=${left#*"$NL"} ;; *) return 1 ;; esac
+    # One read of status.json per authorization check. Legacy snapshots
+    # predate the epoch fields and only need a positive live lease.
+    if [ "${1:-}" = page ]; then
+        fields=$(jsonfilter -t '@.detail_left' -t '@.detail_paging' -t '@.detail_epoch' \
+            -e '@.detail_left' -e '@.detail_paging' -e '@.detail_epoch' \
+            <"$STATE" 2>/dev/null && printf .) || return 1
+        prefix="int${NL}boolean${NL}string${NL}"
+        case "$fields" in "$prefix"*) fields=${fields#"$prefix"} ;; *) return 1 ;; esac
+        left=${fields%%"$NL"*}
+        prefix="$left${NL}true${NL}"
+        case "$fields" in "$prefix"*"$NL".) epoch=${fields#"$prefix"} ;; *) return 1 ;; esac
+        epoch=${epoch%"$NL".}
+        case "$epoch" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
+    else
+        fields=$(jsonfilter -t '@.detail_left' -e '@.detail_left' <"$STATE" 2>/dev/null) || return 1
+        case "$fields" in "int$NL"*) left=${fields#*"$NL"} ;; *) return 1 ;; esac
+    fi
     case "$left" in ''|0|*[!0-9]*) return 1 ;; esac
     [ "$left" -le 604800 ] && detail_ready || return 1
     [ ! -f "$RUNDIR/detail.request" ] && [ ! -f "$RUNDIR/detail.processing" ]
 }
 
-page_epoch() {
-    local epoch
-    records_available || return 1
-    [ "$(jsonfilter -t '@.detail_paging' -e '@.detail_paging' <"$STATE" 2>/dev/null || :)" = "boolean${NL}true" ] || return 1
-    epoch=$(jsonfilter -t '@.detail_epoch' -e '@.detail_epoch' <"$STATE" 2>/dev/null) || return 1
-    case "$epoch" in "string$NL"*) epoch=${epoch#*"$NL"} ;; *) return 1 ;; esac
-    case "$epoch" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
-    printf '%s' "$epoch"
-}
-
 records_page() {
-    local cursor limit scope ids clients query epoch page
+    local cursor limit scope ids clients query epoch before page fields prefix
     # BusyBox ash provides printf. Never expose request data in external argv.
     [ "$(command -v printf)" = printf ] || page_error unavailable
     page_request=yes
     read_request
-    param cursor string
-    cursor=$value
+    # Read all six types first so a newline in any value cannot spoof a type.
+    # Preserve empty fields and exactly one trailing LF, rejecting extra lines.
+    fields=$(printf '%s' "$PARAMS" | jsonfilter \
+        -t '@.cursor' -t '@.limit' -t '@.scope' -t '@.ids' -t '@.clients' -t '@.query' \
+        -e '@.cursor' -e '@.limit' -e '@.scope' -e '@.ids' -e '@.clients' -e '@.query' \
+        2>/dev/null && printf .) || page_error invalid
+    prefix="string${NL}int${NL}string${NL}string${NL}string${NL}string${NL}"
+    case "$fields" in "$prefix"*"$NL".) fields=${fields#"$prefix"} ;; *) page_error invalid ;; esac
+    cursor=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    limit=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    scope=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    ids=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    clients=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    query=${fields%"$NL".}
+    case "$query" in *[[:cntrl:]]*) page_error invalid ;; esac
     case "$cursor" in *[!A-Za-z0-9_.:-]*) page_error invalid ;; esac
     [ "${#cursor}" -le 160 ] || page_error invalid
-    param limit int
-    limit=$value
     case "$limit" in ''|0|*[!0-9]*) page_error invalid ;; esac
     [ "${#limit}" -le 2 ] && [ "$limit" -le 64 ] || page_error invalid
-    param scope string
-    scope=$value
     case "$scope" in all|known|unknown) ;; *) page_error invalid ;; esac
-    param ids string
-    ids=$value
     case "$ids" in *[!0-9,]*|,*|*,|*,,*|0*|*,0*) page_error invalid ;; esac
     [ "${#ids}" -le 4096 ] || page_error invalid
-    param clients string
-    clients=$value
     case "$clients" in *[!0-9a-fA-F:.,@]*|,*|*,|*,,*) page_error invalid ;; esac
     [ "${#clients}" -le 6144 ] || page_error invalid
-    param query string
-    query=$value
     [ "${#query}" -le 256 ] || page_error invalid
-    epoch=$(page_epoch) || page_error expired
+    records_available page || page_error expired
+    before=$epoch
     # The daemon checks the live lease, cursor and IP literals. Recheck on
     # return in case a concurrent stop, restart or new lease raced this read.
     page=$(printf '%s\n' "$cursor" "$limit" "$scope" "$ids" "$clients" "$query" |
         "$CORE_BIN" --records-page --state-dir "$RUNDIR" 2>/dev/null) || page_error unavailable
     [ -n "$page" ] && [ "${#page}" -le 65536 ] || page_error unavailable
-    [ "$epoch" = "$(page_epoch)" ] || page_error expired
+    records_available page && [ "$epoch" = "$before" ] || page_error expired
     printf '%s\n' "$page"
 }
 
