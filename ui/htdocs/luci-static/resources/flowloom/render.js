@@ -1885,29 +1885,30 @@
     var ports = pair && Array.isArray(w.ports) ? w.ports.filter(function (port) {
       return port && validIface(port.name);
     }) : [];
+    var columns = [['合计', 'total'], ['下载', 'down'], ['上传', 'up']];
+    function portRow(name, description, traffic) {
+      return '<div><span><b>' + esc(name) + '</b>' + esc(description) + '</span>' +
+        columns.map(function (column) {
+          return '<span><span class="fl-wan-label">' + column[0] + ' </span><strong>' +
+            esc(trafficValue(traffic && traffic[column[1]])) + '</strong></span>';
+        }).join('') + '</div>';
+    }
     var extra = ports.map(function (port) {
-      var traffic = M.bytePair(port);
       var source = port.source === 'switch' ? '交换芯片' : port.source === 'netdev' ? '系统接口' : '';
       var detail = [source, port.active === false && '当前未采样'].filter(Boolean).join(' · ');
-      return '<div><span><b title="' + esc(port.name) + '">' + esc(port.name) + '</b>' +
-        esc(detail) + '</span><span>合计 ' + trafficValue(traffic && traffic.total) +
-        '</span><span>下载 ' + trafficValue(traffic && traffic.down) +
-        '</span><span>上传 ' + trafficValue(traffic && traffic.up) + '</span></div>';
+      return portRow(port.name, detail, M.bytePair(port));
     }).join('');
     var cumulative = pair && M.bytePair(w, 'since_');
     if (cumulative) {
       // since_hm carries no date. Do not imply it is today's start time.
       var start = w.since && w.since === w.day_since ? '今日 ' + clock(w.since_hm) :
         w.since && w.since < w.day_since ? '早于今日' : '';
-      extra += '<div><span><b>本次采样累计</b>' + esc(start) + '</span><span>合计 ' +
-        trafficValue(cumulative.total) + '</span><span>下载 ' +
-        trafficValue(cumulative.down) + '</span><span>上传 ' + trafficValue(cumulative.up) + '</span></div>';
+      extra += portRow('本次采样累计', start, cumulative);
     }
     var detail = '<div class="fl-wan-rows">' + extra + '</div>' +
-      (pair && marks.length > 1 ? '<p class="fl-wan-note warn">' + esc(title) + '</p>' : '') +
       '<p>按路由器当地时间统计外网端口，可能包含硬件加速流量。独立参考，不计入应用流量和识别率。' +
       (w.degraded ? '部分数据来自系统接口计数，可能遗漏硬件转发流量。' : '') + '</p>';
-    var values = [['合计', 'total'], ['下载', 'down'], ['上传', 'up']].map(function (row) {
+    var values = columns.map(function (row) {
       var value = trafficValue(pair ? pair[row[1]] : null);
       var amount = esc(value).replace(/ ([A-Za-z]+)$/, ' <small>$1</small>');
       return '<span class="fl-wan-number ' + row[1] + '">' + row[0] +

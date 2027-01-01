@@ -118,6 +118,51 @@ async function captureFocus(page) {
   assert.deepEqual(checks, { retained: [true, true, true], changed: true, left: true });
 }
 
+async function wanBreakpoints(page, scheme, widths) {
+  const ports = page.locator('[data-fl-wan-ports]');
+  const prefix = (cssDir ? 'aurora-' : 'native-') + 'wan-' + scheme + '-';
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 920 });
+    for (const all of [false, true]) {
+      await page.locator('.fl-root').evaluate((root, all) => {
+        const app = root._flowloom;
+        app.wan = { ...app.wan, degraded: true, partial: true, running: !all, gaps: all ? 17 : 0 };
+        app.wanOpen = false;
+        app.render();
+      }, all);
+      const name = prefix + width + (all ? '-all' : '-partial');
+      const toggle = ports.locator('[data-fl-wan-toggle]');
+      const note = ports.locator('.fl-wan-heading .fl-wan-note');
+      assert.equal(await note.innerText(), all ? '采样已停止 · 非完整日 · 中断 17 次 · 计量降级' : '非完整日 · 计量降级');
+      if (screenshots && !all) await ports.screenshot({ path: path.join(screenshots, name + '-closed.png') });
+      await toggle.click();
+      const checks = await ports.evaluate(node => {
+        const left = el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects()[0].left;
+        };
+        const header = [...node.querySelectorAll('.fl-wan-heading b, .fl-wan-number b')].map(left);
+        const lines = [...node.querySelectorAll('.fl-wan-rows > div')];
+        const warning = node.querySelector('.fl-wan-note');
+        const text = [...node.querySelectorAll('.fl-wan-note, .fl-wan-number b, .fl-wan-period, .fl-wan-rows > div > span')];
+        return {
+          maxOffset: Math.max(...lines.flatMap(row => [...row.querySelectorAll('b, strong')].map((el, i) =>
+            Math.abs(left(el) - header[i]))), Math.abs(left(node.querySelector('p')) - header[0])),
+          clipped: text.filter(el => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+            .map(el => el.textContent),
+          warningHeight: warning.getBoundingClientRect().height,
+          height: node.querySelector('button').getBoundingClientRect().height
+        };
+      });
+      assert.ok(checks.maxOffset < 2 && checks.warningHeight <= 38 && checks.height <= (width <= 640 ? 160 : 110),
+        name + ' ' + JSON.stringify(checks));
+      assert.deepEqual(checks.clipped, [], name);
+      if (screenshots) await ports.screenshot({ path: path.join(screenshots, name + '-open.png') });
+    }
+  }
+}
+
 async function test(browser, width, scheme) {
   const dark = scheme === 'dark', frame = width + '-' + scheme;
   const page = await browser.newPage({ viewport: { width, height: 920 }, colorScheme: scheme,
@@ -262,6 +307,8 @@ async function test(browser, width, scheme) {
       assert.equal(await plot.getAttribute('aria-valuenow'), '0');
       const plotHeight = await page.locator('.fl-chart-line.download').evaluate(node => node.getBoundingClientRect().height);
       assert.ok(plotHeight > 85, name + ' chart not using the available height');
+      if (width === 1440) await wanBreakpoints(page, scheme, [320, 640, 641, 870, 871, 960, 1100, 1440]);
+      if (width === 2560) await wanBreakpoints(page, scheme, [2560]);
     } else if (tab === 'rules') {
       const rule = action => page.locator('[data-fl-action=rule-' + action + ']');
       assert.ok(await rule('apply').isDisabled());

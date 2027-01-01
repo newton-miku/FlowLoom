@@ -284,15 +284,22 @@
 .fl-dashboard-counts b, .fl-rank-row > strong, .fl-metric strong { font-variant-numeric: tabular-nums; }
 /* The four columns line up with the metrics above. Keep firmware summary
  * markers and button decorations out of the grid, including when expanded. */
-.fl-root .fl-shell .fl-wan { padding: 0; font-variant-numeric: tabular-nums; }
+.fl-root .fl-shell .fl-wan {
+  --wan-cols: repeat(4, minmax(0, 1fr));
+  --wan-gap: 16px;
+  --wan-inset: 18px;
+  padding: 0; font-variant-numeric: tabular-nums;
+}
+.fl-root .fl-shell button.fl-wan-toggle, .fl-wan-rows > div {
+  display: grid; grid-template-columns: var(--wan-cols); align-items: center; column-gap: var(--wan-gap);
+}
 .fl-root .fl-shell button.fl-wan-toggle {
   appearance: none; border: 0 !important; box-shadow: none !important; background: transparent !important;
   border-radius: inherit; color: inherit; font: inherit; text-align: start; text-transform: none;
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 16px;
   width: 100%; height: auto; min-height: 44px; padding: 12px 0; margin: 0; position: relative;
 }
 .fl-root .fl-shell .fl-wan-toggle::before, .fl-root .fl-shell .fl-wan-toggle::after { content: none !important; }
-.fl-wan-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fl-wan-heading { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-width: 0; }
 .fl-wan-heading b { flex: none; }
 .fl-wan-chevron {
   position: absolute; right: 21px; top: 50%; width: 8px; height: 8px; border: solid var(--fl-muted);
@@ -307,23 +314,21 @@
   display: block; color: var(--fl-ink); font-size: 15px; font-weight: 650; line-height: 24px;
   min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.fl-wan-time { padding-left: 18px; }
-.fl-wan-period, .fl-wan-heading .fl-wan-note {
-  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px;
+.fl-wan-time, .fl-wan-rows > div > span:first-child { padding-left: var(--wan-inset); }
+.fl-wan-period, .fl-wan-heading .fl-wan-note { display: block; min-height: 18px; white-space: normal; word-break: keep-all; }
+.fl-wan-number, .fl-wan-rows > div > span:not(:first-child) {
+  border-left: 1px solid var(--fl-line); padding-left: calc(var(--wan-inset) - 1px);
 }
-.fl-wan-number { border-left: 1px solid var(--fl-line); padding-left: 17px; }
 .fl-wan-number b { font-size: 19px; height: 26px; line-height: 26px; }
 .fl-wan-number b small { font-size: 12px; font-weight: 550; line-height: 1; }
 .fl-wan-number.down b { color: var(--fl-download); }
 .fl-wan-number.up b { color: var(--fl-upload); }
-.fl-wan-rows > div {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 16px;
-  padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--fl-line);
-}
-.fl-wan-rows > div > span:first-child { padding-left: 18px; }
-.fl-wan-rows > div > span:not(:first-child) { border-left: 1px solid var(--fl-line); padding-left: 17px; }
+.fl-wan-rows > div { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--fl-line); }
 .fl-wan-rows b { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.fl-wan-rows strong { color: var(--fl-ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.fl-wan-label { position: absolute; clip-path: inset(50%); }
 .fl-shell .fl-wan p, .fl-shell .fl-dns p { margin: 14px 0 0; color: var(--fl-muted); font-size: 12px; line-height: 20px; }
+.fl-shell .fl-wan p { padding-inline: var(--wan-inset); }
 .fl-wan b .fl-placeholder, .fl-dns b .fl-placeholder { margin-top: 4px; }
 .fl-shell [data-fl-wan-detail][hidden] { display: none !important; }
 .fl-shell [data-fl-wan-detail] { padding: 0 0 14px !important; }
@@ -341,26 +346,28 @@
 .fl-shell [data-fl-update-status] { min-width: 0; font-size: 13px; line-height: 20px; flex: 1; overflow-wrap: anywhere; }
 .fl-shell [data-fl-update-status].warn, .fl-shell .fl-wan-note.warn { color: var(--fl-warn); }
 @container flowloom (max-width: 870px) {
-  .fl-root .fl-shell button.fl-wan-toggle { grid-template-columns: minmax(252px, 1.8fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .fl-wan-heading { flex-wrap: wrap; row-gap: 0; }
-  .fl-wan-heading .fl-wan-note { white-space: normal; }
-  .fl-wan-number { padding-left: 11px; }
-  .fl-wan-rows > div { gap: 8px; }
-  .fl-wan-rows > div > span:first-child { padding-left: 11px; }
-  .fl-wan-rows > div > span:not(:first-child) { padding-left: 11px; }
+  .fl-root .fl-shell .fl-wan {
+    --wan-cols: minmax(246px, 1.8fr) repeat(3, minmax(0, 1fr));
+    --wan-gap: 8px;
+    --wan-inset: 12px;
+  }
   .fl-wan-number b { font-size: 17px; }
   .fl-update-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .fl-shell [data-fl-update-status] { min-height: 20px; }
   .fl-update-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container flowloom (max-width: 640px) {
-  .fl-root .fl-shell button.fl-wan-toggle {
-    grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 14px; gap: 10px 4px;
-  }
+  .fl-root .fl-shell .fl-wan { --wan-cols: repeat(3, minmax(0, 1fr)); --wan-gap: 4px; }
+  .fl-root .fl-shell button.fl-wan-toggle { padding: 12px 14px; row-gap: 10px; }
   .fl-wan-time { grid-column: 1 / -1; padding: 0 24px 0 0; }
   .fl-wan-chevron { top: 33px; right: 16px; }
-  .fl-wan-number.total { padding-left: 0; border: 0; }
+  .fl-wan-number.total, .fl-wan-rows > div > span:nth-child(2) { padding-left: 0; border: 0; }
   .fl-wan-number b { font-size: clamp(14px, 4.5cqi, 17px); }
+  .fl-wan-rows > div { padding-top: 6px; row-gap: 2px; }
+  .fl-wan-rows > div > span:first-child {
+    grid-column: 1 / -1; padding-left: 0; display: flex; flex-wrap: wrap; column-gap: 8px; align-items: center;
+  }
+  .fl-shell .fl-wan p { padding-inline: 0; }
   .fl-shell [data-fl-wan-detail] { padding-inline: 14px !important; }
 }
 @container flowloom (max-width: 560px) {
