@@ -247,6 +247,9 @@
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
     this.ruleCategory = 'all'; this.ruleSearch = '';
+    this.ruleInfo = null; this.ruleReadAt = 0; this.rulePoll = null;
+    this.rulePending = ''; this.ruleError = ''; this.ruleEpoch = 0;
+    this.wan = null; this.wanReadAt = 0;
     this.interfaces = {}; this.observers = null;
     this.captureDraft = {}; this.saving = false;
     this.state = { tab: this.page || 'overview', status: {}, records: {}, policy: {}, settings: {}, catalog: {}, deviceInfo: {}, notice: '', loading: true, selectedDeviceKey: '', detailContext: null };
@@ -282,6 +285,7 @@
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
       if (t && !self.page) {
         self.discardAccess();
+        if (self.state.tab === 'rules') self.cancelRuleWatch();
         if (self.state.tab === 'unknown' && !self.detailPending) {
           ++self.detailId;
           self.cancelPages();
@@ -293,13 +297,21 @@
         self.state.records = {};
         self.render();
         if (self.state.tab === 'unknown') self.readDetails();
-        else if (self.state.tab === 'capture') self.refresh();
+        else if (['capture', 'rules', 'overview'].includes(self.state.tab)) self.refresh();
         return;
       }
       var filter = e.target.closest && e.target.closest('[data-fl-link-filter]');
       if (filter) {
         self.deviceFilter = filter.getAttribute('data-fl-link-filter');
         self.filterDeviceList();
+        return;
+      }
+      var grouping = e.target.closest && e.target.closest('[data-fl-reason-group]');
+      if (grouping && self.state.tab === 'rules') {
+        self.reasonGroup = grouping.getAttribute('data-fl-reason-group');
+        self.render();
+        var list = self.root.querySelector('[data-fl-gaps]');
+        if (list) list.scrollTop = 0;
         return;
       }
       var access = e.target.closest && e.target.closest('[data-fl-access]');
@@ -411,6 +423,7 @@
   };
   App.prototype.destroy = function () {
     this.active = false;
+    this.cancelRuleWatch();
     this.discardAccess();
     var doc = scope.document;
     if (this.onResume && doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', this.onResume);
@@ -544,6 +557,7 @@
   };
   App.prototype.revokePrivate = function () {
     this.privateRevoked = true;
+    this.cancelRuleWatch();
     this.discardAccess();
     ++this.permissionId;
     ++this.refreshId;
@@ -730,7 +744,72 @@
       if (current()) this.resetAccess(c, 'error');
     }
   };
-  App.prototype.refresh = function () {
+  // Optional read methods were added independently of the core status RPC.
+  // A missing method must not interrupt accounting or be treated as zero.
+  App.prototype.optionalStatus = function (method) {
+    return this.call(method).then(function (value) {
+      return value && value.supported === true ? value : { supported: false };
+    }).catch(function () { return { supported: false, failed: true }; });
+  };
+  App.prototype.cancelRuleWatch = function () {
+    if (this.rulePoll) clearTimeout(this.rulePoll);
+    this.rulePoll = null;
+    this.ruleReadAt = 0;
+    this.rulePending = this.ruleError = '';
+    ++this.ruleEpoch;
+  };
+  // The worker performs verification asynchronously. Only its status needs
+  // fast polling, and only while this page and the current session survive.
+  App.prototype.watchRules = function () {
+    if (this.rulePoll || !this.active || this.privateRevoked || this.state.tab !== 'rules' ||
+        !this.ruleInfo || this.ruleInfo.busy !== true) return;
+    var self = this, epoch = this.ruleEpoch;
+    this.rulePoll = setTimeout(async function () {
+      if (epoch !== self.ruleEpoch) return;
+      if (scope.document && scope.document.hidden) {
+        self.rulePoll = null;
+        return; // Normal visible-page polling resumes the job.
+      }
+      var info = await self.optionalStatus('rule_status');
+      if (!self.active || epoch !== self.ruleEpoch || self.state.tab !== 'rules') return;
+      self.rulePoll = null;
+      self.ruleInfo = info;
+      self.ruleReadAt = Date.now();
+      if (info.busy === true) {
+        self.watchRules();
+        return;
+      }
+      self.rulePending = '';
+      self.ruleReadAt = 0;
+      await self.refresh(true);
+    }, 1800);
+  };
+  App.prototype.updateRules = async function (action) {
+    var info = this.ruleInfo;
+    if (!this.active || !this.canWrite || this.failed || this.state.tab !== 'rules' ||
+        !info || !info.supported || this.rulePending || this.rulePoll || info.busy === true ||
+        typeof this.api.rule_update !== 'function' ||
+        !['check', 'apply', 'auto_on', 'auto_off', 'restore'].includes(action)) return;
+    if (action === 'apply' && !info.available) return;
+    if ((action === 'auto_on' && info.auto) || (action === 'auto_off' && !info.auto)) return;
+    if (action === 'restore' && !scope.confirm('恢复内置规则并暂停自动更新？')) return;
+    if (action === 'auto_on' && !scope.confirm('允许路由器每天联网检查并自动应用通过验证的规则？')) return;
+    var epoch = ++this.ruleEpoch;
+    this.rulePending = action;
+    this.ruleError = '';
+    this.render();
+    var result;
+    try { result = await this.call('rule_update', [action]); }
+    catch (e) { result = { ok: false, message: '未确认任务提交结果，请刷新后核对。' }; }
+    if (!this.active || epoch !== this.ruleEpoch || !this.canWrite || this.state.tab !== 'rules') return;
+    this.rulePending = '';
+    if (!result || result.ok !== true)
+      this.ruleError = String(result && result.message || '未能提交规则更新，请稍后重试。');
+    // A fast worker may already have finished. Force a fresh catalogue even
+    // when restoring a rule set with the same number of services.
+    return this.refresh(true);
+  };
+  App.prototype.refresh = function (force) {
     var self = this;
     if (!this.active) return Promise.resolve();
     if (this.privateRevoked && this.writeAllowed) {
@@ -752,6 +831,12 @@
     }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
     var started = Date.now(), status, inventoryChanged;
+    var epoch = this.ruleEpoch;
+    var needsRules = tab === 'rules' && !this.rulePending && !this.rulePoll &&
+      (force === true || !this.ruleInfo || this.ruleInfo.busy === true ||
+        started < this.ruleReadAt || started - this.ruleReadAt >= 45000 || !this.ruleReadAt);
+    var needsWan = tab === 'overview' && (force === true || !this.wan ||
+      started < this.wanReadAt || started - this.wanReadAt >= 30000);
     var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
     var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
@@ -761,7 +846,7 @@
       if (!self.active || id !== self.refreshId) return;
       status = normalize(snapshot);
       var oldRules = self.state.status.rules, rules = status.rules;
-      var cached = self.page && rules && oldRules && oldRules.version === rules.version &&
+      var cached = force !== true && self.page && rules && oldRules && oldRules.version === rules.version &&
         oldRules.count === rules.count && (self.state.catalog.services || []).length;
       var currentEpoch = status && status.device_epoch ? String(status.device_epoch) : '';
       inventoryChanged = currentEpoch !== String(self.state.status.device_epoch || '') ||
@@ -780,7 +865,9 @@
           if (!info || String(info.device_epoch || '') !== currentEpoch ||
               (info.interface && info.interface !== status.interface) || !Array.isArray(info.devices)) return null;
           return { snapshot: info, fetchedAt: Date.now() };
-        }).catch(function () { return null; }) : null
+        }).catch(function () { return null; }) : null,
+        needsWan ? self.optionalStatus('wan_status') : null,
+        needsRules ? self.optionalStatus('rule_status') : null
       ]);
     }).then(function (a) {
       if (!self.active || id !== self.refreshId) return;
@@ -791,6 +878,11 @@
         self.state.deviceInfo = {};
       }
       self.state.status = status; self.state.catalog = normalize(a[0]);
+      if (a[5]) { self.wan = a[5]; self.wanReadAt = started; }
+      if (a[6] && epoch === self.ruleEpoch) {
+        self.ruleInfo = a[6]; self.ruleReadAt = started;
+        self.watchRules();
+      }
       if (needsSettings) {
         self.state.settings = normalize(a[1]);
         Object.keys(self.captureDraft).forEach(function (key) {
@@ -847,7 +939,9 @@
     var self = this;
     this.timer = setInterval(function () {
       if (!self.active || self.privateRevoked || (typeof document !== 'undefined' && document.hidden)) return;
-      if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) self.refresh();
+      if (['overview', 'services', 'rules'].indexOf(self.state.tab) >= 0) {
+        if (!self.refreshing && !self.rulePending && !self.rulePoll) self.refresh();
+      }
       else if (self.state.tab === 'unknown') {
         if (!self.pagingJob && !self.searchTimer && !self.readingDetails) self.readDetails(false, null, null, 'poll');
       }
@@ -862,8 +956,12 @@
       if (notice) { notice.textContent = ''; notice.hidden = true; }
       return;
     }
-    if (name === 'refresh') return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh();
+    if (name === 'refresh') {
+      if (s.tab === 'rules') this.ruleError = '';
+      return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh(true);
+    }
     if (!this.canWrite || (this.failed && !(name === 'capture-stop' && this.stopRequested))) return;
+    if (name.indexOf('rule-') === 0) return this.updateRules(name.slice(5));
     if (name === 'access-refresh') return this.readAccess();
     if (name === 'access-next' || name === 'access-prev') return this.readAccess(null, name.slice(7));
     if ((name === 'page-next' || name === 'page-prev') && s.tab === 'unknown')
@@ -1318,6 +1416,8 @@
     var restoreRuleSearch = focused && focused.matches && focused.matches('[data-fl-rule-search]');
     var ruleCursor = restoreRuleSearch && [focused.selectionStart, focused.selectionEnd];
     var restoreCategory = focused && focused.matches && focused.matches('[data-fl-rule-category]');
+    var restoreReason = focused && focused.matches && focused.matches('[data-fl-reason-group]') &&
+      focused.getAttribute('data-fl-reason-group');
     var gapList = this.root.querySelector && this.root.querySelector('[data-fl-gaps]');
     var gapScroll = gapList ? gapList.scrollTop : 0;
     var ruleCatalog = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
@@ -1346,6 +1446,8 @@
       }
       var category = restoreCategory && this.root.querySelector('[data-fl-rule-category]');
       if (category && category.focus) category.focus({ preventScroll: true });
+      var group = restoreReason && this.root.querySelector('[data-fl-reason-group="' + restoreReason + '"]');
+      if (group && group.focus) group.focus({ preventScroll: true });
       var nextGaps = this.root.querySelector('[data-fl-gaps]');
       if (nextGaps) nextGaps.scrollTop = gapScroll;
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
@@ -1782,7 +1884,7 @@
       this.ranking('应用流量排行', traffic && traffic.apps) + '</div></div>' +
       '<div class="fl-grid dashboard-grid support"><div>' + this.dashboardStatus(s, traffic) + '</div><div>' +
       card('连接概况', '<div class="fl-dashboard-counts"><div><b>' + num(st.flows) + '</b><span>已判定连接</span></div><div><b>' + num(st.known) + '</b><span>已识别</span></div><div><b>' + num(st.unknown) + '</b><span>未识别</span></div><div><b>' + num(st.packets) + '</b><span>可见报文</span></div></div>') + '</div><div>' +
-      card('识别提示', this.reasons(s.reasons || []), 'fl-reasons-card') + '</div></div>';
+      card('未识别主因', this.reasons(s.reasons || []), 'fl-reasons-card') + '</div></div>';
   };
   // Older cores have flow counts only. A gap is a breakdown of one primary
   // reason, never additional traffic to be added to the dashboard totals.
@@ -1792,36 +1894,69 @@
       ' · 下载 ' + trafficValue(pair.down) + '">' + trafficValue(pair.total) + '</span>' : '';
     return '<b>' + amount + num(row.flows) + ' 条</b>';
   }
+  // Missing traffic in even one row makes relative byte shares unreliable.
+  // Keep sorting exact above 2^53, converting only the final bar width.
+  function rankedReasons(items) {
+    var rows = (Array.isArray(items) ? items : []).filter(Boolean).map(function (row) {
+      return { row: row, pair: M.bytePair && M.bytePair(row) };
+    });
+    var byBytes = rows.length > 0 && rows.every(function (x) { return x.pair; }) &&
+      rows.some(function (x) { return x.pair.total > 0; });
+    var total = byBytes && typeof BigInt === 'function' ? BigInt(0) : 0;
+    rows.forEach(function (x) {
+      x.weight = byBytes ? x.pair.total : asNumber(x.row.flows);
+      total += x.weight;
+    });
+    rows.sort(function (a, b) {
+      return a.weight === b.weight ? asNumber(b.row.flows) - asNumber(a.row.flows) : a.weight > b.weight ? -1 : 1;
+    });
+    return { rows: rows, total: total, byBytes: byBytes };
+  }
+  function reasonPercentage(value, total) {
+    if (typeof value === 'bigint' && typeof total === 'bigint') {
+      if (total <= BigInt(0)) return 0;
+      return Number(value * BigInt(10000) / total) / 100;
+    }
+    return percentage(value, total);
+  }
   App.prototype.reasons = function (rs) {
-    if (!Array.isArray(rs) || !rs.length) return empty('当前没有异常原因');
-    return '<ul class="fl-list">' + rs.slice().sort(function (a, b) { return b.flows - a.flows; }).map(function (x) {
-      return '<li><span>' + esc(reason(x.reason)) + '</span>' + reasonValue(x) + '</li>';
+    var ranked = rankedReasons(rs);
+    if (!ranked.rows.length) return empty('暂无未识别主因');
+    return '<ul class="fl-list">' + ranked.rows.map(function (x) {
+      return '<li><span>' + esc(reason(x.row.reason)) + '</span>' + reasonValue(x.row) + '</li>';
     }).join('') + '</ul>';
   };
   // Keep card dimensions stable while waiting for a snapshot or when the
   // daemon is offline. Omit absent data for callers outside the rules page.
   App.prototype.gaps = function (items, reserve) {
-    var rows = Array.isArray(items) ? items.slice() : [];
+    var main = this.state.status.reasons;
+    var primary = reserve && (this.reasonGroup === 'primary' ||
+      (!this.reasonGroup && Array.isArray(main) && main.length));
+    var ranked = rankedReasons(primary ? main : items), rows = ranked.rows;
     if (!reserve && !rows.length) return '';
-    rows.sort(function (a, b) { return asNumber(b.flows) - asNumber(a.flows); });
-    var sum = rows.reduce(function (n, row) { return n + asNumber(row.flows); }, 0);
+    var controls = '<div class="fl-reason-controls" role="group" aria-label="未识别原因层级">' +
+      [['primary', '主因'], ['detail', '细分']].map(function (item) {
+        return '<button type="button" data-fl-reason-group="' + item[0] + '" aria-pressed="' +
+          (item[0] === (primary ? 'primary' : 'detail')) + '">' + item[1] + '</button>';
+      }).join('') + '</div>';
     var content;
     if (this.state.loading) {
       content = '<div class="fl-gap-placeholder">' + skeleton('82%') + skeleton('72%') +
         skeleton('65%') + skeleton('46%') + '</div>';
     } else if (!rows.length) {
       content = empty(this.failed ? '暂时无法读取统计' : this.state.status.mode === 'count' ?
-        '仅计数模式不分析应用' : '暂无可细分的未识别连接');
+        '仅计数模式不分析应用' : primary ? '暂无未识别主因' : '暂无可细分的未识别连接');
     } else {
       content = rows.map(function (x) {
-        var label = esc(reason(x.reason));
-        return '<div class="fl-gap-row"><span title="' + label + '">' + label + '</span>' + reasonValue(x) +
-          '<i aria-hidden="true"><i style="width:' + percentage(x.flows, sum).toFixed(2) + '%"></i></i></div>';
+        var label = esc(reason(x.row.reason));
+        return '<div class="fl-gap-row"><span title="' + label + '">' + label + '</span>' + reasonValue(x.row) +
+          '<i aria-hidden="true"><i style="width:' + reasonPercentage(x.weight, ranked.total).toFixed(2) + '%"></i></i></div>';
       }).join('');
     }
-    return card('未识别原因 <small>' + (rows.length ? num(rows.length) + ' 类 · ' + num(sum) + ' 条连接' : '') + '</small>',
-      '<div data-fl-gaps tabindex="0" aria-label="未识别原因明细">' + content + '</div>' +
-      '<p>按连接数从多到少排列，仅含缺少证据或没有端点规则的连接。</p>', 'fl-rule-diagnostic');
+    return card('未识别原因' + controls,
+      '<div data-fl-gaps tabindex="0" aria-label="' + (primary ? '未识别主因' : '未识别细分') + '">' + content + '</div>' +
+      '<p>按' + (ranked.byBytes ? '流量' : '连接数') + '降序。细分已计入“缺少证据”和“无端点规则”，无需相加。</p>',
+      'fl-rule-diagnostic fl-reason-panel');
   };
   App.prototype.filterRules = function (services) {
     var self = this, query = String(this.ruleSearch || '').trim().toLowerCase();

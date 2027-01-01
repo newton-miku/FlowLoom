@@ -75,6 +75,31 @@ for (const method of ['reasons', 'gaps']) {
 }
 assert.equal(model.bytePair({ up_bytes: '9007199254740993', down_bytes: '2' }).total, 9007199254740995n);
 
+const causes = [
+  { reason: 'no_evidence', flows: 6, up_bytes: '120', down_bytes: '180' },
+  { reason: 'no_rule', flows: 1, up_bytes: '800', down_bytes: '100' }
+];
+for (const method of ['reasons', 'gaps']) {
+  const html = app[method](causes);
+  assert.ok(html.indexOf('无匹配规则') < html.indexOf('缺少证据'));
+  if (method === 'gaps') {
+    assert.match(html, /width:75\.00%/);
+    assert.match(html, /按流量降序/);
+  }
+  const uncertainty = app[method]([{ reason: 'no_evidence', flows: 6 }, causes[1]]);
+  assert.ok(uncertainty.indexOf('缺少证据') < uncertainty.indexOf('无匹配规则'));
+  assert.doesNotMatch(uncertainty, />0 B<|按流量降序/);
+}
+assert.equal(causes[0].reason, 'no_evidence');
+app.state.status = { ...status, reasons: causes,
+  gaps: [{ reason: 'udp_443', flows: 6, up_bytes: '120', down_bytes: '180' }] };
+assert.doesNotMatch(app.rules(), /UDP 443/);
+app.reasonGroup = 'detail';
+assert.match(app.rules(), /UDP 443/);
+assert.doesNotMatch(app.rules(), /无匹配规则|900 B/);
+delete app.reasonGroup;
+app.state.status = status;
+
 // Inventory is keyed by an anonymous client ID within one daemon run. One
 // physical device can have multiple IDs, and an IP can be reused by another MAC.
 function testDeviceGroups() {
