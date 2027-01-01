@@ -205,4 +205,3 @@ async function rules() {
   await rules();
   console.log('Rules diagnostics, search, interface picker, form state, permissions and refresh passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
-
