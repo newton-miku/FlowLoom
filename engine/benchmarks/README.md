@@ -1,17 +1,35 @@
 # Engine benchmark
 
-`run_compare.py` extracts the signed baseline revision `e31129c`, compiles it
-and the current engine with the same GCC flags, then alternates both binaries
-for several repetitions. The benchmark uses the same v5 FLR image by default
-and reports the median nanoseconds per call for direct host lookup, HTTP and
-TLS handshake classification, and engine initialization.
+`run_compare.py` compares engine source from a real git commit with the
+current working tree. The default baseline is commit `e31129c`. It is a source
+commit, rather than a signed FLR catalogue or signed manifest. Both binaries
+use the same GCC flags and one rule image supplied by `--rules`.
+
+The script validates and reports all ten workloads emitted by
+`bench_engine.c`:
+
+* `didx` and `fl_host` host lookups
+* `endpoint` IP, protocol and port lookup
+* `http` request classification
+* `tls`, `tls_4096`, `reverse_4096`, `repeat_4096` and `conflict_4096`
+  fragmented, retransmitted and conflicting TLS handshake cases
+* `init` engine initialization
+
+Measured repetitions alternate process order between
+`baseline,candidate` and `candidate,baseline`. Each pair validates the memory
+layout, sink value, round count, hit count and workload order. The script then
+prints median nanoseconds per call and baseline-over-candidate speedup for
+every workload. Two warm-up repetitions run by default and are excluded from
+the reported medians.
 
 ```sh
 python3 engine/benchmarks/run_compare.py \
-  --rules engine/build/services.flr --rounds 1000000 --repetitions 5
+  --baseline e31129c \
+  --rules engine/build/services.flr \
+  --rounds 500000 --repetitions 10 --warmups 2
 ```
 
-The synthetic cases include exact names, strict child-domain matches, misses,
-mixed case and trailing dots. The benchmark is a CPU comparison, not a packet
-capture accuracy claim. Keep the compiler, optimization flags, rule image and
-round counts unchanged when comparing revisions.
+The baseline commit must exist in local git history. In a shallow clone, the
+script gives a fetch/full-clone message when it is unavailable. A benchmark is
+a CPU comparison and does not establish packet-capture coverage or traffic
+identification accuracy.
