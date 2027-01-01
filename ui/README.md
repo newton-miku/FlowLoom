@@ -92,7 +92,7 @@ CSV 和 NDJSON 都按当前筛选逐条导出，保留源端口和原始原因�
 - 若页面不可用，可执行 `/etc/init.d/flowloom-policy stop`，使用保存的拓扑和操作记录清理。即使磁盘上的配置已损坏，也可以尝试此操作。清理失败时保留 `/var/run/flowloom-policy/state` 并排查报错，避免清空共享路由表。此前手动停用的其他策略服务需要自行恢复。
 - 永久取消接管或卸载前，先删除自动接管标记，再停止并禁用策略服务，确认清理成功。只卸载策略包时可保留识别和 UI。完整安装、恢复和卸载命令见 [OpenWrt 部署手册](../docs/OPENWRT.md)，配置语法见 [策略参考](../policy/README.md)。
 
-UI 不携带私有路由器日志、厂商规则文件或真实域名访问记录。应用图标默认不随公开源代码提交。需要官方原图时，可在可信工作站按 [官方图标包说明](../docs/ICONS.md) 下载、校验并首次安装到路由器。已有不同版本必须先备份并移走旧目录，再重新安装。没有可选图标包时，页面优先使用固件自带的已核实图标，再显示中性占位。服务目录由 FlowLoom 的公开规则包提供。
+UI 不携带私有路由器日志、厂商规则文件或真实域名访问记录。应用图标默认不随公开源代码提交。需要官方原图时，可在可信工作站按 [官方图标包说明](../docs/ICONS.md) 下载、校验和安装到路由器。已知的上一版完整图标包可直接增量升级。其他版本须先备份并移走旧目录。没有可选图标包时，页面优先使用固件自带的已核实图标，再显示中性占位。服务目录由 FlowLoom 的公开规则包提供。
 
 ## 离线回归
 
@@ -121,3 +121,5 @@ python3 -B -S ui/tests/install_icons_test.py
 浏览器直接打开 `ui/index.html` 可试用多接口、容量和分页，地址末尾加 `?legacy` 可测试旧版接口。安装 `playwright-core` 和 Chrome 或 Chromium 后运行 `node ui/tests/access_browser.js`、`node ui/tests/layout_browser.js` 和 `node ui/tests/theme_browser.js`，检查明细、键盘操作、搜索、导出和不同视口的浅深色布局。`CHROME_PATH` 可指定浏览器。`FLOWLOOM_SCREENSHOTS` 指定截图目录。`FLOWLOOM_THEME_CSS` 可指向本地固件主题目录，内含 `cascade.css`、`mwrt-aurora-full.css`、`mwrt-aurora-chrome.css`。`FLOWLOOM_LOGOS` 可指向已校验的图标包，再运行 `node ui/tests/icons_browser.js` 检查原图解码和加载失败时的回退。
 
 安装 OpenWrt jsonfilter 的主机可额外运行 `FLOWLOOM_TEST_REAL_JSONFILTER=1 python3 ui/tests/rpc_backend_run.py` 复核真实解析器。
+
+运行 `node ui/tests/category_browser.js` 对比分类图例布局，检查小比例、长名称、合并类别与键盘焦点。按 [LuCI 菜单设计](../docs/LUCI_MENU_DESIGN.md) 准备本地静态资源后可额外运行 `node ui/tests/menu_browser.js` 验证 Aurora 原生菜单。截图名以 `category-`、`menu-`、`aurora-capture-`、`aurora-rules-`、`aurora-overview-` 和 `icons-` 区分场景。

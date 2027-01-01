@@ -43,6 +43,7 @@ function load(file, vars = {}) {
 
 const page = load('flowloom/page.js');
 const names = ['dashboard', 'services', 'unknown', 'rules', 'capture', 'routes'];
+const menu = {overview: 'overview', services: 'network', unknown: 'diagnostics', rules: 'rules', capture: 'admin', routes: 'routes'};
 for (const name of names) {
   const module = load('view/flowloom/' + name + '.js', { page });
   assert.equal(typeof module.load, 'function', name);
@@ -52,6 +53,8 @@ for (const name of names) {
   assert.equal(node, roots.at(-1).root, name);
   assert.equal(roots.at(-1).options.page, name === 'dashboard' ? 'overview' : name, name);
   assert.equal(roots.at(-1).options.canWrite, true, name);
+  for (const [target, key] of Object.entries(menu))
+    assert.equal(roots.at(-1).options.url(target), '/cgi-bin/luci/admin/flowloom/' + key);
   module.remove();
 }
 

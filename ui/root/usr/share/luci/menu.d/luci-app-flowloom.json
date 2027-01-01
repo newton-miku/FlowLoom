@@ -5,19 +5,19 @@
     "action": { "type": "firstchild" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   },
-  "admin/flowloom/dashboard": {
+  "admin/flowloom/overview": {
     "title": "仪表盘",
     "order": 10,
     "action": { "type": "view", "path": "flowloom/dashboard" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   },
-  "admin/flowloom/services": {
+  "admin/flowloom/network": {
     "title": "服务与设备",
     "order": 20,
     "action": { "type": "view", "path": "flowloom/services" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   },
-  "admin/flowloom/unknown": {
+  "admin/flowloom/diagnostics": {
     "title": "其他 / 未识别",
     "order": 30,
     "action": { "type": "view", "path": "flowloom/unknown" },
@@ -29,14 +29,30 @@
     "action": { "type": "view", "path": "flowloom/rules" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   },
-  "admin/flowloom/capture": {
+  "admin/flowloom/admin": {
     "title": "采集与隐私",
     "order": 50,
     "action": { "type": "view", "path": "flowloom/capture" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   },
+  "admin/flowloom/dashboard": {
+    "action": { "type": "alias", "path": "admin/flowloom/overview" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/services": {
+    "action": { "type": "alias", "path": "admin/flowloom/network" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/unknown": {
+    "action": { "type": "alias", "path": "admin/flowloom/diagnostics" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
+  "admin/flowloom/capture": {
+    "action": { "type": "alias", "path": "admin/flowloom/admin" },
+    "depends": { "acl": [ "luci-app-flowloom" ] }
+  },
   "admin/network/flowloom": {
-    "action": { "type": "alias", "path": "admin/flowloom/dashboard" },
+    "action": { "type": "alias", "path": "admin/flowloom/overview" },
     "depends": { "acl": [ "luci-app-flowloom" ] }
   }
 }

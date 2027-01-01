@@ -30,12 +30,20 @@ assert contract["detail_rows"] == ["auto"] + [str(2 ** n) for n in range(8, 15)]
 menu = json.loads((ROOT / "root/usr/share/luci/menu.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
 acl = json.loads((ROOT / "root/usr/share/rpcd/acl.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
 assert menu["admin/flowloom"]["action"]["type"] == "firstchild"
-assert [menu[f"admin/flowloom/{name}"]["order"] for name in
-        ("dashboard", "services", "unknown", "rules", "capture")] == [10, 20, 30, 40, 50]
-assert menu["admin/network/flowloom"]["action"]["type"] == "alias"
-for name in ("dashboard", "services", "unknown", "rules", "capture"):
-    view = menu[f"admin/flowloom/{name}"]["action"]["path"]
+keys = {"overview": "dashboard", "network": "services", "diagnostics": "unknown",
+        "rules": "rules", "admin": "capture"}
+assert [menu[f"admin/flowloom/{key}"]["order"] for key in keys] == [10, 20, 30, 40, 50]
+aliases = {"admin/network/flowloom": "admin/flowloom/overview"}
+for key, name in keys.items():
+    node = menu[f"admin/flowloom/{key}"]
+    view = node["action"]["path"]
+    assert node["title"] and node["action"] == {"type": "view", "path": f"flowloom/{name}"}
     assert (ROOT / "htdocs/luci-static/resources/view" / (view + ".js")).is_file(), view
+    if name != key:
+        aliases[f"admin/flowloom/{name}"] = f"admin/flowloom/{key}"
+for old, new in aliases.items():
+    assert "title" not in menu[old] and menu[old]["action"] == {"type": "alias", "path": new}
+    assert menu[old]["depends"] == menu[new]["depends"] == {"acl": ["luci-app-flowloom"]}
 assert "luci-app-flowloom" in acl
 read = acl["luci-app-flowloom"]["read"]["ubus"]["flowloom"]
 write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]

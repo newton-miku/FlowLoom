@@ -29,8 +29,28 @@ OAF 的 LuCI 控制器也把仪表盘、应用记录、用户、过滤、白名�
 
 可选的 `flowloom-policy` 包单独安装 `flowloom-policy.json` 菜单片段。该片段同时检查策略程序存在且可执行，因此识别核心可以独立安装，策略菜单不会在缺少策略程序时显示。安装或卸载菜单片段会改变 LuCI 菜单文件列表，LuCI 的索引缓存会自然失效。
 
-旧的 `admin/network/flowloom` 地址保留为无标题兼容别名，已存在的书签仍能打开仪表盘。新安装不再把识别功能放进“网络”菜单，因为识别是跨网络接口的观察模块，策略只是可选消费者。
+## 原生图标与兼容地址
+
+当前 Aurora 主题按子菜单地址末段选择图标。FlowLoom 只注册原生菜单地址，不写入宿主主题、不注入全局脚本。图标在进入应用识别页面前就由主题生成。其他主题的图标取决于各自的菜单实现。
+
+| 页面 | `admin/flowloom/` 下的地址 | Aurora 图标 | 兼容地址末段 |
+| --- | --- | --- | --- |
+| 仪表盘 | `overview` | 面板 | `dashboard` |
+| 服务与设备 | `network` | 交换机 | `services` |
+| 其他 / 未识别 | `diagnostics` | 搜索 | `unknown` |
+| 规则与诊断 | `rules` | 列表 | 保持原地址 |
+| 采集与隐私 | `admin` | 钥匙 | `capture` |
+| 线路与分流 | `routes` | 路径 | 保持原地址 |
+
+旧地址与最初的 `admin/network/flowloom` 都保留为没有标题的兼容别名，继续使用原有访问权限。原有视图模块路径也保持不变。LuCI 会缓存当前会话的菜单树，升级后若仍看到旧图标，可重新登录 LuCI。
 
 ## 离线演示
 
 `ui/index.html` 仍保留页面内标签，用于脱离 LuCI 直接查看完整演示数据。生产 LuCI 页面不显示这组标签，避免与原生侧栏产生两套导航。
+
+可选的 `node ui/tests/menu_browser.js` 使用本地提供的 LuCI 和主题资源检查两种宽度、浅深模式、菜单高亮、兼容链接和旁边分组的图标。脚本只在离线浏览器中执行，请仅使用已核实的本机脚本。测试使用模拟的菜单树和会话权限，不能验证设备当前登录会话及其缓存。环境变量说明如下。
+
+- `FLOWLOOM_LUCI_UI` 指向 OpenWrt 24.10 的 `ui.js`。
+- `FLOWLOOM_THEME_MENU` 指向本地的 `menu-mwrt.js`。
+- `FLOWLOOM_THEME_CSS` 指向包含 `cascade.css`、`mwrt-aurora-full.css`、`mwrt-aurora-chrome.css` 的目录。
+- `FLOWLOOM_SCREENSHOTS` 可选，指定本地截图目录。

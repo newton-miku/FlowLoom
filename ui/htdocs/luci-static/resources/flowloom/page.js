@@ -16,6 +16,10 @@ function luciMethod(name, params) {
     expect: { '': {} }, reject: true });
 }
 
+// LuCI menu keys can differ from the view module and offline tab names.
+var paths = { overview: 'overview', services: 'network', unknown: 'diagnostics',
+  rules: 'rules', capture: 'admin', routes: 'routes' };
+
 var api = {
   status: method('status'),
   observerInterfaces: method('interfaces'),
@@ -41,7 +45,7 @@ return baseclass.extend({
         return app.mount(root, api, {
           page: page,
           canWrite: L.hasViewPermission() === true,
-          url: function (target) { return L.url('admin', 'flowloom', target); }
+          url: function (target) { return L.url('admin', 'flowloom', paths[target]); }
         });
       },
       handleSave: null,
