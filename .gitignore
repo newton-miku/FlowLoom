@@ -18,6 +18,7 @@ ui/ui-generated.conf
 /engine/tests/engine_test
 /engine/tests/fl_test
 /engine/tests/prefix_test
+/engine/tests/signature_test
 /observer/flowloom-observer
 /policy/flowloom-policy
 /.screens-ui/

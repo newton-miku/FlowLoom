@@ -366,14 +366,32 @@ async function test(browser, width, scheme) {
         return heading.right <= button.left && heading.top < button.bottom && button.top < heading.bottom &&
           fields.every(field => Math.abs(field.getBoundingClientRect().right - right) < 1);
       }), true, 'settings control alignment');
+      const nextPanel = () => page.locator('.fl-settings-group').nth(1)
+        .evaluate(el => el.getBoundingClientRect().top + scrollY);
+      const originalTop = await nextPanel();
       await picker.click();
+      assert.equal(await nextPanel(), originalTop, 'opening the list must not move settings');
+      const popup = page.locator('.fl-observers [role=group]');
+      assert.ok(await popup.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return getComputedStyle(el).position === 'absolute' && box.left >= 0 && box.right <= innerWidth &&
+          box.top >= 0 && box.bottom <= innerHeight && el.contains(document.elementFromPoint(
+            box.left + box.width / 2, box.top + box.height / 2));
+      }), name + ' picker overlays the other settings');
       assert.equal(await choice('lan1').isDisabled(), true);
       assert.equal(await choice('wan').isDisabled(), true);
       await choice('br-guest').check();
+      assert.equal(await nextPanel(), originalTop, 'multiple interfaces must not move settings');
       assert.equal(await page.locator('[data-fl-learning]').isDisabled(), true);
       await check(page, name + '-picker');
       await screenshot(page, name + '-picker');
+      await page.keyboard.press('Escape');
+      assert.equal(await popup.isVisible(), false);
+      assert.equal(await picker.evaluate(el => document.activeElement === el), true);
       await picker.click();
+      await page.locator('.fl-settings-page h1').click();
+      assert.equal(await popup.isVisible(), false);
+      assert.equal(await nextPanel(), originalTop);
       await page.locator('select[data-fl-detail_rows]').selectOption('2048');
       assert.match(await page.locator('[data-fl-budget]').innerText(), /1008 KiB/);
       await captureFocus(page);

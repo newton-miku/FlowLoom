@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Private helpers for flowloomd. Memory is sampled at configuration, start
- * and at most every 30 seconds during a lease, never for individual events. */
+ * on a fresh browse view and every 30 seconds during a lease, never per flow. */
 #ifndef FLOWLOOM_L0_H
 #define FLOWLOOM_L0_H
 
 #define MAX_DETAIL_ROWS 16384u
+#define VIEW_TIMEOUT 300u
 struct l0_info {
     u64 total_kib, available_kib;
     unsigned recommended, maximum;
@@ -17,12 +18,15 @@ static struct l0_info l0_plan(u64 total, u64 available, int present)
     if (!present || !total || available > total) return info;
     info.critical = available < 8u * 1024u;
     if (available < 32u * 1024u) return info;
-    unsigned threshold = 192u * 1024u;
-    while (info.recommended < MAX_DETAIL_ROWS &&
-           total >= threshold && available >= threshold / 4u) {
-        info.recommended *= 2u;
-        threshold *= 2u;
-    }
+    /* Include room for the live ring and three concurrent browse views.
+     * Keep the smallest devices at 256 unless explicitly configured. */
+    static const struct { unsigned total, available, rows; } levels[] = {
+        {192, 48, 512}, {192, 80, 1024}, {384, 128, 2048},
+        {768, 192, 4096}, {768, 384, 8192}, {1536, 768, 16384}
+    };
+    for (unsigned i = 0; i < sizeof(levels) / sizeof(levels[0]); ++i)
+        if (total >= levels[i].total * 1024u && available >= levels[i].available * 1024u)
+            info.recommended = levels[i].rows;
     info.maximum = info.recommended < MAX_DETAIL_ROWS ? info.recommended * 2u : MAX_DETAIL_ROWS;
     return info;
 }
@@ -70,9 +74,11 @@ static void print_l0_info(void)
 {
     struct l0_info info = l0_memory();
     printf("{\"recommended\":%u,\"max\":%u,\"total_kib\":%llu,"
-           "\"available_kib\":%llu,\"row_bytes\":%u,\"max_interfaces\":%u}\n",
+           "\"available_kib\":%llu,\"row_bytes\":%u,\"max_interfaces\":%u,"
+           "\"browse_views\":%u,\"hour_bytes\":%u}\n",
            info.recommended, info.maximum, info.total_kib, info.available_kib,
-           (unsigned)sizeof(struct detail), FL_INTERFACES);
+           (unsigned)sizeof(struct detail), FL_INTERFACES, PAGE_VIEWS,
+           (unsigned)(sizeof(struct hour_bucket) * HOUR_BUCKETS));
 }
 
 static int parse_detail_rows(const char *value, unsigned *out)
@@ -109,8 +115,20 @@ static void wipe(void *ptr, size_t n)
     while (n--) *p++ = 0;
 }
 
+static void clear_page_snapshot(struct page_view *view)
+{
+    if (view->rows) {
+        wipe(view->rows, sizeof(*view->rows) * view->count);
+        free(view->rows);
+    }
+    memset(view, 0, sizeof(*view));
+}
+
 static void clear_detail(struct state *s)
 {
+    for (unsigned i = 0; i < PAGE_VIEWS; ++i) clear_page_snapshot(&s->pages[i]);
+    wipe(s->hours, sizeof(s->hours));
+    s->hour_last = 0;
     if (s->rows) {
         /* Until the first wrap, untouched calloc pages contain no data.
          * Don't fault those pages in when reclaiming under memory pressure. */
@@ -160,11 +178,18 @@ static int start_detail(struct state *s, u64 seconds)
 #ifndef _WIN32
 static void check_detail_memory(struct state *s)
 {
-    if (!s->rows || s->now < s->next_memory_check) return;
+    if (!s->rows) return;
+    for (unsigned i = 0; i < PAGE_VIEWS; ++i)
+        if (s->pages[i].rows && s->now - s->pages[i].last_used >= VIEW_TIMEOUT)
+            clear_page_snapshot(&s->pages[i]);
+    if (s->now < s->next_memory_check) return;
     s->next_memory_check = s->now + 30;
-    if (l0_memory().critical) {
+    struct l0_info info = l0_memory();
+    if (info.critical) {
         clear_detail(s);
         s->detail_error = "memory";
+    } else if (info.total_kib && info.available_kib < 16u * 1024u) {
+        for (unsigned i = 0; i < PAGE_VIEWS; ++i) clear_page_snapshot(&s->pages[i]);
     }
 }
 #endif

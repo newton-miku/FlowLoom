@@ -11,40 +11,68 @@ signatures.
 | --- | --- | --- | --- |
 | [newton-miku/clash_rules](https://github.com/newton-miku/clash_rules) | `48037ed9f8a4d3a37122850db9763e109a48e74a` | Repository license must be checked at import time | Focused GitHub, OpenAI, Claude, Xbox and Steam list fragments |
 | [ACL4SSR/ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) | `a901ebd628df86146e4cea79a458b13c1c824843` | CC BY-SA 4.0 where the repository's file and license cover the selected data | Focused Apple, Microsoft, OneDrive, Bing, Netflix and Telegram fragments |
-| [destan19/OpenAppFilter](https://github.com/destan19/OpenAppFilter) | `0f18d06115870973e446a4498ae7c33fab8f3ca2` | GPL-2.0 | Architecture and public implementation reference only |
+| [destan19/OpenAppFilter](https://github.com/destan19/OpenAppFilter) | `282ea051b10a4c0ffc67037d631793b655c50b9d` | GPL-2.0 | Architecture and public implementation reference only |
 
-The source list files are not vendored. `engine/tools/import_public_rules.py`
-accepts local checkouts and imports only `DOMAIN` and `DOMAIN-SUFFIX` records.
-It rejects keyword rules, CIDR blocks, ad-block lists, malformed names and
-shared infrastructure domains that would create false application ownership.
+[The importer](../engine/tools/import_public_rules.py) reads local lists only.
+It accepts a reviewed combination of list, exact hostname and service ID.
+`DOMAIN-SUFFIX` can suggest the listed name alone. It never grants ownership
+of its descendants. Keywords, CIDRs, ads and unreviewed hosts are skipped.
+Existing and pending hosts and names covered by another service's strict
+child-domain rule are excluded. Output goes to a separate JSON candidate.
+Review it before changing the catalogue. A run can legitimately add zero hosts.
 
-## OAF boundary
-
-OAF demonstrates a useful flow-based DPI architecture and custom feature
-loading model. Its open-source implementation is useful as a design reference.
-The OAF feature library is treated as a separate artifact and is not copied into
-FlowLoom. This keeps the public repository auditable and avoids mixing an
-opaque, versioned binary library with the documented FLR format.
+OpenAppFilter is an implementation reference. [The coverage audit](OAF_COVERAGE_AUDIT.md)
+distinguishes the code revision from individual feature samples. No proprietary
+conditions or feature files from OAF or iKuai were imported.
 
 ## Reviewed revisions
 
-Revision 5 ships 131 services, 639 host conditions and 66 public DNS endpoint
-conditions. The WeChat roots `weixin.qq.com`, `wx.qq.com` and `wechat.com`
-retain exact rules and add strict label-bounded child rules. OOPZ uses the
-same exact-plus-child form for `oopz.cn`. Revision 6 adds 109 exact TLS hosts
-on TCP 443, yielding 748 host conditions and 66 endpoint conditions. Revision
-7 preserves those 109 hosts and adds 95 more exact TLS hosts across 35 existing
-services. The resulting full image has 843 host conditions, 66 endpoint
-conditions and 909 total conditions. Endpoint rules cover public DNS UDP/TCP
-53 and reviewed DoT TCP 853 destinations. An encrypted DNS hostname requires a
-visible TLS ClientHello.
+| FLR1 image | Services | Host clauses | Distinct hostnames | DNS endpoints | Total clauses | Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Built-in v8 | 189 | 953 | 641 | 66 | 1,019 | 62,934 |
+| Update v9 | 189 | 1,084 | 772 | 66 | 1,150 | 77,014 |
 
-The service catalogue gains OOPZ in revision 5. Install packages with the
-new built-in catalogue before applying revision 6 or revision 7. Older
-packages reject a different service catalogue during hot reload. All existing
-service metadata and the v6 exact TLS hosts are preserved. Revision 7 remains
-additive and changes no service IDs, categories, learning flags or endpoint
-ownership.
+v8 retains v7's 843 host clauses. It adds 108 exact clauses for 58 new
+services (IDs 1128–1185, learning disabled) and two for existing services.
+The latter cover `appcfg.v.qq.com` over TLS/443 and `dns.weixin.qq.com.cn`
+over HTTP/80. HTTP sampling is opt-in. The other new HTTP/80 clause covers
+`ctldl.windowsupdate.com`. The 66 DNS endpoints comprise 23 UDP/53,
+23 TCP/53 and 20 TCP/853 combinations.
+
+v9 adds 131 exact TLS/443 names (IDs 150205–150335) across 35 existing
+services. Both images have identical service metadata and endpoint ownership.
+Install the core with the v8 catalogue before applying v9. Older packages
+with the 131-service catalogue require a package upgrade. See the
+[upgrade and restore guide](OPENWRT.md#optional-rule-updates).
+
+### Evidence for v8 and v9
+
+The [catalogue](../engine/rules/services.json) records the v8 names and
+matching conditions. Examples include [npmmirror](https://npmmirror.com/),
+[Syncthing](https://syncthing.net/), the [TUNA](https://mirrors.tuna.tsinghua.edu.cn/)
+and [USTC](https://mirrors.ustc.edu.cn/) mirrors, [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/)
+and [Huorong](https://www.huorong.cn/). A valid certificate or an HTTP status
+can support a host check. Neither establishes which program made a request.
+
+The [v9 review list](../engine/rules/update.json) retains the exact name and
+service for each addition. The sources below are the product pages, redirects
+and linked resources used in the review. The first column gives inclusive
+rule IDs. No wildcard permission is inferred from a link.
+
+| Rule IDs | First-party references |
+| --- | --- |
+| 150205–150216 | [Doubao](https://www.doubao.com/chat), [Battle.net](https://battle.net/), [DeepSeek](https://chat.deepseek.com/), [Huya](https://www.huya.com/) |
+| 150217–150232 | [Xbox](https://www.xbox.com/en-US/), [Nintendo](https://www.nintendo.com/us/) |
+| 150233–150242 | [League of Legends](https://lol.qq.com/main.shtml), [Minecraft](https://www.minecraft.net/en-us), [VALORANT](https://playvalorant.com/en-us/) |
+| 150243–150246 | [Syncthing](https://syncthing.net/), [TUNA](https://mirrors.tuna.tsinghua.edu.cn/) |
+| 150247–150266 | [Kugou](https://www.kugou.com/), [Kuwo](https://www.kuwo.cn/), [Ximalaya](https://www.ximalaya.com/), [Qishui](https://www.qishui.com/), [Qingting FM](https://www.qtfm.cn/) |
+| 150267–150292 | [Mango TV](https://www.mgtv.com/), [AcFun](https://www.acfun.cn/), [CCTV](https://www.cctv.com/), [Yangshipin](https://www.yangshipin.cn/) |
+| 150293–150314 | [Douban](https://www.douban.com/), [Vipshop](https://www.vip.com/), [BOSS Zhipin](https://www.zhipin.com/), [Autohome](https://www.autohome.com.cn/) |
+| 150315–150322 | [WeRead](https://weread.qq.com/), [CrossFire](https://cf.qq.com/), [Zenless Zone Zero](https://zzz.mihoyo.com/), [Identity V](https://id5.163.com/), [Onmyoji](https://yys.163.com/) |
+| 150323–150330 | [Eggy Party](https://party.163.com/), [Eggy Party global](https://www.eggyparty.com/), [Naraka](https://www.yjwujian.cn/) |
+| 150331–150335 | [TapTap](https://www.taptap.com/), [Roblox](https://www.roblox.com/), [LinkedIn](https://www.linkedin.com/), [Huorong](https://www.huorong.cn/) |
+
+### Retained first-party sources
 
 The following first-party sources were checked on 2027-01-01 UTC.
 The build runs offline and does not fetch upstream lists.
@@ -106,17 +134,36 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-Reproduce the complete v7 candidate from the additive review file.
+## Reproduce v8 and v9
+
+From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
+These commands rebuild both images locally and compare the full v9 image
+against the staged manifest and content-addressed file.
 
 ```sh
-python3 -B -S engine/tools/update_rules.py --json .local/services-v7.json --flr .local/services-v7.flr
-./app/flowloomd --check-rules .local/services-v7.flr --compatible-with engine/build/services.flr
-python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v7.flr .local/services-v7.json
+make -C app all
+python3 -B -S engine/tests/catalog_test.py
+python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v8.flr
+cmp engine/build/services.flr .local/services-v8.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v9.json --flr .local/services-v9.flr
+python3 -B -S engine/tests/update_test.py --stable rulesets/stable
+./app/flowloomd --check-rules .local/services-v9.flr --compatible-with engine/build/services.flr
+python3 -B app/tests/catalog_replay.py ./app/flowloomd
+python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v9.flr .local/services-v9.json
 ```
 
-The router consumes a full FLR file. The JSON review file is a workstation
-build input. The update compiler rejects metadata changes, unknown service
-IDs, duplicate hosts, non-increasing revisions and duplicate rule IDs.
+The SHA-256 digests below check byte-for-byte reproduction.
+
+```text
+54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  services-v8.flr
+c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  services-v9.flr
+```
+
+For publisher authentication, install `usign` and run
+`python3 tools/publish_rules.py --verify` against the pinned public key.
+The router receives a complete FLR image. The additive JSON stays on the
+build host. Replay checks expected decisions for synthetic examples.
+Measuring accuracy requires independently labelled traffic.
 
 ## Earlier additions
 

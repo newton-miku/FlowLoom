@@ -281,6 +281,14 @@
   App.prototype._bind = function () {
     var self = this;
     this.root.classList.add('fl-root');
+    if ((!this.page || this.page === 'capture') && scope.document && scope.document.addEventListener) {
+      this.dismissPicker = function (event) {
+        var picker = self.root.querySelector && self.root.querySelector('.fl-observers details[open]');
+        if (picker && !picker.contains(event.target)) picker.open = false;
+      };
+      scope.document.addEventListener('pointerdown', this.dismissPicker, true);
+      scope.document.addEventListener('focusin', this.dismissPicker, true);
+    }
     this.root.addEventListener('click', function (e) {
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
       if (t && !self.page) {
@@ -337,6 +345,13 @@
       });
     });
     this.root.addEventListener('keydown', function (e) {
+      var picker = e.key === 'Escape' && e.target.closest && e.target.closest('.fl-observers details[open]');
+      if (picker) {
+        e.preventDefault();
+        picker.open = false;
+        picker.querySelector('summary').focus({ preventScroll: true });
+        return;
+      }
       if (e.key === 'Escape' && self.state.detailContext) {
         e.preventDefault();
         self.closeAccess();
@@ -435,6 +450,10 @@
     var doc = scope.document;
     if (this.onResume && doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', this.onResume);
     if (this.onResume && scope.removeEventListener) scope.removeEventListener('pageshow', this.onResume);
+    if (this.dismissPicker && doc && doc.removeEventListener) {
+      doc.removeEventListener('pointerdown', this.dismissPicker, true);
+      doc.removeEventListener('focusin', this.dismissPicker, true);
+    }
     if (this.timer) clearInterval(this.timer);
     if (this.confirmTimer) clearTimeout(this.confirmTimer);
     this.clearRecords();
@@ -466,6 +485,7 @@
         !Number.isSafeInteger(result.total) || result.total < 0 || result.total > result.capacity ||
         !Number.isSafeInteger(result.evicted) || result.evicted < 0 ||
         !Array.isArray(result.rows) || result.rows.length > Math.min(result.total, limit) ||
+        (result.resume != null && (typeof result.resume !== 'string' || !/^[\w.:-]{1,160}$/.test(result.resume))) ||
         typeof result.next !== 'string' || !/^[\w.:-]{0,160}$/.test(result.next) ||
         typeof result.gap !== 'boolean')
       throw Error('无法确认明细窗口，请刷新。');
@@ -484,7 +504,7 @@
         throw Error('筛选条件或明细窗口已变化，请刷新。');
       cursors = previous.cursors.slice();
       if (direction === 'next' && previous.next) {
-        cursors.push(previous.cursor);
+        cursors.push(previous.cursor || previous.resume || '');
         cursor = previous.next;
       } else if (direction === 'prev' && cursors.length) cursor = cursors.pop();
       else return previous;
@@ -492,6 +512,7 @@
     var view = { epoch: status.detail_epoch, run: status.device_epoch, iface: status.interface,
       cursor: cursor, cursors: cursors, filter: JSON.stringify(filters), next: '', rows: [],
       capacity: status.detail_capacity, total: status.detail_count, gap: false };
+    if (direction && !c) view.hours = previous.hours;
     var job = this.pagingJob = { rows: [], format: format };
     function active() {
       if (!current() || self.pagingJob !== job) return false;
@@ -510,8 +531,25 @@
         visited.add(cursor);
         var result = await this.call('records_page', [cursor, limit].concat(filters));
         if (!active()) return null;
+        if (result && result.ok === false && result.error === 'stale') {
+          if (format) return { warning: '导出快照已释放，请重新导出。', rows: [] };
+          // Start a fresh page explicitly. Never append rows from a new
+          // view to an older selection, or silently continue an export.
+          if (!direction) throw Error('无法建立新的浏览快照。');
+          var fresh = await this.pageWindow(status, c, '', '', current, until);
+          if (fresh) fresh.notice = '原快照已释放，已返回最新一页。';
+          return fresh;
+        }
+        if (result && result.ok === false && result.error === 'unavailable')
+          throw Error('暂时无法分配浏览快照，请稍后重试。');
         if (!checkPage(result, status, limit)) { view.gap = true; view.evicted = previous && previous.evicted; break; }
-        if (visited.size > 1 && result.total !== view.total) throw Error('明细窗口大小已变化。');
+        if (!cursor) {
+          view.resume = result.resume;
+          if (!c) view.hours = M.hourSummary(result.hours);
+        }
+        if ((visited.size > 1 && result.total !== view.total) ||
+            (direction && previous.resume && result.total !== previous.total))
+          throw Error('明细窗口大小已变化。');
         view.total = result.total;
         view.evicted = result.evicted;
         view.gap = result.gap;
@@ -1708,7 +1746,8 @@
     var previous = page.cursors && page.cursors.length;
     var warning = page.warning || (page.gap ? '有记录被覆盖，浏览中断。请刷新后重试。' : '');
     var status = '当前保留 ' + num(page.total) + ' / ' + num(page.capacity) + ' 条 · 已覆盖 ' + num(page.evicted) + ' 条';
-    return '<div class="fl-pages"><span role="status" data-fl-page-status>' + status + '</span>' +
+    return '<div class="fl-pages"><span role="status" data-fl-page-status>' +
+      (page.notice ? esc(page.notice) + ' ' : '') + status + '</span>' +
       '<div class="fl-actions"><button type="button" class="fl-button" data-fl-action="' + prefix +
       '-prev"' + (previous && !warning ? '' : ' disabled') + '>上一页</button>' +
       '<button type="button" class="fl-button" data-fl-action="' + prefix + '-next"' +
@@ -2209,6 +2248,31 @@
       this.deviceList(traffic.devices) + card('服务结果', '<div class="fl-table-wrap"><table><thead><tr><th>服务</th>' +
       '<th>流</th><th>上行</th><th>下行</th></tr></thead><tbody>' + rows + '</tbody></table></div>');
   };
+  function hourlyPanel(summary) {
+    if (!summary) return '';
+    var totals = summary.totals, series = summary.series;
+    function counter(label, i) {
+      return '<div class="fl-hour-total"><span>' + label + '</span><b>' + num(totals[i]) +
+        ' 条</b><small>↑ ' + bytes(totals[2 + 2 * i]) + '　↓ ' + bytes(totals[3 + 2 * i]) + '</small></div>';
+    }
+    var peak = 0, bars = '', span = 24;
+    if (series.length) {
+      var newest = series[0].time, oldest = series[series.length - 1].time;
+      span = Math.max(span, 1 + (newest - oldest) / 3600);
+      series.forEach(function (x) { peak = Math.max(peak, Number(x.known + x.unknown)); });
+      bars = series.map(function (x) {
+        var title = recordTime(x.time) + ' · 已识别 ' + bytes(x.known) + ' · 未识别 ' + bytes(x.unknown);
+        return '<i title="' + esc(title) + '" style="grid-column:' + (span - (newest - x.time) / 3600) +
+          '"><i style="height:' + percentage(x.unknown, peak).toFixed(3) +
+          '%"></i><i style="height:' + percentage(x.known, peak).toFixed(3) + '%"></i></i>';
+      }).join('');
+    }
+    var title = '全网小时统计 <small>本次采集 · 最多 7 天</small>';
+    var plot = '<div class="fl-hour-plot" aria-hidden="true" style="--fl-hours:' + span + '">' + bars + '</div>';
+    return card(title, '<div class="fl-hour-summary">' + counter('已识别', 0) + counter('未识别', 1) +
+      '<div>' + plot + '<small>' + (series.length ? '每小时上下行合计 · 不随筛选改变' :
+        '正在等待本次采集的连接') + '</small></div></div>', 'fl-hour-card');
+  }
   App.prototype.unknown = function () {
     var rec = this.state.records || {}, rows = rec.rows || [], filtered = M.matchRecords ? M.matchRecords(rows, this.recordMode, this.recordSearch) : rows;
     var endpoints = M.endpoints(filtered);
@@ -2238,6 +2302,7 @@
     return this.heading('其他 / 未识别', '可按域名、目标 IP、端口、协议、客户端和原因检索。细分原因支持中文或代码。',
       this.link('capture', '采集设置') + '<button class="fl-button primary" data-fl-action="export"' + disabled + '>导出当前 CSV</button>' +
       '<button class="fl-button" data-fl-action="export-ndjson"' + disabled + '>导出 NDJSON</button>') +
+      '<div data-fl-hours>' + hourlyPanel(rec.hours) + '</div>' +
       card('记录筛选 <small data-fl-filter-count>' + (rec.epoch ? '本页 ' + num(filtered.length) + ' 条 · 导出全部匹配页' :
         num(filtered.length) + ' / ' + num(rows.length) + ' 行 · 被覆盖 ' + num(rec.evicted) + ' 行') + '</small>',
         '<div class="fl-form-grid fl-record-filter"><label>范围<select data-fl-record-mode><option value="all" ' +
@@ -2257,7 +2322,7 @@
     this.root.querySelectorAll('[data-fl-action="export"], [data-fl-action="export-ndjson"]').forEach(function (button) {
       button.disabled = disabled;
     });
-    ['[data-fl-filter-count]', '[data-fl-pagination]', '[data-fl-endpoints]', '#fl-records-table'].forEach(function (selector) {
+    ['[data-fl-hours]', '[data-fl-filter-count]', '[data-fl-pagination]', '[data-fl-endpoints]', '#fl-records-table'].forEach(function (selector) {
       var current = self.root.querySelector(selector), next = view.querySelector(selector);
       if (!current || !next) return;
       // Retain the scrolling region (and native keyboard focus) while
@@ -2422,7 +2487,8 @@
     var over = !budget.allowed ? '所选容量超出上限，请重选。' : budget.selected > budget.max ?
       '保留原设置，开启时按可用内存降档。' : '开启时复核内存，关闭后释放。';
     return '<span>' + ram + ' · 上限 ' + num(budget.max) + ' 条</span><span>明细数组约 ' +
-      bytes(budget.budget) + '。' + over + '</span>';
+      bytes(budget.budget) + (budget.browse ? '，浏览快照常驻上限 ' + bytes(budget.browse) : '') +
+      '。' + over + '</span>';
   };
   App.prototype.retentionSummary = function (budget) {
     var status = this.state.status, active = !this.failed && !this.recordError && status.detail_left > 0;
@@ -2499,7 +2565,9 @@
     var detail = '<div data-fl-detail>' + this.detailPanel() + '</div>' +
       '<div class="fl-retention" data-fl-retention>' + this.retentionSummary(budget) + '</div>' +
       '<div class="fl-privacy-note"><b>记录范围</b><p>可能包含客户端、目标 IP、端口和识别证据。识别模式下还可能包含域名。</p>' +
-      '<b>保留方式</b><p>默认关闭。新记录会覆盖最旧的记录，到期、停止或重启后清空。</p></div>' +
+      '<b>保留方式</b><p>默认关闭。新记录覆盖最旧的明细。' +
+      (loading || budget.browse ? '翻页时保留浏览快照，空闲 5 分钟后释放。全网小时统计最多保留 7 天，不含地址和域名。' : '') +
+      '到期、停止或重启后清空。</p></div>' +
       this.link('unknown', '查看和导出明细 →');
     return '<div class="fl-settings-page">' +
       this.heading('采集与隐私', '观察设置需保存，明细开关独立。') +

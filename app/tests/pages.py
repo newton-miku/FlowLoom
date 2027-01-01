@@ -68,7 +68,8 @@ def check_ring(state):
         capacity = current["detail_capacity"]
         assert capacity in (256, 512, 1024)
         epoch = current["detail_epoch"]
-        assert page(state)["rows"] == []
+        empty = page(state)
+        assert empty["rows"] == [] and empty["hours"] == []
         # A stalled reader cannot block ingestion or other clients.
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as idle:
             idle.connect(str(state / "records.sock"))
@@ -77,6 +78,10 @@ def check_ring(state):
             first = page(state)
         assert first["epoch"] == epoch and first["capacity"] == first["total"] == capacity
         assert first["evicted"] == 0 and len(first["rows"]) == 64
+        assert sum(h[2] for h in first["hours"]) == capacity
+        assert first["resume"] == page(state)["resume"]
+        assert first["next"] != first["resume"]
+        assert "hours" not in page(state, clients="192.0.2.10")
         assert [int(r["seq"]) for r in first["rows"]] == list(range(capacity, capacity - 64, -1))
         legacy = read_json(state / "records.json")
         assert len(legacy["rows"]) == 256 and legacy["evicted"] == capacity - 256
@@ -95,6 +100,8 @@ def check_ring(state):
         expected = capacity * (capacity + 1) // 2
         wait_for(status, lambda s: int(s["stats"]["accounted_up_bytes"]) == expected + 499)
         start = page(state, "oldest")
+        assert page(state)["resume"] != first["resume"]
+        assert "hours" not in start
         assert start["rows"][0]["up_bytes"] == "500", start
         assert start["rows"][0]["down_bytes"] == "700", start
         assert len(page(state, scope="unknown", query="udp 53 无端点规则 未匹配端点",
@@ -107,7 +114,8 @@ def check_ring(state):
         cursor = start["next"]
         end = capacity
         while cursor:
-            # Previously read rows are overwritten while export continues.
+            # New arrivals continue in L0 while export reads the immutable L1
+            # snapshot created by the first page.
             send(flow(i) for i in range(end + 1, end + 10))
             end += 9
             block = page(state, cursor)
@@ -115,14 +123,24 @@ def check_ring(state):
             seen.extend(int(r["seq"]) for r in block["rows"])
             cursor = block["next"]
         assert seen == list(range(1, capacity + 1)), seen
-        page(state, first["next"], error="gap")
+        # Parallel newest-first browsing, filters and oldest-first export
+        # must not invalidate each other. The old meter remains frozen too.
+        assert page(state, first["resume"])["rows"] == first["rows"]
+        assert page(state, first["next"])["rows"][0]["seq"] == str(capacity - 64)
+        cursor = first["next"]
+        while cursor:
+            old = page(state, cursor)
+            cursor = old["next"]
+        assert old["rows"][-1]["up_bytes"] == "1"
         wait_for(status, lambda s: s["stats"]["flows"] == end)
         second = page(state, "oldest", limit=1)
         assert second["evicted"] == end - capacity
         send([flow(end + 1), flow(end + 2),
               flow(1, event="meter", up_bytes=999999, down_bytes=999999)])
         wait_for(status, lambda s: s["stats"]["flows"] == end + 2)
-        page(state, second["next"], error="gap")
+        # Writes after the first page do not interrupt the pinned snapshot.
+        continuation = page(state, second["next"], limit=1)
+        assert continuation["rows"][0]["seq"] == str(int(second["rows"][0]["seq"]) + 1)
         # A late meter still advances aggregate bytes, never a reused row slot.
         overwritten = page(state, query=str(30000 + capacity + 1))
         by_sport = {r["sport"]: r for r in overwritten["rows"]}
@@ -131,6 +149,10 @@ def check_ring(state):
         expected = (end + 2) * (end + 3) // 2 + 999998
         assert int(current["stats"]["unknown_up_bytes"]) == expected, current
         assert current["reasons"][0]["up_bytes"] == current["gaps"][0]["up_bytes"] == str(expected)
+        assert sum(h[2] for h in overwritten["hours"]) == end + 2
+        assert sum(int(h[5]) for h in overwritten["hours"]) == expected
+        assert sum(int(h[6]) for h in overwritten["hours"]) == (end + 2) * (end + 3) + 999997
+        assert all(len(h) == 7 and h[0] % 3600 == 0 and h[1] == 0 for h in overwritten["hours"])
         old = page(state, limit=2)["next"]
         request_detail(state, 0)
         page(state, error="expired")
@@ -139,6 +161,7 @@ def check_ring(state):
         current = wait_for(status, lambda s: s["detail_left"] > 0)
         assert current["detail_epoch"] != epoch
         page(state, old, error="expired")
+        assert not page(state)["hours"]
         send([flow(1, event="meter", up_bytes=1000000, down_bytes=1000000)])
         send(http_flow("api.github.com", cookie=5001, born=5001))
         wait_for(status, lambda s: s["detail_count"] == 1)
@@ -159,7 +182,47 @@ def check_ring(state):
                 query="disco_magic 报文标识 tailscale_disco")["rows"]] == [35006]
         assert [r["sport"] for r in page(state, scope="known",
                 query="223.5.5.5 疑似 DNS 服务端点 port_hint")["rows"]] == [35004]
-        print("detail paging passed", capacity, "rows, max 64/page, continuous export and gap checks")
+        final = page(state)
+        assert sum(h[1] for h in final["hours"]) == 4
+        assert sum(h[2] for h in final["hours"]) == 2
+        print("detail paging passed", capacity, "rows, max 64/page, simultaneous export and hourly totals")
+
+
+def check_readers(state):
+    """A browse and an export survive a full wrap and repeated live refreshes."""
+    status = state / "status.json"
+    with daemon(state, "--detail-rows", "256") as (send, _):
+        request_detail(state, 120)
+        wait_for(status, lambda s: s["detail_left"] > 0)
+        send(flow(i) for i in range(1, 257))
+        wait_for(status, lambda s: s["detail_count"] == 256)
+        a = page(state, limit=1)
+        assert page(state, a["next"], limit=1)["rows"][0]["seq"] == "255"
+        send([flow(257)])
+        wait_for(status, lambda s: s["stats"]["flows"] == 257)
+        b = page(state, "oldest", limit=1)
+        assert b["rows"][0]["seq"] == "2"
+        send(flow(i) for i in range(258, 515))
+        wait_for(status, lambda s: s["stats"]["flows"] == 514)
+        c = page(state, limit=1)
+        assert c["rows"][0]["seq"] == "514"
+        assert page(state, a["next"], limit=1)["rows"][0]["seq"] == "255"
+        assert page(state, b["next"], limit=1)["rows"][0]["seq"] == "3"
+        for i in range(515, 518):
+            send([flow(i)])
+            wait_for(status, lambda s: s["stats"]["flows"] == i)
+            assert page(state, limit=1)["rows"][0]["seq"] == str(i)
+        page(state, c["next"], limit=1, error="stale")
+        assert page(state, a["resume"], limit=1)["rows"][0]["seq"] == "256"
+        assert page(state, b["next"], limit=1)["rows"][0]["seq"] == "3"
+        assert sum(h[2] for h in page(state)["hours"]) == 517
+        request_detail(state, 0)
+        page(state, b["next"], error="expired")
+        wait_for(status, lambda s: not s["detail_left"])
+        request_detail(state, 30)
+        wait_for(status, lambda s: s["detail_left"] > 0)
+        assert page(state)["hours"] == []
+        print("simultaneous browse, export, refresh, bounded eviction and reset passed")
 
 
 def check_auto(state):
@@ -241,6 +304,7 @@ def check_restore(state):
         assert 0 < current["detail_left"] <= 130 and current["detail_count"] == 2
         assert current["stats"]["flows"] == 0 and not path.exists()
         assert [r["sport"] for r in page(state)["rows"]] == [30002, 30001]
+        assert page(state)["hours"] == []
         assert len(page(state, query="疑似 DNS port_hint")["rows"]) == 2
         assert current["protocols"] == []
         assert page(state)["evicted"] == 13
@@ -260,8 +324,10 @@ def check_restore(state):
 def main():
     info = json.loads(subprocess.check_output([BINARY, "--l0-info"]))
     assert 256 <= info["recommended"] <= info["max"] <= 16384 and info["max_interfaces"] == 4
+    assert info["browse_views"] == 3 and info["hour_bytes"] == 168 * 7 * 8
     with tempfile.TemporaryDirectory(prefix="fl-page-") as tmp:
         check_ring(Path(tmp) / "ring")
+        check_readers(Path(tmp) / "readers")
         check_auto(Path(tmp) / "auto")
         check_interfaces(Path(tmp) / "ifaces")
         check_restore(Path(tmp) / "restore")

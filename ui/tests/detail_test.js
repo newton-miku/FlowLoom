@@ -477,6 +477,14 @@ async function checkGaps() {
 }
 
 async function checkPages() {
+  const hour = 1800000000;
+  const hours = [[hour, 121, 7, '9223372036854775807', '2', '3', '4'],
+    [hour - 7200, 110, 5, '1', '2', '3', '4']];
+  assert.deepEqual(model.hourSummary(hours).totals, [231n, 12n, 9223372036854775808n, 4n, 6n, 8n]);
+  for (const invalid of [null, [...hours].reverse(), [hours[0], hours[0]], [hours[0].slice(1)],
+    [[hour, 1, 2, '-1', 4, 5, 6]], [[hour + 1, 1, 2, 3, 4, 5, 6]],
+    [hours[0], [hour - 168 * 3600, 1, 2, 3, 4, 5, 6]], Array(169).fill(hours[0])])
+    assert.equal(model.hourSummary(invalid), null);
   const status = { online: true, detail_paging: true, detail_epoch: 'window1', detail_capacity: 1024,
     device_epoch: 'run1', interface: 'br-lan', detail_count: 551, detail_left: 60 };
   const data = Array.from({ length: status.detail_count }, (_, i) => ({
@@ -493,6 +501,7 @@ async function checkPages() {
     const list = model.matchRecords(forward ? data : data.slice().reverse(), scope, query);
     const rows = list.slice(offset, offset + limit), next = offset + rows.length;
     return { ok: true, rows, capacity: status.detail_capacity, total: data.length, epoch: status.detail_epoch,
+      ...(!cursor ? { resume: 'd0', hours } : {}),
       evicted: 1234, gap: false, next: next < list.length ? (forward ? 'a' : 'd') + next : '' };
   }
   const h = harness('unknown', { status: () => ({ ...status }), records_page: recordsPage });
@@ -504,12 +513,18 @@ async function checkPages() {
   assert.match(app.unknown(), /data-fl-action="page-prev" disabled/);
   assert.match(app.unknown(), /data-fl-action="page-next">/);
   const first = app.state.records.rows[0];
+  const summary = app.state.records.hours;
+  assert.match(app.unknown(), /全网小时统计/);
+  assert.match(app.unknown(), /231 条/);
   await app.action('page-next');
   assert.equal(app.state.records.rows[0], data[data.length - 33]);
+  assert.equal(app.state.records.hours, summary);
   assert.equal(requests[1][0], 'd32');
   await h.poll();
   assert.equal(requests.length, 2, 'poll jumped away from an older page');
   await app.action('page-prev');
+  assert.equal(requests[2][0], 'd0', 'return to the original snapshot');
+  assert.equal(app.state.records.hours, summary);
   assert.equal(app.state.records.rows[0], first);
   await app.action('export-ndjson');
   const exported = (await downloads[0].text()).trim().split('\n').map(line => JSON.parse(line));
@@ -541,6 +556,17 @@ async function checkPages() {
   app.recordSearch = '';
   api.records_page = recordsPage;
   await app.searchPages(null, true);
+  api.records_page = (cursor, ...args) => !cursor || cursor === 'oldest' ? recordsPage(cursor, ...args) :
+    { ok: false, error: 'stale' };
+  await app.action('page-next');
+  assert.equal(app.state.records.rows[0], first);
+  assert.match(app.unknown(), /原快照已释放，已返回最新一页/);
+  assert.equal(app.state.records.cursors.length, 0);
+  await app.action('export');
+  assert.equal(downloads.length, 2);
+  assert.match(h.notice.textContent, /导出快照已释放/);
+  assert.equal(app.state.records.rows[0], first);
+  assert.ok(app.state.records.hours);
   api.records_page = (cursor, ...args) => cursor === 'oldest' ? recordsPage(cursor, ...args) :
     { ok: false, error: 'gap' };
   await app.action('export');
@@ -573,6 +599,7 @@ async function checkPages() {
   assert.equal(job.rows.length, 64);
   app.canWrite = false;
   assert.equal(job.rows.length, 0);
+  assert.equal(app.state.records.hours, undefined);
   pending.resolve(narrow());
   await delayed;
   assert.equal(downloads.length, 3);

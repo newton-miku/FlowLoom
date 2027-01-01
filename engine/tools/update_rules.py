@@ -12,6 +12,27 @@ from rulec import MAX_INPUT, build, decode, integer, keys, publish
 RULES = Path(__file__).resolve().parents[1] / "rules"
 
 
+def tls_children(services):
+    """Index the existing strict suffix owners for candidate TLS/443 hosts."""
+    owners = {}
+    for sid, rules in services.items():
+        for rule in rules:
+            if (rule["match"], rule["evidence"], rule["port"]) == ("subdomains", "tls", 443):
+                domain = canonical_name(rule["domain"])
+                require(owners.setdefault(domain, sid) == sid, "ambiguous suffix owner")
+    return owners
+
+
+def covered_by_other_service(host, sid, children):
+    """Walk complete parent labels. Partial string suffixes never match."""
+    parent = host.partition(".")[2]
+    while "." in parent:
+        if children.get(parent, sid) != sid:
+            return True
+        parent = parent.partition(".")[2]
+    return False
+
+
 def merge(base, patch):
     build(base)
     keys(patch, "base version hosts")
@@ -22,6 +43,7 @@ def merge(base, patch):
     result = deepcopy(base)
     result["version"] = version
     services = {s["id"]: s["rules"] for s in result["services"]}
+    children = tls_children(services)
     seen = {canonical_name(r["domain"]) for rules in services.values() for r in rules}
     for row in patch["hosts"]:
         keys(row, "id service domain")
@@ -29,6 +51,7 @@ def merge(base, patch):
         require(sid in services, "unknown service")
         host = canonical_name(row["domain"])
         require(host == row["domain"] and host not in seen, "non-canonical or duplicate host")
+        require(not covered_by_other_service(host, sid, children), "host belongs to another service")
         seen.add(host)
         services[sid].append(dict(id=integer(row["id"], "rule"), domain=host,
                                   match="exact", evidence="tls", port=443))

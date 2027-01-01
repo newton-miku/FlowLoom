@@ -44,14 +44,26 @@ Readers should allow for different files to represent adjacent updates.
 | `detail.restore` | Optional one-shot TSV checkpoint created by an administrator during a controlled single-LAN upgrade |
 | `learn.txt` | Short-lived service matches with client and destination addresses, protocol, destination port and remaining lifetime |
 
-`records_page` reads the in-memory ring directly. It filters by scope,
-service IDs, client addresses and text, and returns up to 64 rows within
+`records_page` copies the active L0 ring into a bounded immutable L1 browse
+snapshot when a new first page is requested. It filters that snapshot by
+scope, service IDs, client addresses and text, and returns up to 64 rows within
 64 KiB. Each request scans at most 512 rows, so an empty page can still have
 a continuation cursor. The first cursor is empty for newest first or
 `oldest` for an export. Preserve the filters across subsequent pages.
-Sequence numbers are decimal strings. A cursor retains its original upper
-bound to exclude later arrivals. The daemon reports `gap` when an unread
-row was overwritten and `expired` when the lease or epoch ended.
+Sequence numbers are decimal strings. The cursor contains a private snapshot
+token, the captured sequence range and the filter hash. New arrivals and meter
+updates continue to change L0 while an existing browse remains stable.
+The first page supplies a `resume` cursor for returning to the same view.
+L1 can share an unchanged snapshot and supports up to three views. Idle views
+expire after five minutes. At capacity, first-page-only views are reclaimed
+before active traversals, least recently used first. The daemon reports
+`expired` when the lease or epoch ended and `stale` for a cursor from a
+reclaimed view. `gap` remains false for compatibility.
+
+L2 keeps up to 168 hours of network-wide known and unknown flow counts and
+byte deltas in RAM. An empty cursor with no service or client filter returns
+these totals in `hours`. They contain no addresses or names and survive L0
+wraparound. Stopping, expiry and restart clear all three layers.
 
 The supervisor does not create a checkpoint automatically. A valid
 `detail.restore` is a private regular file owned by the daemon account,

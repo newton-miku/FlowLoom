@@ -272,7 +272,8 @@
     data.status.dns = { enabled: true, window_ms: 3000, requests: 1251, responses: 1227, matched: 1215,
       timeout: 30, ambiguous: 2, filtered: 4, malformed: 1, unmatched: 7 };
     Object.assign(data.settings, { interface_default: false, detail_rows: 'auto',
-      l0: { recommended: 1024, max: 2048, row_bytes: 504, total_kib: 512 * 1024, available_kib: 172 * 1024 } });
+      l0: { recommended: 1024, max: 2048, row_bytes: 504, browse_views: 3, hour_bytes: 9408,
+        total_kib: 256 * 1024, available_kib: 112 * 1024 } });
     Object.assign(data.status, { detail_paging: true, detail_capacity: 1024 });
     data.observerInterfaces = {
       recommended: ['br-lan', 'br-guest'], max: 4,
@@ -294,9 +295,24 @@
       var oldest = cursor === 'oldest' || cursor[0] === 'a';
       var offset = cursor && cursor !== 'oldest' ? Number(cursor.slice(1)) : 0;
       if (oldest) rows.reverse();
-      return { ok: true, epoch: 'demo-1', capacity: data.status.detail_capacity, total: samples.length,
+      var result = { ok: true, epoch: 'demo-1', capacity: data.status.detail_capacity, total: samples.length,
         evicted: 0, gap: false, rows: rows.slice(offset, offset + limit),
         next: offset + limit < rows.length ? (oldest ? 'a' : 'd') + (offset + limit) : '' };
+      if (!cursor) {
+        result.resume = 'd0';
+        if (!clients && !ids) {
+          var countOnly = data.status.mode === 'count';
+          result.hours = Array.from({ length: 24 }, function (_, i) {
+            var known = 8 + i * 31 % 19, unknown = 3 + i * 19 % 7;
+            var up = known * 1048576, down = up * 8;
+            return [Math.floor(now / 3600) * 3600 - i * 3600,
+              countOnly ? 0 : known, unknown + (countOnly ? known : 0),
+              String(countOnly ? 0 : up), String(countOnly ? 0 : down),
+              String(unknown * 524288 + (countOnly ? up : 0)), String(unknown * 2097152 + (countOnly ? down : 0))];
+          });
+        }
+      }
+      return result;
     };
   }
   function detailLeft() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* One bounded request at a time, interleaved with batches of observer events.
- * No per-browser state, full-ring snapshots or request data in process argv. */
+ * The shared browse cache is in RAM. Requests never appear in process argv. */
 #ifndef FLOWLOOM_RECORDS_PAGE_H
 #define FLOWLOOM_RECORDS_PAGE_H
 
@@ -10,7 +10,7 @@
 #define PAGE_SCAN 512u
 #define PAGE_INVALID "{\"ok\":false,\"error\":\"invalid\"}\n"
 #define PAGE_EXPIRED "{\"ok\":false,\"error\":\"expired\"}\n"
-#define PAGE_GAP "{\"ok\":false,\"error\":\"gap\"}\n"
+#define PAGE_STALE "{\"ok\":false,\"error\":\"stale\"}\n"
 #define PAGE_UNAVAILABLE "{\"ok\":false,\"error\":\"unavailable\"}\n"
 
 struct page_client {
@@ -172,17 +172,75 @@ static int page_match(const struct page_query *q, const struct detail *d)
     return 1;
 }
 
-static u64 page_first(const struct state *s, u64 high)
+static void page_touch(struct state *s, struct page_view *view)
 {
-    return high > s->detail_capacity ? high - s->detail_capacity + 1 : 1;
+    view->last_used = s->now;
+    view->priority = ++s->page_tick;
 }
 
-static const char *page_cursor(struct page_query *q, const char *cursor, const struct state *s)
+/* A new first page may share an unchanged ring. The serial, not the live
+ * revision, identifies a cursor's immutable view. Favor active traversals
+ * over first-page polling when choosing the least recently used slot. */
+static int page_begin_snapshot(struct state *s, struct page_view **out)
 {
-    q->high = s->last_record;
+    u64 high = s->last_record;
+    unsigned count = detail_count(s);
+    struct page_view *view = &s->pages[0];
+    for (unsigned i = 0; i < PAGE_VIEWS; ++i) {
+        struct page_view *other = &s->pages[i];
+        if (other->rows && other->high_seq == high && other->revision == s->detail_revision) {
+            page_touch(s, other);
+            *out = other;
+            return 1;
+        }
+        if (other->reading < view->reading ||
+            (other->reading == view->reading && other->priority < view->priority))
+            view = other;
+    }
+    size_t bytes = (size_t)count * sizeof(struct detail);
+    if (count != view->count) {
+        struct l0_info mem = l0_memory();
+        /* Reserve the entire new array before retiring an existing view.
+         * If memory is scarce the old cursor remains usable. */
+        if (mem.total_kib && mem.available_kib < 16384u + (bytes + 1023u) / 1024u)
+            return 0;
+        struct detail *rows = malloc(bytes);
+        if (!rows) return 0;
+        clear_page_snapshot(view);
+        view->rows = rows;
+    }
+    /* Equal-sized arrays can be replaced in place: every byte is copied
+     * before the single-threaded server handles the next request. */
+    view->reading = 0;
+    if (count) {
+        unsigned start = row_slot(s, high - count + 1);
+        unsigned end = s->detail_capacity - start;
+        if (end > count) end = count;
+        memcpy(view->rows, &s->rows[start], end * sizeof(*view->rows));
+        if (count > end)
+            memcpy(view->rows + end, s->rows, (count - end) * sizeof(*view->rows));
+    }
+    view->count = count;
+    view->first_seq = count ? high - count + 1 : 0;
+    view->high_seq = high;
+    view->overwritten = s->overwritten;
+    view->serial = ++s->page_serial;
+    view->revision = s->detail_revision;
+    page_touch(s, view);
+    *out = view;
+    return 1;
+}
+
+static const char *page_cursor(struct page_query *q, const char *cursor,
+                               struct state *s, struct page_view **out)
+{
     if (!*cursor || !strcmp(cursor, "oldest")) {
         q->ascending = !!*cursor;
-        q->next = q->ascending && q->high ? page_first(s, q->high) : q->high;
+        if (!page_begin_snapshot(s, out)) return PAGE_UNAVAILABLE;
+        struct page_view *view = *out;
+        if (q->ascending && view->count) view->reading = 1;
+        q->high = view->high_seq;
+        q->next = q->ascending ? view->first_seq : q->high;
         return NULL;
     }
     const char *p = cursor, *end = p + strlen(p);
@@ -191,34 +249,65 @@ static const char *page_cursor(struct page_query *q, const char *cursor, const s
     q->ascending = *p++ == 'a';
     if (strncmp(p, s->detail_epoch, size)) return PAGE_EXPIRED;
     p += size;
-    u64 filter;
-    if (p == end || *p++ != ':' || !ev_uint(&p, end, &q->high) ||
+    u64 token, filter;
+    if (p == end || *p++ != ':' || !ev_uint(&p, end, &token) ||
+        p == end || *p++ != ':' || !ev_uint(&p, end, &q->high) ||
         p == end || *p++ != ':' || !ev_uint(&p, end, &q->next) ||
         p == end || *p++ != ':' || !ev_uint(&p, end, &filter) ||
-        p != end || filter != q->filter || q->high > s->last_record ||
-        q->next > q->high || q->next < page_first(s, q->high)) return PAGE_INVALID;
-    /* An oldest-first export can continue if only already consumed rows
-     * have expired. Newer arrivals never expand the initial upper bound. */
-    u64 unread = q->ascending ? q->next : page_first(s, q->high);
-    return unread < page_first(s, s->last_record) ? PAGE_GAP : NULL;
+        p != end || filter != q->filter) return PAGE_INVALID;
+    struct page_view *view = NULL;
+    for (unsigned i = 0; i < PAGE_VIEWS; ++i)
+        if (s->pages[i].rows && s->pages[i].serial == token) { view = &s->pages[i]; break; }
+    if (!view) return PAGE_STALE;
+    if (q->high != view->high_seq || q->next > q->high || q->next < view->first_seq)
+        return PAGE_INVALID;
+    view->reading = 1;
+    *out = view;
+    page_touch(s, view);
+    return NULL;
 }
 
-static const char *page_render(struct page_buffers *b, size_t n, const struct state *s)
+/* Each tuple is under 160 bytes even with saturated counters. Emit these
+ * before the variable-length rows so the 64 KiB response cap still applies. */
+static void write_hours(FILE *out, const struct state *s)
+{
+    unsigned count = 0;
+    fputs("\"hours\":[", out);
+    for (unsigned i = 0; i < HOUR_BUCKETS && i <= s->hour_last; ++i) {
+        u64 hour = s->hour_last - i;
+        const struct hour_bucket *b = &s->hours[hour % HOUR_BUCKETS];
+        const struct tally *k = &b->known, *u = &b->unknown;
+        if (b->hour != hour || !(k->flows || u->flows || k->up || k->down || u->up || u->down))
+            continue;
+        fprintf(out, "%s[%llu,%llu,%llu,\"%llu\",\"%llu\",\"%llu\",\"%llu\"]",
+                count++ ? "," : "", hour * 3600u, k->flows, u->flows,
+                k->up, k->down, u->up, u->down);
+    }
+    fputs("],", out);
+}
+
+static const char *page_render(struct page_buffers *b, size_t n, struct state *s)
 {
     const char *cursor;
     struct page_query *q = &b->q;
     if (!page_filters(q, b->request, n, s->multiple, &cursor)) return PAGE_INVALID;
-    const char *error = page_cursor(q, cursor, s);
+    struct page_view *view = NULL;
+    const char *error = page_cursor(q, cursor, s, &view);
     if (error) return error;
     FILE *out = fmemopen(b->reply, sizeof(b->reply), "w");
     if (!out) return PAGE_UNAVAILABLE;
-    u64 first = page_first(s, q->high);
-    fprintf(out, "{\"ok\":true,\"epoch\":\"%s\",\"capacity\":%u,\"total\":%llu,"
-                 "\"evicted\":%llu,\"gap\":false,\"rows\":[",
-            s->detail_epoch, s->detail_capacity, q->high - (first - 1), s->overwritten);
+    fprintf(out, "{\"ok\":true,\"epoch\":\"%s\",\"capacity\":%u,\"total\":%u,"
+                 "\"evicted\":%llu,\"gap\":false,",
+            s->detail_epoch, s->detail_capacity, view->count, view->overwritten);
+    if (!*cursor && !q->nids && !q->nclients) write_hours(out, s);
+    /* Returning to the first page must not accidentally open a new view. */
+    if (!*cursor && q->next)
+        fprintf(out, "\"resume\":\"d%s:%llu:%llu:%llu:%llu\",", s->detail_epoch,
+                view->serial, q->high, q->next, q->filter);
+    fputs("\"rows\":[", out);
     unsigned written = 0;
     for (unsigned step = 0; q->next && step < PAGE_SCAN && written < q->limit; ++step) {
-        const struct detail *d = &s->rows[row_slot(s, q->next)];
+        const struct detail *d = &view->rows[q->next - view->first_seq];
         if (page_match(q, d)) {
             /* A row is under 1,536 bytes even with escaped quotes in every
              * text field, both IPv6 addresses and maximum-width counters. */
@@ -229,11 +318,11 @@ static const char *page_render(struct page_buffers *b, size_t n, const struct st
             write_detail(out, d, s->multiple, q->next);
         }
         if (q->ascending) q->next = q->next == q->high ? 0 : q->next + 1;
-        else q->next = q->next == first ? 0 : q->next - 1;
+        else q->next = q->next == view->first_seq ? 0 : q->next - 1;
     }
     fprintf(out, "],\"next\":\"");
-    if (q->next) fprintf(out, "%c%s:%llu:%llu:%llu", q->ascending ? 'a' : 'd',
-                         s->detail_epoch, q->high, q->next, q->filter);
+    if (q->next) fprintf(out, "%c%s:%llu:%llu:%llu:%llu", q->ascending ? 'a' : 'd',
+                         s->detail_epoch, view->serial, q->high, q->next, q->filter);
     fprintf(out, "\"}\n");
     int ok = !ferror(out);
     if (fclose(out) || !ok) return PAGE_UNAVAILABLE;
@@ -257,7 +346,7 @@ static int page_authorized(const struct state *s)
         access(s->path[5], F_OK) && errno == ENOENT;
 }
 
-static void page_serve(int fd, const struct state *s)
+static void page_serve(int fd, struct state *s)
 {
     struct page_buffers *b = calloc(1, sizeof(*b));
     const char *reply = PAGE_UNAVAILABLE;

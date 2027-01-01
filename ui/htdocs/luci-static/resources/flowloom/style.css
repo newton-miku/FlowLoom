@@ -266,10 +266,12 @@
 .fl-app-icon > img[data-fl-loaded] + svg { visibility: hidden; }
 /* The original Signal favicon is white on transparent pixels. */
 .fl-app-icon > img[src$="flowloom/logos/1124.ico"] { background: #3a76f0; }
-/* These four dark symbols have transparent cutouts. Preserve their colors
+/* These dark symbols have transparent cutouts. Preserve their colors
  * and silhouettes on dark surfaces without adding a rectangle behind them. */
 .fl-app-icon > img:is([src$="flowloom/logos/1001.ico"], [src$="flowloom/logos/1019.ico"],
-                       [src$="flowloom/logos/1079.ico"], [src$="flowloom/logos/2002.png"]) {
+                       [src$="flowloom/logos/1079.ico"], [src$="flowloom/logos/1141.ico"],
+                       [src$="flowloom/logos/1152.ico"], [src$="flowloom/logos/1180.ico"],
+                       [src$="flowloom/logos/2002.png"]) {
   filter: var(--fl-icon-edge, none);
 }
 .fl-device-icon.typed { background: #1078d8; }
@@ -634,9 +636,9 @@
 .fl-setting .fl-switch { justify-self: end; }
 .fl-setting .fl-switch input:disabled + span { opacity: .44; cursor: default; }
 .fl-setting .fl-switch input:focus-visible { outline: none; }
-.fl-shell .fl-observers { cursor: default; }
-.fl-observers:has(details[open]) > span:first-child { align-self: start; }
-.fl-observers details { min-width: 0; }
+.fl-shell .fl-observers { cursor: default; position: relative; z-index: 3; }
+.fl-observers > span:first-child { display: grid; align-content: center; }
+.fl-observers details { min-width: 0; position: static; }
 .fl-observers summary {
   display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
   min-height: 44px; padding: 8px 12px; font-size: 14px; border: 1px solid var(--fl-control-line);
@@ -651,7 +653,13 @@
 .fl-observers [data-fl-picked] { min-width: 0; flex: 1; display: flex; align-items: center; gap: 6px; }
 .fl-observers [data-fl-picked] > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-observers [data-fl-picked] small { margin: 0; flex: none; }
-.fl-observers [role=group] { max-height: 320px; overflow: auto; padding: 5px 0; }
+.fl-observers details[open] > [role=group] {
+  position: absolute; top: calc(100% - 2px); right: 0; z-index: 20;
+  width: min(420px, 100%); max-height: min(320px, 45vh);
+  overflow: auto; padding: 5px 0; border: 1px solid var(--fl-control-line);
+  border-radius: 11px; background: var(--fl-card);
+  box-shadow: 0 16px 42px rgba(12, 23, 54, .2);
+}
 .fl-shell .fl-observers label {
   display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 6px; min-height: 44px;
   align-items: center; margin: 0; padding: 8px; border-bottom: 1px solid var(--fl-line); cursor: pointer;
@@ -676,6 +684,29 @@
 }
 .fl-pages .fl-actions { margin: 0; }
 .fl-pages .fl-button { padding-inline: 12px; }
+.fl-hour-summary {
+  display: grid; grid-template-columns: repeat(2, minmax(166px, 1fr)) minmax(0, 2fr);
+  align-items: end; gap: 14px 24px; font-variant-numeric: tabular-nums;
+}
+.fl-hour-summary small, .fl-hour-total span { display: block; font-size: 12px; line-height: 18px; color: var(--fl-muted); }
+.fl-hour-total b { display: block; font-size: 19px; line-height: 30px; overflow-wrap: anywhere; }
+.fl-hour-total span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.fl-hour-total:first-child span::before, .fl-hour-plot > i > i:last-child { background: var(--fl-primary); }
+.fl-hour-total:nth-child(2) span::before, .fl-hour-plot > i > i:first-child { background: var(--fl-warn); }
+.fl-hour-plot {
+  display: grid; grid-template-columns: repeat(var(--fl-hours), minmax(0, 1fr)); gap: 0;
+  height: 44px; margin-bottom: 4px; border-bottom: 1px solid var(--fl-line);
+}
+.fl-hour-plot > i {
+  grid-row: 1; display: flex; flex-direction: column; justify-content: flex-end;
+  min-width: 0; margin-left: 10%; overflow: hidden; border-radius: 2px 2px 0 0;
+}
+.fl-hour-plot > i:hover { background: var(--fl-primary-2); }
+@container flowloom (max-width: 720px) {
+  .fl-hour-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fl-hour-summary > :last-child { grid-column: 1 / -1; }
+  .fl-hour-total small { overflow-wrap: anywhere; }
+}
 .fl-setting .fl-placeholder { height: 21px; }
 .fl-select-setting .fl-placeholder { height: 38px; }
 .fl-settings-layout .fl-actions { flex-wrap: nowrap; }

@@ -1,6 +1,6 @@
 # Optional local artwork
 
-FlowLoom resolves 131 application names and 56 device brands to 183 distinct
+FlowLoom resolves 189 application names and 56 device brands to 241 distinct
 original images. Four brands reuse their application icon. The public
 [manifest](../tools/icon_sources.json) records source URLs, file names, sizes
 and SHA-256 hashes. Sources include vendor sites, their CDNs and publishers'
@@ -45,8 +45,8 @@ any IPv6 address in the workstation's SSH configuration. The remote account
 needs write access to `/www/luci-static/resources/flowloom`. The router needs
 a POSIX shell, `mktemp`, `tar`, `sha256sum` with checksum-file support and
 ordinary file utilities. An upgrade also needs hard links in the target
-filesystem and a shell supporting `test file1 -ef file2`. Allow 2.5 MB in
-`/tmp` for the full transfer and another 2.4 MB plus filesystem overhead for
+filesystem and a shell supporting `test file1 -ef file2`. Allow 3.1 MB in
+`/tmp` for the full transfer and another 2.8 MB plus filesystem overhead for
 the staged originals on the writable overlay, even for an upgrade.
 
 ```sh
@@ -58,8 +58,9 @@ before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a
-no-op. The installer adds the OOPZ icon (2,809 bytes) to a verified previous
-pack. Older installations also receive five updated originals (340,212 bytes).
+no-op. The installer adds 58 application icons (461,032 bytes) to a verified
+previous pack. Older installations also receive OOPZ (2,809 bytes) and
+five updated originals (340,212 bytes).
 The installer retains the previous files under their old names.
 It also accepts an otherwise complete previous pack
 with some of those additions already present and verified. Interrupted
@@ -90,7 +91,7 @@ QQ, DeepSeek, WPS, Microsoft Teams and Gemini use new official images with
 transparent backgrounds. The old filenames work as fallbacks if the router
 still has the previous pack. The browser hides the placeholder after a
 successful load. Original image backgrounds, including opaque artwork, stay
-intact. Signal has a blue backing for a white symbol. Four dark symbols use a
+intact. Signal has a blue backing for a white symbol. Seven dark symbols use a
 subtle edge shadow in dark mode. No file is recolored or edited.
 
 If an original is missing, 57 application mappings can use matching installed

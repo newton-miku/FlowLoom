@@ -23,16 +23,27 @@ cache with two entries per flow slot. Each entry holds five 64-bit values.
 That costs 80 KiB, 320 KiB, 640 KiB or 5 MiB respectively. The kernel
 allocates a 64 KiB event ring, per-CPU scratch space and counters, plus
 the flow map. The [daemon](../app/flowloomd.c) maps the FLR read-only.
-The version 3 catalogue is 37,794 bytes. An archive size cap limits the
-file that can be opened. It does not reserve that much RAM at startup.
+An archive size cap limits the file that can be opened. It does not reserve
+that much RAM at startup.
 
 `count` mode disables handshake copies, application identification and the
 daemon sample pool. The live observer still needs its links, maps, ring
 and delivery cache. In either mode the detail timer controls a rolling
 window whose default capacity is selected by the L0 plan. The compatibility
 `records.json` view is always capped at 256 rows. A seven-day timer can
-therefore overwrite earlier rows long before it expires. Expiry clears the
-rows and leaves aggregate service and reason totals available.
+therefore overwrite earlier rows long before it expires. The paged browser
+copies the current L0 window into one of up to three immutable L1 snapshots so
+a read already in progress is not interrupted by new arrivals. The snapshots
+are shared by unchanged first-page requests, released after five minutes of
+inactivity and reclaimed when another reader needs a slot. Reclamation
+prefers first-page-only views, then the least recently used view.
+At the configured capacity, the three-view resident ceiling is
+about 378 KiB per 256 rows or 23.625 MiB at 16,384 rows. A failed allocation
+keeps existing cursors usable. Replacing a differently sized view can
+briefly require one more array. L2 keeps 168 hourly buckets with known and
+unknown flow counts and byte deltas, using 9,408 bytes. It carries no address
+or hostname data. Expiry clears L0, L1 and L2 while aggregate service and
+reason totals remain available.
 
 ## L0 detail plan
 
@@ -44,20 +55,24 @@ hold. This choice is independent of the configured flow profile.
 | ---: | ---: | ---: | ---: |
 | Any valid total | 32 MiB | 256 | 512 |
 | 192 MiB | 48 MiB | 512 | 1,024 |
-| 384 MiB | 96 MiB | 1,024 | 2,048 |
-| 768 MiB | 192 MiB | 2,048 | 4,096 |
-| 1.5 GiB | 384 MiB | 4,096 | 8,192 |
-| 3 GiB | 768 MiB | 8,192 | 16,384 |
-| 6 GiB | 1.5 GiB | 16,384 | 16,384 |
+| 192 MiB | 80 MiB | 1,024 | 2,048 |
+| 384 MiB | 128 MiB | 2,048 | 4,096 |
+| 768 MiB | 192 MiB | 4,096 | 8,192 |
+| 768 MiB | 384 MiB | 8,192 | 16,384 |
+| 1.5 GiB | 768 MiB | 16,384 | 16,384 |
 
 Below 32 MiB available memory or without a valid reading, the recommendation
-and maximum are both 256. A valid reading below 8 MiB prevents a new lease and
+and maximum are both 256. Below 16 MiB available, the next memory check
+discards L1. New view allocations must leave 16 MiB available.
+A valid reading below 8 MiB prevents a new lease and
 ends an existing lease on the next 30-second check. The daemon releases the
 rows and reports `detail_error=memory`. Fixed selections are capped at the
 current maximum. On allocation failure the daemon halves the request down
 to 256. A smaller successful allocation reports `detail_error=reduced`.
 Recording is disabled if no allocation succeeds. These checks cannot
-guarantee headroom when another process starts allocating memory.
+guarantee headroom when another process starts allocating memory. The maximum
+is the recommended tier's next power of two, capped at 16,384, so automatic
+selection remains conservative while a larger manual setting is available.
 
 Check `flowloomd --l0-info` for the live recommendation, maximum and row size.
 On the tested x86-64 build each row occupies 504 bytes. The raw array costs
@@ -66,7 +81,24 @@ from 256 through 16,384. Recording allocates it on demand. A filled array
 already contributes to daemon RSS. The compatibility snapshot, allocator,
 temporary files and RPC readers have separate costs.
 
-## Measured on Linux 6.6.142
+## Paging measurements on Linux 6.6.142
+
+The [paging test](../app/tests/pages.py) filled the automatically sized
+L0 ring with synthetic IPv6 connections and 253-character hostnames.
+Each x86-64 QEMU guest used the `small` profile, a RAM filesystem and
+two virtual CPUs. The unchanged ring allowed both traversal directions
+to share one L1 snapshot. RSS here covers the daemon only. It excludes
+the observer, kernel and LuCI and does not measure three concurrent views.
+
+| Guest RAM | L0 rows | Full ring RSS | RSS after browsing |
+| ---: | ---: | ---: | ---: |
+| 128 MiB | 256 | 904 KiB | 1,032 KiB |
+| 256 MiB | 1,024 | 1,360 KiB | 1,868 KiB |
+| 512 MiB | 2,048 | 1,868 KiB | 2,880 KiB |
+| 1 GiB | 8,192 | 4,892 KiB | 8,932 KiB |
+| 2 GiB | 16,384 | 8,924 KiB | 17,576 KiB |
+
+## Earlier tests with an observer on Linux 6.6.142
 
 Each measurement used an x86-64 QEMU guest with two virtual CPUs, a RAM
 filesystem and no external NIC or disk. The harness created a veth pair

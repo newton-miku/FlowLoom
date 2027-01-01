@@ -82,12 +82,13 @@ manifest() {
         printf 'FLOWLOOM-FLR1 %s %s %s %s %s\n' "$rev" "$len" "$nsvc" "$nrules" "$digest" |
             cmp -s - "$1/manifest"
 }
-image_ok() {
+verified_image() {
     local actual
     file "$1" "$len" && actual=$(sha256sum <"$1") && [ "${actual%% *}" = "$digest" ] &&
-        info "$1" --compatible-with "$builtin" &&
+        info "$@" &&
         [ "$version $bytes $services $count" = "$rev $len $nsvc $nrules" ]
 }
+image_ok() { verified_image "$1" --compatible-with "$builtin"; }
 selected() {
     current=$builtin
     effective=builtin
@@ -95,15 +96,24 @@ selected() {
     built=$version
     [ "$slot" != builtin ] || return 0
     local dir=$root/slot-$slot
-    if [ ! -L "$dir" ] && manifest "$dir" && [ "$rev" -gt "$built" ] &&
-       [ "$rev" = "$floor" ] && [ "$digest" = "$pinned" ] && image_ok "$dir/services.flr"; then
-        current=$dir/services.flr
-        effective=$slot
-    else
-        # A damaged slot, rotated key, incompatible base or newer built-in
-        # must never disable recognition or trigger a network fetch at boot.
-        info "$builtin" || return 1
+    if [ ! -L "$dir" ] && manifest "$dir" &&
+       [ "$rev" = "$floor" ] && [ "$digest" = "$pinned" ]; then
+        if [ "$rev" -gt "$built" ] && image_ok "$dir/services.flr"; then
+            current=$dir/services.flr
+            effective=$slot
+            return 0
+        fi
+        # Display only. A new package can replace a valid older slot with a
+        # different catalogue. Verify the old image independently, never
+        # select it or bypass the compatibility guard on activation.
+        if [ "${1:-}" = status ] && [ "$floor" -gt 0 ] && [ "$floor" -lt "$built" ] &&
+           verified_image "$dir/services.flr"; then
+            replaced=1
+        fi
     fi
+    # A damaged slot, rotated key, incompatible base or newer built-in
+    # must never disable recognition or trigger a network fetch at boot.
+    info "$builtin" || return 1
 }
 # Only for display. Never used by prepare, worker or any trust decision.
 remember() {
@@ -147,9 +157,9 @@ job_write() {
 status() {
     local source=builtin busy=false result=idle text='' finished=0 online=0
     local action='' at=0 rv=0 rs=0 rb=0 rc=0 available=false a r t m
-    local invalid=0 auto_running=false
+    local invalid=0 auto_running=false replaced=0
     state || invalid=1
-    if ! remembered && ! selected; then printf '{"supported":false}\n'; return; fi
+    if ! remembered && ! selected status; then printf '{"supported":false}\n'; return; fi
     [ "$effective" = builtin ] || source=external
     if file "$seen" 128 && read -r t a r m online <"$seen" &&
         uint "$t" && uint "$a" && uint "$r" 1048576 && uint "$m" 4096 && uint "$online" 1000000; then
@@ -168,7 +178,9 @@ status() {
     fi
     if [ "$slot" != "$effective" ] || [ "$invalid" = 1 ]; then
         updated=0
-        if [ "$busy" = false ]; then result=error text='原更新库失效或已被软件包取代，使用内置规则'; fi
+        if [ "$busy" = false ] && { [ "$invalid" = 1 ] || [ "$replaced" = 0 ]; }; then
+            result=error text='原更新库失效或已被软件包取代，使用内置规则'
+        fi
     fi
     [ "$auto" = 1 ] && auto=true || auto=false
     if [ "$auto" = true ]; then

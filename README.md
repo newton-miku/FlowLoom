@@ -83,6 +83,19 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
   requests, replies and matches. They retain no question names or answers.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 
+## Rule coverage
+
+The built-in v8 catalogue covers **189 services** with 953 host and 66
+public DNS endpoint conditions (1,019 total). The signed v9 update adds
+131 exact TLS/443 names for 35 existing services, for 1,084 host and 66
+endpoint conditions (1,150 total). Install a core with v8 before applying v9.
+
+For a low recognition rate, first check how many unknown bytes have a visible
+hostname. Host rules can help those flows. QUIC, ECH and midstream samples
+may offer no usable host. Hardware forwarding can bypass observation entirely.
+See the [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md) and
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v8-and-v9).
+
 ## Repository layout
 
 - `engine/` bounded protocol evidence parser and offline rules
@@ -102,14 +115,6 @@ credentials, personal logs, paid feature libraries and third-party icons are
 excluded. Source files are GPL-2.0-only. Some normalized rule data is derived
 from CC BY-SA sources and is documented in `docs/RULE_SOURCES.md`. The
 applicable source license takes precedence over the software license.
-
-The built-in v5 catalogue contains 131 services, 639 domain rules and
-66 public DNS endpoint rules. It includes strict child-domain ownership for
-the WeChat roots and OOPZ. The signed v7 update retains the 109 additional
-hosts from v6 and adds 95 exact TLS names across 35 services. Its 909 rules
-cover 843 host conditions and the same 66 DNS endpoints. See the
-[rule sources](docs/RULE_SOURCES.md) for coverage and the reproducible build
-procedure.
 
 Contributions should include a reproducible test and a statement that no private traffic captures or proprietary rule data were added.
 

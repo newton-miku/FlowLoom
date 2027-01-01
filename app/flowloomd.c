@@ -30,6 +30,8 @@
 #define TAILSCALE_SERVICE_ID 1005u
 #define MAX_LINE FLOWLOOM_EVENT_MAX_LINE
 #define MAX_DETAIL 604800u
+#define PAGE_VIEWS 3u
+#define HOUR_BUCKETS 168u
 #define LEASE_SECONDS 60u
 #define RATE_POINTS 60u
 #define HEALTH_TIMEOUT 5u
@@ -46,6 +48,7 @@ static const struct profile profiles[] = {
     {"medium", 8192, 256, 4}, {"large", 65536, 1024, 12}
 };
 struct tally { u64 flows, up, down; };
+struct hour_bucket { u64 hour; struct tally known, unknown; };
 struct rate_point { u64 end_ms, up, down; };
 struct rate_history {
     struct rate_point points[RATE_POINTS];
@@ -139,6 +142,16 @@ struct detail {
     u64 up, down, last, cookie, born;
     struct fl_result result;
 };
+/* A small set of owner-only in-memory browse views.  Each view is immutable
+ * after it is published, so a second tab or an export can keep its cursor
+ * while new flow records continue to arrive in L0.  A new request may evict
+ * the least recently used view when all slots are occupied. */
+struct page_view {
+    struct detail *rows;
+    unsigned count;
+    u64 first_seq, high_seq, overwritten, serial, last_used, revision, priority;
+    int reading;
+};
 struct lease { struct fl_key key; unsigned service; u64 expiry; };
 struct state {
     const struct profile *profile;
@@ -167,6 +180,11 @@ struct state {
     int detail_dirty, detail_paging;
     const char *detail_error;
     char detail_epoch[64];
+    /* Bounded L1 browse views.  L2 aggregates are independent of these rows. */
+    struct page_view pages[PAGE_VIEWS];
+    u64 page_serial, page_tick, detail_revision;
+    struct hour_bucket hours[HOUR_BUCKETS];
+    u64 hour_last;
     struct lease leases[MAX_LEASES];
     char path[9][PATH_MAX];
 };
@@ -612,6 +630,30 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
 static void increment(struct tally *t, u64 up, u64 down)
 { t->up = add(t->up, up); t->down = add(t->down, down); }
 
+/* L2 keeps anonymous per-hour deltas. It never reads back L0 and therefore
+ * still accounts a late meter for an evicted row of the same lease. A clock
+ * correction cannot move future data into an earlier hour or extend a lease. */
+static void advance_hour(struct state *s, u64 hour)
+{
+    if (hour == s->hour_last) return;
+    if (hour < s->hour_last || hour - s->hour_last >= HOUR_BUCKETS)
+        wipe(s->hours, sizeof(s->hours));
+    else for (u64 i = s->hour_last + 1; i <= hour; ++i)
+        memset(&s->hours[i % HOUR_BUCKETS], 0, sizeof(struct hour_bucket));
+    s->hour_last = hour;
+}
+
+static void record_hour(struct state *s, u64 stamp, int known, int first, u64 up, u64 down)
+{
+    if (!stamp || (!first && !up && !down)) return;
+    advance_hour(s, stamp / 3600u);
+    struct hour_bucket *bucket = &s->hours[s->hour_last % HOUR_BUCKETS];
+    bucket->hour = s->hour_last;
+    struct tally *t = known ? &bucket->known : &bucket->unknown;
+    if (first) t->flows = add(t->flows, 1);
+    increment(t, up, down);
+}
+
 static void ingest(struct state *s, const char *buf, size_t len)
 {
     struct ev_event e;
@@ -641,7 +683,8 @@ static void ingest(struct state *s, const char *buf, size_t len)
     if (!f) return;
     f->touched = s->now;
     if (e.kind == E_FRAGMENT) { fragment(s, f, &e); return; }
-    if (!f->finalized) {
+    int first = !f->finalized;
+    if (first) {
         if (e.kind != E_FINAL) { ++s->orphaned; return; }
         finalize(s, f, &e);
     }
@@ -659,14 +702,20 @@ static void ingest(struct state *s, const char *buf, size_t len)
     }
     f->up = e.value[E_UP];
     f->down = e.value[E_DOWN];
-    if (f->record && remaining(s) && s->rows && f->generation == s->generation &&
-        f->record <= s->last_record && s->last_record - f->record < s->detail_capacity) {
+    if (f->record && remaining(s) && s->rows && f->generation == s->generation) {
+        time_t wall = time(NULL);
+        u64 stamp = wall > 0 ? (u64)wall : 0;
+        record_hour(s, stamp, f->service != 0, first, up, down);
+        if (f->record > s->last_record || s->last_record - f->record >= s->detail_capacity) return;
         struct detail *d = &s->rows[row_slot(s, f->record)];
         if (d->cookie == f->cookie && d->born == f->born &&
             !memcmp(&d->key, &f->key, sizeof(f->key))) {
             d->up = f->up;
             d->down = f->down;
-            d->last = (u64)time(NULL);
+            d->last = stamp;
+            /* Only a fresh request checks this revision. Existing cursors
+             * use the frozen view identified by its own serial. */
+            ++s->detail_revision;
             if (s->last_record - f->record < LEGACY_ROWS) s->detail_dirty = 1;
         }
     }
@@ -1011,6 +1060,10 @@ static int tick(struct state *s)
     if (s->detail_end && !remaining(s)) clear_detail(s);
     request(s);
     check_detail_memory(s);
+    if (s->rows) {
+        time_t wall = time(NULL);
+        if (wall > 0) advance_hour(s, (u64)wall / 3600u);
+    }
     for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
         unsigned owner = s->samples[i].owner;
         if (!owner) continue;

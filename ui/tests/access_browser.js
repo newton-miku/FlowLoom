@@ -268,9 +268,16 @@ async function checkPaging(page) {
   const table = page.locator('#fl-records-table tbody tr');
   await table.first().waitFor();
   assert.equal(await table.count(), 32);
+  const hours = page.locator('.fl-hour-card');
+  const summary = await hours.innerText();
+  assert.match(summary, /全网小时统计/);
+  assert.equal(await hours.locator('.fl-hour-plot > i').count(), 24);
+  assert.ok(await hours.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+    el.querySelector('.fl-hour-plot > i > i').getBoundingClientRect().height > 0));
   await next.focus();
   await page.keyboard.press('Enter');
   assert.equal(await table.count(), 8);
+  assert.equal(await hours.innerText(), summary);
   assert.equal(await next.isDisabled(), true);
   assert.equal(await prev.evaluate(el => el === document.activeElement), true);
   await page.keyboard.press('Enter');
@@ -283,6 +290,7 @@ async function checkPaging(page) {
   const search = page.locator('[data-fl-record-search]');
   await search.fill('缺少证据 midstream');
   await page.waitForFunction(() => document.querySelectorAll('#fl-records-table tbody tr').length === 2);
+  assert.equal(await hours.innerText(), summary);
   assert.equal(await search.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.locator('[data-fl-page-status]').innerText().then(t => t.includes('正在准备导出')), false);
 }

@@ -163,8 +163,11 @@
       supported || status.detail_paging ? null : 256;
     const memory = supported && Number.isSafeInteger(info.total_kib) && info.total_kib > 0 &&
       Number.isSafeInteger(info.available_kib) && info.available_kib >= 0 && info.available_kib <= info.total_kib;
-    return { supported, recommended, max, actual, allowed, selected,
-      budget: supported && detailChoice(value) ? selected * info.row_bytes : null,
+    const budget = supported && detailChoice(value) ? selected * info.row_bytes : null;
+    const views = supported && Number.isSafeInteger(info.browse_views) &&
+      info.browse_views > 0 && info.browse_views <= 8 ? info.browse_views : 0;
+    return { supported, recommended, max, actual, allowed, selected, budget,
+      browse: views && budget ? views * budget : null,
       available: memory ? info.available_kib * 1024 : null, total: memory ? info.total_kib * 1024 : null };
   }
 
@@ -286,6 +289,29 @@
     if (up === null || down === null) return null;
     if (int === Number && !Number.isSafeInteger(up + down)) return null;
     return { up, down, total: up + down };
+  }
+
+  // Hours are global and independent of the current search and L0 capacity.
+  // Missing buckets have no samples. Never infer a continuous recording span.
+  function hourSummary(hours) {
+    if (!Array.isArray(hours) || hours.length > 168) return null;
+    const totals = Array(6).fill(int(0)), series = [];
+    let first;
+    for (const row of hours) {
+      if (!Array.isArray(row) || row.length !== 7 || !Number.isSafeInteger(row[0]) ||
+          row[0] <= 0 || row[0] % 3600 || row[0] > 8640000000000 ||
+          (series.length && (row[0] >= series[series.length - 1].time || first - row[0] >= 168 * 3600)))
+        return null;
+      if (!series.length) first = row[0];
+      const values = row.slice(1).map(read);
+      if (values.includes(null)) return null;
+      for (let i = 0; i < values.length; ++i) {
+        totals[i] += values[i];
+        if (int === Number && !Number.isSafeInteger(totals[i])) return null;
+      }
+      series.push({ time: row[0], known: values[2] + values[3], unknown: values[4] + values[5] });
+    }
+    return { totals, series };
   }
 
   // Interface counters also cover packets without a final decision. An
@@ -522,7 +548,7 @@
 
   const model = { fields, known, reason, gapLabel, protocolLabel, evidence, matchRecords, endpoints, serialize, duration,
     bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows,
-    detailSizes, detailBudget, pageFilters, addressKey, bytePair, traffic, rates };
+    detailSizes, detailBudget, pageFilters, addressKey, bytePair, hourSummary, traffic, rates };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);

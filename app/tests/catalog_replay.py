@@ -18,20 +18,30 @@ def domain_cases(services):
     # Exercise both exact ownership and strict label-bounded suffix ownership.
     # A child rule matches descendants, never the registered name itself or a
     # string that merely ends in the registered name.
-    roots = {"weixin.qq.com": 1012, "wx.qq.com": 1012, "wechat.com": 1012, "oopz.cn": 1127}
+    owners = {"exact": {}, "subdomains": {}}
+    for service in services:
+        for rule in service["rules"]:
+            key = (rule["domain"], rule["evidence"], rule["port"])
+            rules = owners[rule["match"]]
+            assert key not in rules, ("duplicate or ambiguous ownership", key)
+            rules[key] = service["id"]
     for service in services:
         for rule in service["rules"]:
             host = rule["domain"]
             port = rule["port"]
             if rule["match"] == "exact":
-                child_id = next((sid for root, sid in roots.items()
-                                 if host == root or host.endswith("." + root)), 0)
+                children = {sid for (root, evidence, p), sid in owners["subdomains"].items()
+                            if (evidence, p) == (rule["evidence"], port)
+                            and (host == root or host.endswith("." + root))}
+                assert not children or children == {service["id"]}, rule
+                child_id = next(iter(children), 0)
                 cases = ((host, service["id"]), ("fl-test." + host, child_id),
                          (host + ".invalid", 0))
             else:
                 assert rule["match"] == "subdomains", rule
-                assert roots.get(host) == service["id"]
-                cases = (("fl-test." + host, service["id"]),
+                root_id = owners["exact"].get((host, rule["evidence"], port), 0)
+                assert root_id in (0, service["id"]), rule
+                cases = ((host, root_id), ("fl-test." + host, service["id"]),
                          ("deep.fl-test." + host, service["id"]),
                          ("not" + host, 0), (host + ".invalid", 0),
                          ("fl-test." + host + ".invalid", 0))
@@ -87,8 +97,8 @@ def attribution_cases(version):
         ("other.weixin.qq.com.cn", 0), ("other.video.qq.com", 0),
     ):
         yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
-    # Each v7 service has an independent positive fixture. The same SNI
-    # stays unknown on older images, on the wrong port or as plain HTTP.
+    # Each v7 service has an independent positive fixture. v8 adds the
+    # separately reviewed HTTP/80 condition for the WeChat DNS host.
     for host, sid in (
         ("api-normal.doubao.com", 1003), ("ime.doubao.com", 1003),
         ("shurufa.doubao.com", 1003), ("dns.weixin.qq.com.cn", 1012),
@@ -113,7 +123,62 @@ def attribution_cases(version):
         yield (dst, "tcp", 443, client_hello(host), host, sid if version >= 7 else 0, "tls_sni")
         yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
         request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
-        yield (dst, "tcp", 80, request, host, 0, "http_host")
+        http_sid = 1012 if version >= 8 and host == "dns.weixin.qq.com.cn" else 0
+        yield (dst, "tcp", 80, request, host, http_sid, "http_host")
+    # One independent ownership check per new service, plus high-value
+    # functional hosts and negatives for sibling and shared infrastructure.
+    reviewed_v8 = (
+        ("registry.npmmirror.com", 1128), ("discovery-lookup.syncthing.net", 1129),
+        ("discovery-announce-v4.syncthing.net", 1129),
+        ("www.catalog.update.microsoft.com", 1130), ("mirrors.tuna.tsinghua.edu.cn", 1131),
+        ("mirrors.ustc.edu.cn", 1132), ("www.kugou.com", 1133), ("www.kuwo.cn", 1134),
+        ("www.ximalaya.com", 1135), ("music.douyin.com", 1136), ("www.qtfm.cn", 1137),
+        ("www.mgtv.com", 1138), ("www.acfun.cn", 1139), ("www.ixigua.com", 1140),
+        ("tv.cctv.com", 1141), ("www.yangshipin.cn", 1142), ("www.toutiao.com", 1143),
+        ("www.douban.com", 1144), ("www.smzdm.com", 1145), ("www.goofish.com", 1146),
+        ("www.vip.com", 1147), ("www.dianping.com", 1148), ("www.qunar.com", 1149),
+        ("www.fliggy.com", 1150), ("www.mafengwo.cn", 1151), ("www.sf-express.com", 1152),
+        ("www.zhipin.com", 1153), ("www.zhaopin.com", 1154), ("www.autohome.com.cn", 1155),
+        ("www.qidian.com", 1156), ("fanqienovel.com", 1157), ("weread.qq.com", 1158),
+        ("pan.quark.cn", 1159), ("cloud.189.cn", 1160), ("yun.139.com", 1161),
+        ("gp.qq.com", 1162), ("cf.qq.com", 1163), ("jcc.qq.com", 1164),
+        ("zzz.mihoyo.com", 1165), ("id5.163.com", 1166), ("yys.163.com", 1167),
+        ("party.163.com", 1168), ("www.yjwujian.cn", 1169), ("www.taptap.cn", 1170),
+        ("www.roblox.com", 1171), ("www.facebook.com", 1172), ("www.instagram.com", 1173),
+        ("x.com", 1174), ("www.linkedin.com", 1175), ("www.snapchat.com", 1176),
+        ("www.pinterest.com", 1177), ("vimeo.com", 1178), ("www.amazon.com", 1179),
+        ("www.ebay.com", 1180), ("www.aliexpress.com", 1181), ("www.speedtest.net", 1182),
+        ("www.deepl.com", 1183), ("array518.prod.do.dsp.mp.microsoft.com", 1184),
+        ("down-tencent.huorong.cn", 1185), ("appcfg.v.qq.com", 1014),
+        ("ctldl.windowsupdate.com", 0), ("other.syncthing.net", 0),
+        ("other.npmmirror.com", 0), ("other.v.qq.com", 0), ("other.huorong.cn", 0),
+        ("other.prod.do.dsp.mp.microsoft.com", 0), ("other.update.microsoft.com", 0),
+        ("mobile.events.data.microsoft.com", 0), ("self.events.data.microsoft.com", 0),
+        ("otheve.beacon.qq.com", 0), ("api.ad.xiaomi.com", 0),
+        ("nie.res.netease.com", 0), ("ossweb-img.qq.com", 0), ("fastcdn.mihoyo.com", 0),
+    )
+    reviewed_v9 = (
+        ("lf-flow-web-cdn.doubao.com", 1003), ("shop.battle.net", 1041),
+        ("cdn.deepseek.com", 1053), ("tx.hls.huya.com", 1072), ("news.xbox.com", 1099),
+        ("my.nintendo.com", 1100), ("lpl.qq.com", 1102), ("mc.163.com", 1106),
+        ("valorantesports.com", 1108), ("docs.syncthing.net", 1129),
+        ("mirrors4.tuna.tsinghua.edu.cn", 1131), ("m.kugou.com", 1133),
+        ("m.kuwo.cn", 1134), ("m.ximalaya.com", 1135), ("lf-luna.qishui.com", 1136),
+        ("m.qtfm.cn", 1137), ("player.mgtv.com", 1138), ("live.acfun.cn", 1139),
+        ("news.cctv.com", 1141), ("sapi.yangshipin.cn", 1142), ("movie.douban.com", 1144),
+        ("list.vip.com", 1147), ("app.zhipin.com", 1153), ("car.autohome.com.cn", 1155),
+        ("cdn.weread.qq.com", 1158), ("cfhd.cf.qq.com", 1163), ("juequling.mihoyo.com", 1165),
+        ("id5.res.netease.com", 1166), ("yys.res.netease.com", 1167),
+        ("party.res.netease.com", 1168), ("m.yjwujian.cn", 1169), ("www.taptap.com", 1170),
+        ("www.roblox.cn", 1171), ("www.linkedin.cn", 1175), ("bbs.huorong.cn", 1185),
+    )
+    for minimum, cases in ((8, reviewed_v8), (9, reviewed_v9)):
+        for host, sid in cases:
+            yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
+            yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
+            request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
+            http_sid = 1130 if version >= 8 and host == "ctldl.windowsupdate.com" else 0
+            yield (dst, "tcp", 80, request, host, http_sid, "http_host")
     for host, sid in (
         ("file2.wx.qq.com", 1012), ("res.wx.qq.com", 1012), ("szextshort.weixin.qq.com", 1012),
         ("xtshort.weixin.qq.com", 1012), ("extshort.weixin.qq.com", 1012),

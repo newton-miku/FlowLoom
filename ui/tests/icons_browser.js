@@ -124,7 +124,7 @@ async function main() {
       const bad = await page.locator('img').evaluateAll(images => images.filter(img => {
         const box = img.getBoundingClientRect(), slot = img.parentElement.getBoundingClientRect();
         const app = img.closest('.fl-app-icon');
-        const darkSymbol = /logos\/(1001\.ico|1019\.ico|1079\.ico|2002\.png)$/.test(img.src);
+        const darkSymbol = /logos\/(1001\.ico|1019\.ico|1079\.ico|1141\.ico|1152\.ico|1180\.ico|2002\.png)$/.test(img.src);
         const edge = darkSymbol && document.documentElement.getAttribute('data-darkmode') === 'true';
         return !img.naturalWidth || !img.naturalHeight || box.width !== slot.width || box.height !== slot.height ||
           Math.abs(box.x - slot.x) > 0.5 || Math.abs(box.y - slot.y) > 0.5 ||

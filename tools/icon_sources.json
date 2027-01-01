@@ -1038,6 +1038,528 @@
       "added": true
     },
     {
+      "id": 1128,
+      "name": "npmmirror",
+      "file": "1128.ico",
+      "url": "https://npmmirror.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "540ed6af55eee9bcca92f3c42fe50c95422ebc5eb772c48f758377e01726e1aa",
+      "added": true
+    },
+    {
+      "id": 1129,
+      "name": "Syncthing",
+      "file": "1129.png",
+      "url": "https://syncthing.net/img/favicon.png",
+      "bytes": 4913,
+      "sha256": "7e1ad19a79928d3ec421136fcfb9ae365bcf1015bc7a193353037fa76d481ef3",
+      "added": true
+    },
+    {
+      "id": 1130,
+      "name": "Windows 更新",
+      "file": "1130.png",
+      "url": "https://support.microsoft.com/favicon-32x32.png",
+      "bytes": 631,
+      "sha256": "b241d02fab4b17291af37993eb249f9303eb5897610abafac4c9f6aa6a878369",
+      "added": true
+    },
+    {
+      "id": 1131,
+      "name": "清华大学开源软件镜像站",
+      "file": "1131.png",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/static/img/favicon.png",
+      "bytes": 2608,
+      "sha256": "b07cbec74e82d356ab52898af016114fd764f8a2eb8670ae8b1dc1278a600bcb",
+      "added": true
+    },
+    {
+      "id": 1132,
+      "name": "中科大开源软件镜像站",
+      "file": "1132.png",
+      "url": "https://lug.ustc.edu.cn/static/favicon/apple-icon-144x144.png",
+      "bytes": 18164,
+      "sha256": "b2498713a356f7255cbdcdf833d7368d232d2dc9365f1d15ad589d0b5e7267c0",
+      "added": true
+    },
+    {
+      "id": 1133,
+      "name": "酷狗音乐",
+      "file": "1133.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/88/4c/c7/884cc736-acb8-a199-f111-814f8f41e209/AppIcon-0-0-1x_U007epad-0-1-85-220.png/100x100bb.jpg",
+      "bytes": 5159,
+      "sha256": "9ddb0559a7d73e9c7986cc9e0af0edd9156c0de267536b623dee15d81e4ec024",
+      "added": true
+    },
+    {
+      "id": 1134,
+      "name": "酷我音乐",
+      "file": "1134.png",
+      "url": "https://www.kuwo.cn/favicon.ico",
+      "bytes": 2083,
+      "sha256": "5d4dc8f8e5c598656f1bb9527a62b82a336482e295c14dccab1591e7d3a67a92",
+      "added": true
+    },
+    {
+      "id": 1135,
+      "name": "喜马拉雅",
+      "file": "1135.ico",
+      "url": "https://www.ximalaya.com/favicon.ico",
+      "bytes": 9662,
+      "sha256": "8639eac456f95fb5ef8da146e7908360fd7afd08249d858b2043dc0339db6293",
+      "added": true
+    },
+    {
+      "id": 1136,
+      "name": "汽水音乐",
+      "file": "1136.png",
+      "url": "https://lf-luna.qishui.com/obj/music-luna-fe/luna/home/1.0.0.310/favicon.png",
+      "bytes": 5385,
+      "sha256": "7404f5ab859a9e9ba34ad4928ab316a6d5c1fcb9f757eece8753a99502957d71",
+      "added": true
+    },
+    {
+      "id": 1137,
+      "name": "蜻蜓FM",
+      "file": "1137.png",
+      "url": "https://sss.qtfm.cn/favicon.ico",
+      "bytes": 1318,
+      "sha256": "5d4d45a70a69c76750ebc79dc2813495d97edf1d5f3573508d41e94cadb625a1",
+      "added": true
+    },
+    {
+      "id": 1138,
+      "name": "芒果TV",
+      "file": "1138.ico",
+      "url": "https://www.mgtv.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "0e450f9f2b26fcdd72a141c309c6eb08dbaca7e51a9efe3209738bdefd22cd5f",
+      "added": true
+    },
+    {
+      "id": 1139,
+      "name": "AcFun",
+      "file": "1139.ico",
+      "url": "https://www.acfun.cn/favicon.ico",
+      "bytes": 1150,
+      "sha256": "334eaa295597eb7efcc02ed0a72718706fc6b149f0927275ddf4075053e48dc9",
+      "added": true
+    },
+    {
+      "id": 1140,
+      "name": "西瓜视频",
+      "file": "1140.ico",
+      "url": "https://sf1-cdn-tos.douyinstatic.com/obj/eden-cn/lpqpflo/ixigua_favicon.ico",
+      "bytes": 4286,
+      "sha256": "9dc931b0a63aad53fcd73837054a73b6418d862e11e2a699ddc3a3bc657d25bd",
+      "added": true
+    },
+    {
+      "id": 1141,
+      "name": "央视网",
+      "file": "1141.ico",
+      "url": "https://www.cctv.com/favicon.ico",
+      "bytes": 1150,
+      "sha256": "874b465ad27f9d26906787511ff8f0ea670ed69f6dbd7390f45fc8cf944c06bf",
+      "added": true
+    },
+    {
+      "id": 1142,
+      "name": "央视频",
+      "file": "1142.ico",
+      "url": "https://www.yangshipin.cn/favicon.ico",
+      "bytes": 4951,
+      "sha256": "6a05ded93bf675bf710ecb60c25579f72791671bee75a85ca339220fde1166cc",
+      "added": true
+    },
+    {
+      "id": 1143,
+      "name": "今日头条",
+      "file": "1143.ico",
+      "url": "https://www.toutiao.com/favicon.ico",
+      "bytes": 7888,
+      "sha256": "dc7b9705741e9fbc9a1a201cdc29d5e4de01329d09403df0a537f3c9599e0f85",
+      "added": true
+    },
+    {
+      "id": 1144,
+      "name": "豆瓣",
+      "file": "1144.ico",
+      "url": "https://www.douban.com/favicon.ico",
+      "bytes": 5686,
+      "sha256": "14ad1b885c1103123e17d16ed68986e3e9fb911a1ca411d03a9e90f58dd0ba39",
+      "added": true
+    },
+    {
+      "id": 1145,
+      "name": "什么值得买",
+      "file": "1145.ico",
+      "url": "https://www.smzdm.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "475ee6ae079b577d69ac90cd505f39294d3ae7f98f893867687a23fff5b06bbb",
+      "added": true
+    },
+    {
+      "id": 1146,
+      "name": "闲鱼",
+      "file": "1146.png",
+      "url": "https://img.alicdn.com/tfs/TB19WObTNv1gK0jSZFFXXb0sXXa-144-144.png",
+      "bytes": 5197,
+      "sha256": "32f54976f983e5fd93ed4b8d1e485eb4bd40aa1ad7359fbe2270323c213d144f",
+      "added": true
+    },
+    {
+      "id": 1147,
+      "name": "唯品会",
+      "file": "1147.ico",
+      "url": "https://www.vip.com/favicon.ico",
+      "bytes": 318,
+      "sha256": "bb13d3b13ead92bd6c7ba6f654ec9016710a5c92c6e7ca2942c3207e3d9d9539",
+      "added": true
+    },
+    {
+      "id": 1148,
+      "name": "大众点评",
+      "file": "1148.ico",
+      "url": "https://www.dpfile.com/app/pc-common/dp_favicon.a4af753914321c8e82e402e2b4be01d7.ico",
+      "bytes": 4286,
+      "sha256": "3f1be85f568b7e5e166cc1c4b890dbc9071de3a908dc21d61ca5374c2d40febb",
+      "added": true
+    },
+    {
+      "id": 1149,
+      "name": "去哪儿",
+      "file": "1149.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a1/67/72/a167724f-9cc7-8dc6-974f-0f78741077bf/AppIcon-0-0-1x_U007epad-0-1-85-220.png/100x100bb.jpg",
+      "bytes": 3133,
+      "sha256": "20f11d356673823daef414a2eff3ac06c3062309f045929d60ccf1bf88cc40c7",
+      "added": true
+    },
+    {
+      "id": 1150,
+      "name": "飞猪",
+      "file": "1150.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/0d/ec/61/0dec6150-de38-7be2-8da5-43238a9b90b4/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/100x100bb.jpg",
+      "bytes": 2857,
+      "sha256": "16afaa9a16cb6f9b2e5519c915d610cfd14bf6134f37264d0b70666d33372968",
+      "added": true
+    },
+    {
+      "id": 1151,
+      "name": "马蜂窝",
+      "file": "1151.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8f/9c/6f/8f9c6fa4-fab1-7bbb-4e34-0f1c1dd167e7/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/100x100bb.jpg",
+      "bytes": 3700,
+      "sha256": "3c4e506a7cfb9bdfd3732e754d418f5f3d4b8076d68c048a34e78a8765f9f20e",
+      "added": true
+    },
+    {
+      "id": 1152,
+      "name": "顺丰速运",
+      "file": "1152.ico",
+      "url": "https://www.sf-express.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "025784a8e328b7581c0ecbd203cdafc9a0e77b23125813be52430337e7848594",
+      "added": true
+    },
+    {
+      "id": 1153,
+      "name": "BOSS直聘",
+      "file": "1153.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/56/16/ed/5616ed70-171b-5aeb-f879-62d2c09cb08f/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg",
+      "bytes": 4929,
+      "sha256": "fd859808b5b94a9d11836fbe52c176e17b4f62045a415b904a84f67af238ced8",
+      "added": true
+    },
+    {
+      "id": 1154,
+      "name": "智联招聘",
+      "file": "1154.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3e/73/7b/3e737b96-8416-00e8-ffaa-2b06d78acfb4/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/100x100bb.jpg",
+      "bytes": 6083,
+      "sha256": "61f9bf00dea20d9fcdd125bbdca740812b6263ca799c93b01bea5c62b06922f8",
+      "added": true
+    },
+    {
+      "id": 1155,
+      "name": "汽车之家",
+      "file": "1155.ico",
+      "url": "https://www.autohome.com.cn/favicon.ico",
+      "bytes": 4286,
+      "sha256": "cf9550076aba407fccc67624d1c622794c2045a1ca1c1b4afaceccbe1ee48d19",
+      "added": true
+    },
+    {
+      "id": 1156,
+      "name": "起点中文网",
+      "file": "1156.ico",
+      "url": "https://www.qidian.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "5ad005ba7983e3203f8e629d969b23fa11429932652de338b9765336e16d3860",
+      "added": true
+    },
+    {
+      "id": 1157,
+      "name": "番茄小说",
+      "file": "1157.png",
+      "url": "https://p3-novel.byteimg.com/origin/novel-static/2b0902f2f690d1fef4f04f5530c4e8e0",
+      "bytes": 8641,
+      "sha256": "9dfb726dc6578dd3ab244579ac0d54a6187f50d971dfabc843da72e45c972b9d",
+      "added": true
+    },
+    {
+      "id": 1158,
+      "name": "微信读书",
+      "file": "1158.ico",
+      "url": "https://weread.qq.com/favicon.ico",
+      "bytes": 5430,
+      "sha256": "fdc3f6f96927eb693baedff187ff2940d043683e078321c8b4006eed6f39bede",
+      "added": true
+    },
+    {
+      "id": 1159,
+      "name": "夸克网盘",
+      "file": "1159.ico",
+      "url": "https://pan.quark.cn/favicon.ico",
+      "bytes": 16958,
+      "sha256": "89935c7af5ab9465186fe0aab2f02cce43fb8fa9af8aa7b16880ef3f593867b0",
+      "added": true
+    },
+    {
+      "id": 1160,
+      "name": "天翼云盘",
+      "file": "1160.png",
+      "url": "https://cloud.dlife.cn/web/main/logo.ico",
+      "bytes": 1648,
+      "sha256": "1aafed0eed261c134bcbe45af1a0c7c3885cf79a6865bdf42d02222db6191af2",
+      "added": true
+    },
+    {
+      "id": 1161,
+      "name": "中国移动云盘",
+      "file": "1161.png",
+      "url": "https://yun.139.com/w/static/img/LOGO.png",
+      "bytes": 2728,
+      "sha256": "9bfce7ccdaaaa0fed5843db2590cb029286220066fc802892f12661aef192a56",
+      "added": true
+    },
+    {
+      "id": 1162,
+      "name": "和平精英",
+      "file": "1162.ico",
+      "url": "https://gp.qq.com/favicon.ico",
+      "bytes": 9662,
+      "sha256": "ba50dcfadcbfca974acae96cead8565910e1e7a5269deb78bdab32d95439f8b8",
+      "added": true
+    },
+    {
+      "id": 1163,
+      "name": "穿越火线",
+      "file": "1163.ico",
+      "url": "https://cf.qq.com/favicon.ico",
+      "bytes": 4150,
+      "sha256": "664fa34dcbf3e3e5dbcd1a19b978658b751c9151fe6662873b2ab18d36a8bc3f",
+      "added": true
+    },
+    {
+      "id": 1164,
+      "name": "金铲铲之战",
+      "file": "1164.ico",
+      "url": "https://jcc.qq.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "7d81b142df055f45792b791956674cb140552af85a67f331027bdea52deb794c",
+      "added": true
+    },
+    {
+      "id": 1165,
+      "name": "绝区零",
+      "file": "1165.png",
+      "url": "https://zzz.mihoyo.com/favicon.ico",
+      "bytes": 9073,
+      "sha256": "09399fb773ed6f8f6e25271895865f60d6413e89019b3e80a56089971fea7b11",
+      "added": true
+    },
+    {
+      "id": 1166,
+      "name": "第五人格",
+      "file": "1166.ico",
+      "url": "https://id5.163.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "1c0c841b411c8199096df240027a4bac5be2575ceade1a0dce20ffab41aadcfd",
+      "added": true
+    },
+    {
+      "id": 1167,
+      "name": "阴阳师",
+      "file": "1167.ico",
+      "url": "https://yys.163.com/favicon.ico",
+      "bytes": 3782,
+      "sha256": "94a74eae57fb11a1c52bca1ffb6c20fc7c3fe2559be85f33b88b26ac6e6b14f7",
+      "added": true
+    },
+    {
+      "id": 1168,
+      "name": "蛋仔派对",
+      "file": "1168.ico",
+      "url": "https://party.163.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "93dbdc6966effaae00486facc9d93b00bc3f9f7533917fe3ed14a48d050bd124",
+      "added": true
+    },
+    {
+      "id": 1169,
+      "name": "永劫无间",
+      "file": "1169.ico",
+      "url": "https://www.yjwujian.cn/favicon.ico",
+      "bytes": 4286,
+      "sha256": "87308e19ed7e3fb0e98822159742300ff5949ab705b17a4ac19a4dddc9228b67",
+      "added": true
+    },
+    {
+      "id": 1170,
+      "name": "TapTap",
+      "file": "1170.png",
+      "url": "https://www.taptap.cn/favicon.ico",
+      "bytes": 2801,
+      "sha256": "269ec9f9ff73f147e307484f92ef0cf470abda6e4083804a1667fe33b46191aa",
+      "added": true
+    },
+    {
+      "id": 1171,
+      "name": "Roblox",
+      "file": "1171.ico",
+      "url": "https://www.roblox.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "5cf745f74c2e744a2312f809ed66145c1ef61076f261da00a9de78a0ad28f439",
+      "added": true
+    },
+    {
+      "id": 1172,
+      "name": "Facebook",
+      "file": "1172.ico",
+      "url": "https://www.facebook.com/favicon.ico",
+      "bytes": 20366,
+      "sha256": "8924f44d76426a340b105cbdc5b93678c6b772e847b393f2568d94847c0d8d80",
+      "added": true
+    },
+    {
+      "id": 1173,
+      "name": "Instagram",
+      "file": "1173.png",
+      "url": "https://static.cdninstagram.com/rsrc.php/y4/r/QaBlI0OZiks.ico",
+      "bytes": 2214,
+      "sha256": "d31ce478c9729130303a3537a43906bc8164debf5546f7ad4d1beed9d9b2c630",
+      "added": true
+    },
+    {
+      "id": 1174,
+      "name": "X",
+      "file": "1174.png",
+      "url": "https://x.com/favicon.ico",
+      "bytes": 549,
+      "sha256": "cc4939af5d16855f2bea8322dbf33461ebc6bfd092fa3e2291d87d3d83ebd8ed",
+      "added": true
+    },
+    {
+      "id": 1175,
+      "name": "LinkedIn",
+      "file": "1175.ico",
+      "url": "https://www.linkedin.com/favicon.ico",
+      "bytes": 24838,
+      "sha256": "19b079c09197fba68d021fa3ba394ec91703909ffd237efa3eb9a2bca13148ec",
+      "added": true
+    },
+    {
+      "id": 1176,
+      "name": "Snapchat",
+      "file": "1176.ico",
+      "url": "https://www.snapchat.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "182e92c0e861e4fd31622881d04963ff91b95b12724b359bf40f68432662cdd8",
+      "added": true
+    },
+    {
+      "id": 1177,
+      "name": "Pinterest",
+      "file": "1177.png",
+      "url": "https://www.pinterest.com/favicon.ico",
+      "bytes": 1663,
+      "sha256": "e5d6f15dbde0f8c823dabb9b6fea3540812c5fa343bcf723da2af1d5d7d23184",
+      "added": true
+    },
+    {
+      "id": 1178,
+      "name": "Vimeo",
+      "file": "1178.ico",
+      "url": "https://vimeo.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "3ffa2884919306bbd7c3c11da9003d384704df7714a40923a4d39c0e0213ec36",
+      "added": true
+    },
+    {
+      "id": 1179,
+      "name": "Amazon",
+      "file": "1179.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/13/8d/03/138d03ef-29a4-12f2-8ecb-02b84466b6cf/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/100x100bb.jpg",
+      "bytes": 3750,
+      "sha256": "654ee25e9f085ab1248f0f7e85e153f308dc2c7d11ff6d5259ffbd7a573481e6",
+      "added": true
+    },
+    {
+      "id": 1180,
+      "name": "eBay",
+      "file": "1180.ico",
+      "url": "https://www.ebay.com/favicon.ico",
+      "bytes": 1150,
+      "sha256": "042bedf532330f2d71bf73a973d3852eebc9e523645f11130e3c2dada8e61f28",
+      "added": true
+    },
+    {
+      "id": 1181,
+      "name": "AliExpress",
+      "file": "1181.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/36/c9/8b/36c98b1b-25cc-7985-27cf-c69ecdab9ba3/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg",
+      "bytes": 4422,
+      "sha256": "127b07bc6d25742ed4983e03929f91955a5ee6f999dd8c83c0a924d3a94bac9c",
+      "added": true
+    },
+    {
+      "id": 1182,
+      "name": "Speedtest",
+      "file": "1182.ico",
+      "url": "https://www.speedtest.net/favicon.ico",
+      "bytes": 101988,
+      "sha256": "caca9270c3bccfaa6645272295c7c53725a58b506f34d64645d94b30be6968f5",
+      "added": true
+    },
+    {
+      "id": 1183,
+      "name": "DeepL",
+      "file": "1183.ico",
+      "url": "https://www.deepl.com/favicon.ico",
+      "bytes": 12306,
+      "sha256": "3ad4596ec2678a3eec891689ef105647e8366a78025ec1c224beea19c678bd54",
+      "added": true
+    },
+    {
+      "id": 1184,
+      "name": "微软传递优化",
+      "file": "1184.png",
+      "url": "https://support.microsoft.com/apple-touch-icon.png",
+      "bytes": 572,
+      "sha256": "531d0e0b41cfadc5668dabd018226ae7ce366b800cfb45c16a800fb597e53b26",
+      "added": true
+    },
+    {
+      "id": 1185,
+      "name": "火绒安全",
+      "file": "1185.ico",
+      "url": "https://www.huorong.cn/favicon.ico",
+      "bytes": 1150,
+      "sha256": "0c717845b03622c43eda334075e096650778e9d006b4ddb976d0ba929d0b215b",
+      "added": true
+    },
+    {
       "id": 2001,
       "name": "腾讯云 DNSPod",
       "file": "2001.ico",

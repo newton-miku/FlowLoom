@@ -31,9 +31,21 @@ python3 -B -S tools/rulec.py rules/services.json build/services.flr
 python3 -B -S tests/catalog_test.py
 ```
 
-The built-in revision is 5 with 131 services, 639 host clauses and 66 public
-endpoint records. The catalogue revision in the JSON is independent of the
-FLR1 file format.
+Revision **v8** contains 189 services, 953 host clauses and 66 public DNS
+endpoint records (1,019 conditions). Revision **v9** adds 131 exact TLS/443
+names to 35 of those services (1,084 host clauses and 1,150 total conditions).
+The catalogue revision is independent of the FLR1 container format.
+
+Run from `engine/` to reproduce the update and verify its staged bytes.
+
+```sh
+python3 -B -S tools/update_rules.py --json ../.local/services-v9.json --flr ../.local/services-v9.flr
+python3 -B -S tests/update_test.py --stable ../rulesets/stable
+```
+
+The [replay guide](../docs/RULE_SOURCES.md#reproduce-v8-and-v9) includes
+compatibility and authentication checks. The [TCP signature experiment](../docs/SIGNATURES.md)
+runs only in tests. The runtime library exports the parser and rule reader.
 The router maps the validated archive read-only. It needs no Python runtime.
 See [rule sources](../docs/RULE_SOURCES.md) and the [offline tools](tools/README.md)
 for the separate synthetic JSON, protobuf and DIDX exchange example.

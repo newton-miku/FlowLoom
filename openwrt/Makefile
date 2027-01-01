@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=16
+PKG_RELEASE:=17
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/flowloom_wan.c $(wildcard $(FLOWLOOM_ROOT)/app/*.h) \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -147,7 +147,7 @@ endef
 # Keep headers and the development archive off the router.
 define Build/InstallDev
 	$(INSTALL_DIR) $(1)/usr/include/flowloom $(1)/usr/lib
-	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/include/*.h $(1)/usr/include/flowloom/
+	$(INSTALL_DATA) $(addprefix $(FLOWLOOM_ROOT)/engine/include/,didx.h didx_file.h flowloom_engine.h flowloom_fl.h) $(1)/usr/include/flowloom/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libflowloom-engine.a $(1)/usr/lib/
 endef
 

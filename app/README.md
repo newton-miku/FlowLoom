@@ -76,10 +76,12 @@ Omitting the argument retains the legacy 256-row size. Run
 `flowloomd --l0-info` for the current recommendation, manual ceiling and
 compiled row size. A 504-byte row costs about 126 KiB per 256 rows and
 7.875 MiB at 16384 rows, excluding the rest of the daemon. The recommendation
-starts at 256 and doubles at 192 MiB of total and 48 MiB of available RAM,
-then doubles both thresholds for each successive step. The manual ceiling
-is one step higher, subject to the global limit. Below 32 MiB available
-or with missing RAM data it stays at 256. Below 8 MiB available, collection
+starts at 256 and then uses conservative total/available RAM tiers of
+192/48 MiB, 192/80 MiB, 384/128 MiB, 768/192 MiB, 768/384 MiB and
+1.5 GiB/768 MiB for 512 through 16,384 rows. The manual ceiling is one
+step higher, subject to the global limit. Below 32 MiB available
+or with missing RAM data it stays at 256. Below 16 MiB available, the next
+memory check releases browsing snapshots. Below 8 MiB available, collection
 is declined or stopped at the next 30-second check. Allocation failure
 also falls back by powers of two. Inspect `detail_capacity`, `detail_count`,
 `detail_left`, `detail_epoch`, `detail_paging` and `detail_error` in status.
@@ -102,19 +104,35 @@ over the private `records.sock` AF_UNIX sequenced-packet socket. At most
 four clients may wait and one page is generated per event-loop iteration.
 
 An empty cursor starts with the newest row. An `oldest` cursor starts an
-ascending export. Both pin the highest sequence at the first request.
+ascending export. Both create a bounded immutable browse snapshot at the first
+request and pin its sequence range.
 Every successful response carries `epoch`, `capacity`, `total` (initial
 unfiltered window size), `evicted`, `rows`, `gap` and `next`. A row's `seq`
 is a decimal string. Continue with the opaque `next` value and unchanged
 filters until it is empty. A page may contain no matches and still have a
 cursor. One call scans at most 512 rows and returns at most 64 rows or
-64 KiB. Byte totals may advance between pages. New arrivals never expand
-an export. An overwritten unread row returns `error=gap`, a stale lease
-returns `error=expired` and invalid requests return `error=invalid`.
-Discard a partial export on error.
+64 KiB. New arrivals and meter updates continue in L0 without changing an
+existing browse snapshot. Up to three immutable snapshots can be active for
+separate tabs or exports. Unchanged first-page requests share a snapshot.
+The optional `resume` cursor returns to the first page of that same view.
+Snapshots expire after five minutes of inactivity. When all slots are full,
+the daemon prefers to reclaim first-page-only snapshots, then the least
+recently used view. A reclaimed cursor returns `error=stale`. An expired
+lease returns `error=expired`, malformed requests return `error=invalid`
+and failed allocations return `error=unavailable`. Discard a partial export
+on error.
+
+With an empty cursor and no service or client filter, the response also
+includes up to 168 descending nonempty entries in `hours`. These network-wide
+totals are independent of scope and text filters. Each entry contains the
+Unix hour start in seconds, known and unknown flow counts, then four decimal
+strings for known upload, known download, unknown upload and unknown download
+byte deltas. L2 has no addresses or hostnames. It resets on stop, expiry,
+restart, backward hour changes and jumps of at least 168 hours. Restoring
+individual rows cannot reconstruct historical hourly totals.
 
 On Linux, run `python3 -B app/tests/pages.py app/flowloomd` from the
-repository root to exercise both traversal orders, gaps, filtering and
+repository root to exercise both traversal orders, stable snapshots, filtering and
 expiry. The auto-sizing case fills the active ring with IPv6 connections,
 253-character hostnames and 64-bit counters. It reports the daemon's
 peak resident size and the largest page returned. For a separate stress

@@ -69,6 +69,9 @@ for (const [id, file, host] of [
   [1073, '1073.ico', 'www.wps.cn'], [1094, '1094.ico', 'teams.public.onecdn.static.microsoft'],
   [1122, '1122.png', 'www.gstatic.com'], [1127, '1127.png', 'staticcdn.oopz.cn'],
   [1109, '1109.ico', 'img.alicdn.com'], [1110, '1110.ico', 'cloudcache.tencent-cloud.com'],
+  [1129, '1129.png', 'syncthing.net'], [1131, '1131.png', 'mirrors.tuna.tsinghua.edu.cn'],
+  [1136, '1136.png', 'lf-luna.qishui.com'], [1140, '1140.ico', 'sf1-cdn-tos.douyinstatic.com'],
+  [1160, '1160.png', 'cloud.dlife.cn'], [1185, '1185.ico', 'www.huorong.cn'],
   [2001, '2001.ico', 'cloudcache.tencent-cloud.com'], [2002, '2002.png', 'alidns.com'],
   [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one']
 ]) {

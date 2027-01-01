@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Check that the v7 update adds exact HTTPS hosts to the published v6 image."""
+"""Check that the v9 update adds exact HTTPS hosts to the built-in v8 image."""
 import argparse
 import hashlib
 import struct
@@ -9,9 +9,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "engine" / "tools"))
+from rulec import build  # noqa: E402
 from update_rules import RULES, merge, read  # noqa: E402
 
-V6_SHA256 = "0968aa40cef7083052b53430d73f6cf9b0f4d0d9ad1f468a2db9c8fbc5084b42"
+V8_SHA256 = "54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30"
+V9_SHA256 = "c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c"
+
+
+def check_image(catalog, image, version, hosts, size, digest):
+    assert catalog["version"] == version
+    assert len(catalog["services"]) == 189 and len(catalog["endpoints"]) == 66
+    assert sum(len(s["rules"]) for s in catalog["services"]) == hosts
+    header = struct.unpack_from("<4s15I", image)
+    assert header[:7] == (b"FLR1", 1, size, 4, 189, 66, hosts)
+    assert header[13] == version
+    assert len(image) == size <= 1 << 20
+    assert hashlib.sha256(image).hexdigest() == digest, f"v{version} image changed"
+
+
+def check_rejected(base, patch, reason):
+    try:
+        merge(base, patch)
+    except ValueError as exc:
+        assert str(exc) == reason, exc
+    else:
+        raise AssertionError(f"update was accepted despite {reason}")
 
 
 def main():
@@ -22,44 +44,41 @@ def main():
     args = parser.parse_args()
     base = read(RULES / "services.json")
     patch = read(RULES / "update.json")
-    assert base["version"] == patch["base"] == 5
-    assert patch["version"] == 7
+    assert patch["base"] == 8 and patch["version"] == 9
+    builtin = build(base)
+    check_image(base, builtin, 8, 953, 62934, V8_SHA256)
+    assert (RULES.parent / "build" / "services.flr").read_bytes() == builtin, "stale built-in FLR"
 
-    # Anchor the historical prefix to the signed release. This catches a
-    # change in rule ownership, a reused ID or a dropped host from v6.
-    previous = dict(patch, version=6, hosts=patch["hosts"][:109])
-    old, old_image = merge(base, previous)
-    assert hashlib.sha256(old_image).hexdigest() == V6_SHA256
-
+    # A v9 update must preserve the catalogue and every pre-existing clause.
     current, image = merge(base, patch)
-    assert current["endpoints"] == old["endpoints"] == base["endpoints"]
-    assert len(current["services"]) == len(old["services"]) == 131
+    check_image(current, image, 9, 1084, 77014, V9_SHA256)
+    assert current["endpoints"] == base["endpoints"]
     added = {}
-    for before, after in zip(old["services"], current["services"]):
+    for before, after in zip(base["services"], current["services"]):
         prefix = len(before["rules"])
         assert dict(after, rules=after["rules"][:prefix]) == before
         for rule in after["rules"][prefix:]:
             assert (rule["match"], rule["evidence"], rule["port"]) == ("exact", "tls", 443)
             assert rule["id"] not in added
             added[rule["id"]] = (after["id"], rule["domain"])
-    assert added == {row["id"]: (row["service"], row["domain"])
-                     for row in patch["hosts"][109:]}
-    assert len(added) == 95 and len({sid for sid, host in added.values()}) == 35
-    assert set(added) == set(range(150110, 150205))
-    assert [host for sid, host in added.values() if sid == 1027] == [
-        "my.microsoftpersonalcontent.com"]
-    header = struct.unpack_from("<4s15I", image)
-    assert header[:2] == (b"FLR1", 1)
-    assert header[4:7] == (131, 66, 843)
-    assert header[13] == 7
-    assert len(image) <= 1 << 20
+    assert len(added) == len(patch["hosts"]) == 131
+    assert added == {r["id"]: (r["service"], r["domain"]) for r in patch["hosts"]}
+    assert len({sid for sid, _ in added.values()}) == 35
+    assert set(added) == set(range(150205, 150336))
+    assert {host for sid, host in added.values() if sid == 1185} == {
+        "bbs.huorong.cn", "cdn-www.huorong.cn"}
+
+    # A new exact host cannot take ownership from a different suffix owner.
+    conflict = dict(patch["hosts"][0], service=1185, domain="test.child.weixin.qq.com")
+    check_rejected(base, dict(patch, hosts=[conflict]), "host belongs to another service")
+    check_rejected(base, dict(patch, base=5), "wrong base revision")
+    check_rejected(base, dict(patch, version=8), "revision must increase")
+
     if args.stable:
-        digest = hashlib.sha256(image).hexdigest()
-        expected = (f"FLOWLOOM-FLR1 {header[13]} {len(image)} {header[4]} "
-                    f"{header[5] + header[6]} {digest}\n").encode("ascii")
+        expected = f"FLOWLOOM-FLR1 9 77014 189 1150 {V9_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
-        assert (args.stable / f"{digest}.flr").read_bytes() == image, "FLR mismatch"
-    print(f"v7 checks passed, v6 reproduced, {len(added)} new TLS hosts, {len(image)} bytes")
+        assert (args.stable / f"{V9_SHA256}.flr").read_bytes() == image, "FLR mismatch"
+    print(f"v9 checks passed, v8 reproduced, {len(added)} new TLS hosts, {len(image)} bytes")
 
 
 if __name__ == "__main__":
