@@ -8,11 +8,13 @@ STATE="$RUNDIR/status.json"
 RECORDS="$RUNDIR/records.json"
 CATALOG="$RUNDIR/catalog.json"
 DEVICES=${FLOWLOOM_DEVICES_BIN:-/usr/libexec/flowloom/devices}
+INTERFACES=${FLOWLOOM_INTERFACES_BIN:-/usr/libexec/flowloom/interfaces}
 SETTINGS=${FLOWLOOM_SETTINGS:-/etc/config/flowloom.settings}
 POLICY_CONFIG=${FLOWLOOM_POLICY_CONFIG:-/etc/config/flowloom.policy}
 POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
 POLICY_INIT=${FLOWLOOM_POLICY_INIT:-/etc/init.d/flowloom-policy}
 CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
+CORE_BIN=${FLOWLOOM_CORE_BIN:-/usr/sbin/flowloomd}
 NL='
 '
 tmp=
@@ -39,11 +41,16 @@ json_bool() {
     case "$1" in 1|true) printf true ;; *) printf false ;; esac
 }
 ok() { printf '{"ok":true,"message":"%s"}\n' "$(json_escape "$1")"; }
-fail() { printf '{"ok":false,"message":"%s"}\n' "$(json_escape "$1")"; exit 1; }
+page_error() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit 0; }
+fail() {
+    if [ "${page_request:-}" = yes ]; then page_error invalid; fi
+    printf '{"ok":false,"message":"%s"}\n' "$(json_escape "$1")"
+    exit 1
+}
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"devices":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false},"detail":{"seconds":0},"route":{"action":"","config":""}}'
+    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""}}'
 }
 
 read_request() {
@@ -58,8 +65,11 @@ read_request() {
 param() {
     # jsonfilter appends one LF per result. The sentinel keeps command
     # substitution from swallowing a newline belonging to the submitted data.
-    result=$(printf '%s' "$PARAMS" | jsonfilter -t "@.$1" -e "@.$1" 2>/dev/null && printf .) ||
+    if ! result=$(printf '%s' "$PARAMS" | jsonfilter -t "@.$1" -e "@.$1" 2>/dev/null && printf .); then
+        # An absent field produces no type. Explicit null still prints "null".
+        if [ "$#" = 3 ] && [ -z "$result" ]; then value=$3; return; fi
         fail "缺少或无法解析参数 $1"
+    fi
     result=${result%.}
     type=${result%%"$NL"*}
     value=${result#*"$NL"}
@@ -79,17 +89,65 @@ read_setting() {
     if [ -r "$SETTINGS" ]; then sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; fi
 }
 
+valid_rows() {
+    case "$1" in 256|512|1024|2048|4096|8192|16384) return 0 ;; *) return 1 ;; esac
+}
+
+read_rows() {
+    rows=$(read_setting detail_rows)
+    [ "$rows" = auto ] || valid_rows "$rows" || rows=256
+}
+
+read_l0() {
+    local info limit
+    l0=null
+    max_interfaces=1
+    if info=$("$CORE_BIN" --l0-info 2>/dev/null) &&
+       limit=$(printf '%s' "$info" | jsonfilter -t '@.max' -e '@.max' 2>/dev/null); then
+        case "$limit" in
+            "int$NL"*)
+                limit=${limit#*"$NL"}
+                if valid_rows "$limit"; then
+                    l0=$info; max_rows=$limit
+                    if [ "$(printf '%s' "$info" | jsonfilter -t '@.max_interfaces' -e '@.max_interfaces' 2>/dev/null || :)" = "int${NL}4" ]; then
+                        max_interfaces=4
+                    fi
+                fi ;;
+        esac
+    fi
+}
+
+interfaces() {
+    if [ ! -x "$INTERFACES" ]; then
+        printf '{"max":1,"legacy":true}\n'
+        return
+    fi
+    read_l0
+    "$INTERFACES" list '' "$max_interfaces" ||
+        printf '{"max":%s,"devices":[],"recommended":[],"conflicts":[],"warning":"无法读取接口关系，请刷新后重试"}\n' "$max_interfaces"
+}
+
 read_settings() {
+    local initial
     enabled=$(read_setting enabled)
     interface=$(read_setting interface)
     profile=$(read_setting profile)
     mode=$(read_setting mode)
     learning=$(read_setting learning)
     http=$(read_setting http)
-    printf '{"enabled":%s,"interface":"%s","profile":"%s","mode":"%s","learning":%s,"http":%s}\n' \
-        "$(json_bool "${enabled:-0}")" "$(json_escape "${interface:-br-lan}")" \
+    read_rows
+    read_l0
+    if [ -x "$INTERFACES" ]; then
+        initial='"interface_default":false,'
+        [ -n "$interface" ] || initial='"interface_default":true,'
+    else
+        initial=
+        : "${interface:=br-lan}"
+    fi
+    printf '{%s"enabled":%s,"interface":"%s","profile":"%s","mode":"%s","learning":%s,"http":%s,"detail_rows":"%s","l0":%s}\n' \
+        "$initial" "$(json_bool "${enabled:-0}")" "$(json_escape "$interface")" \
         "$(json_escape "${profile:-small}")" "$(json_escape "${mode:-observe}")" \
-        "$(json_bool "${learning:-0}")" "$(json_bool "${http:-0}")"
+        "$(json_bool "${learning:-0}")" "$(json_bool "${http:-0}")" "$rows" "$l0"
 }
 
 write_settings() {
@@ -97,8 +155,18 @@ write_settings() {
     enabled=$value
     param interface string
     interface=$value
-    case "$interface" in ''|[.-]|..|-*|*[!A-Za-z0-9_.-]*) fail "无效 interface" ;; esac
-    [ "${#interface}" -le 15 ] || fail "interface 过长"
+    # An old interface may have disappeared or been reclassified as a WAN.
+    # Always permit stopping without changing that stored selection.
+    if [ "$enabled" = 1 ] || [ "$interface" != "$(read_setting interface)" ]; then
+        if [ -x "$INTERFACES" ]; then
+            read_l0
+            "$INTERFACES" validate "$interface" "$max_interfaces" ||
+                fail "请选择可用的内网接口，不能重复、混用外网或重叠观察"
+        else
+            case "$interface" in ''|.|..|auto|-*|*[!A-Za-z0-9_.-]*) fail "无效 interface" ;; esac
+            [ "${#interface}" -le 15 ] || fail "interface 过长"
+        fi
+    fi
     param profile string
     profile=$value
     case "$profile" in tiny|small|medium|large) ;; *) fail "无效 profile" ;; esac
@@ -107,12 +175,23 @@ write_settings() {
     case "$mode" in observe|count) ;; *) fail "无效 mode" ;; esac
     param learning boolean
     learning=$value
+    case "$interface" in *,*) [ "$learning" = 0 ] || fail "多接口观察请关闭策略学习" ;; esac
     param http boolean
     http=$value
+    read_rows
+    param detail_rows string "$rows"
+    if [ "$rows" != "$value" ]; then
+        [ "$value" = auto ] || valid_rows "$value" || fail "无效明细容量"
+        [ -n "${l0:-}" ] || read_l0
+        [ "$l0" != null ] || fail "请先升级核心以设置明细容量"
+        [ "$value" = auto ] || [ "$value" -le "$max_rows" ] ||
+            fail "可用内存已变化，当前最多可选 $max_rows 条，请刷新后重试"
+        rows=$value
+    fi
     mkdir -p "$(dirname "$SETTINGS")"
     tmp=$(mktemp "$SETTINGS.tmp.XXXXXX") || fail "无法创建临时设置"
-    printf 'enabled=%s\ninterface=%s\nprofile=%s\nmode=%s\nlearning=%s\nhttp=%s\n' \
-        "$enabled" "$interface" "$profile" "$mode" "$learning" "$http" >"$tmp" ||
+    printf 'enabled=%s\ninterface=%s\nprofile=%s\nmode=%s\nlearning=%s\nhttp=%s\ndetail_rows=%s\n' \
+        "$enabled" "$interface" "$profile" "$mode" "$learning" "$http" "$rows" >"$tmp" ||
         fail "无法写入设置"
     mv "$tmp" "$SETTINGS" || fail "无法保存设置"
     [ -x "$CORE_INIT" ] || fail "设置已保存，但核心服务脚本不可用"
@@ -274,7 +353,7 @@ detail_call() {
     mv "$tmp" "$RUNDIR/detail.request" || fail "无法提交明细请求"
     if [ "$seconds" = 0 ]; then
         # Also discard the file if the daemon exited without final cleanup.
-        rm -f "$RECORDS" || fail "已请求停止，但无法删除明细快照"
+        rm -f "$RECORDS" "$RUNDIR/detail.restore" || fail "已请求停止，但无法删除明细快照"
         ok "已请求停止并清空明细"
     else
         ok "已请求开启明细"
@@ -282,7 +361,7 @@ detail_call() {
 }
 
 records_available() {
-    [ -r "$STATE" ] && [ -r "$RECORDS" ] || return 1
+    [ -r "$STATE" ] || return 1
     # A crash can leave an old snapshot with a positive lease. Require the
     # configured daemon to be running and deny reads during a pending stop.
     local left
@@ -293,11 +372,61 @@ records_available() {
     [ ! -f "$RUNDIR/detail.request" ] && [ ! -f "$RUNDIR/detail.processing" ]
 }
 
+page_epoch() {
+    local epoch
+    records_available || return 1
+    [ "$(jsonfilter -t '@.detail_paging' -e '@.detail_paging' <"$STATE" 2>/dev/null || :)" = "boolean${NL}true" ] || return 1
+    epoch=$(jsonfilter -t '@.detail_epoch' -e '@.detail_epoch' <"$STATE" 2>/dev/null) || return 1
+    case "$epoch" in "string$NL"*) epoch=${epoch#*"$NL"} ;; *) return 1 ;; esac
+    case "$epoch" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
+    printf '%s' "$epoch"
+}
+
+records_page() {
+    local cursor limit scope ids clients query epoch page
+    # BusyBox ash provides printf. Never expose request data in external argv.
+    [ "$(command -v printf)" = printf ] || page_error unavailable
+    page_request=yes
+    read_request
+    param cursor string
+    cursor=$value
+    case "$cursor" in *[!A-Za-z0-9_.:-]*) page_error invalid ;; esac
+    [ "${#cursor}" -le 160 ] || page_error invalid
+    param limit int
+    limit=$value
+    case "$limit" in ''|0|*[!0-9]*) page_error invalid ;; esac
+    [ "${#limit}" -le 2 ] && [ "$limit" -le 64 ] || page_error invalid
+    param scope string
+    scope=$value
+    case "$scope" in all|known|unknown) ;; *) page_error invalid ;; esac
+    param ids string
+    ids=$value
+    case "$ids" in *[!0-9,]*|,*|*,|*,,*|0*|*,0*) page_error invalid ;; esac
+    [ "${#ids}" -le 4096 ] || page_error invalid
+    param clients string
+    clients=$value
+    case "$clients" in *[!0-9a-fA-F:.,@]*|,*|*,|*,,*) page_error invalid ;; esac
+    [ "${#clients}" -le 6144 ] || page_error invalid
+    param query string
+    query=$value
+    [ "${#query}" -le 256 ] || page_error invalid
+    epoch=$(page_epoch) || page_error expired
+    # The daemon checks the live lease, cursor and IP literals. Recheck on
+    # return in case a concurrent stop, restart or new lease raced this read.
+    page=$(printf '%s\n' "$cursor" "$limit" "$scope" "$ids" "$clients" "$query" |
+        "$CORE_BIN" --records-page --state-dir "$RUNDIR" 2>/dev/null) || page_error unavailable
+    [ -n "$page" ] && [ "${#page}" -le 65536 ] || page_error unavailable
+    [ "$epoch" = "$(page_epoch)" ] || page_error expired
+    printf '%s\n' "$page"
+}
+
 call() {
     case "$1" in
         status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;;
-        records) records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
+        records) [ -r "$RECORDS" ] && records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
+        records_page) records_page ;;
         devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
+        interfaces) interfaces ;;
         catalog)
             # Only advertise complete local packs. The UI never probes vendor URLs.
             icons=${FLOWLOOM_ICON_ROOT:-/www/luci-static/resources/mwbehav}

@@ -34,8 +34,29 @@ Readers should allow for different files to represent adjacent updates.
 | --- | --- |
 | `catalog.json` | Service IDs, names, categories and learning eligibility from the opened archive |
 | `status.json` | Observer heartbeat, aggregate counters, service totals, device aliases and unknown reasons |
-| `records.json` | Up to 256 recent detail rows with addresses, ports and available host evidence while the timer runs |
+| `clients.tsv` | Private per-run mapping from aliases to client addresses and, for multiple LANs, interface indices |
+| `records.json` | Compatibility snapshot of the newest 256 detail rows while the timer runs |
+| `records.sock` | Owner-only local daemon socket for bounded page requests |
+| `detail.restore` | Optional one-shot TSV checkpoint created by an administrator during a controlled single-LAN upgrade |
 | `learn.txt` | Short-lived service matches with client and destination addresses, protocol, destination port and remaining lifetime |
+
+`records_page` reads the in-memory ring directly. It filters by scope,
+service IDs, client addresses and text, and returns up to 64 rows within
+64 KiB. Each request scans at most 512 rows, so an empty page can still have
+a continuation cursor. The first cursor is empty for newest first or
+`oldest` for an export. Preserve the filters across subsequent pages.
+Sequence numbers are decimal strings. A cursor retains its original upper
+bound to exclude later arrivals. The daemon reports `gap` when an unread
+row was overwritten and `expired` when the lease or epoch ended.
+
+The supervisor does not create a checkpoint automatically. A valid
+`detail.restore` is a private regular file owned by the daemon account,
+with one link, a supported header, a live deadline and no outstanding
+detail request. Restore deducts elapsed time, retains the newest rows
+within capacity and accounts for discarded rows. It leaves aggregate
+statistics and the live flow table untouched. A multi-interface daemon
+rejects the single-LAN format. Ensure a failed start has left no checkpoint
+before retrying after a stopped or expired recording.
 
 Detail recording and service learning have independent switches. An enabled
 learning snapshot can contain IP addresses even when detail recording is off.
@@ -49,7 +70,7 @@ health probes. The administrator supplies WAN addressing, forwarding,
 firewall acceptance and NAT. A successful policy stop removes the owned
 routing state while recognition continues.
 
-The daemon currently emits at most 256 leases for eligible untagged IPv4
+With one LAN, the daemon emits at most 256 leases for eligible untagged IPv4
 TCP traffic on ports 80, 443 and 853. A lease lasts at most 60 seconds
 from the daemon's first event for the flow. The key omits the client source
 port so another connection can match. Conflicting observations can suppress
@@ -66,15 +87,16 @@ new traffic. See [connection handling](ARCHITECTURE.md) for rule precedence.
 
 | Package | Direct dependencies in the [package Makefile](../openwrt/Makefile) | Installed functionality |
 | --- | --- | --- |
-| `flowloom-core` | `libbpf` | Daemon, observer, BPF object, FLR archive, settings and init service |
+| `flowloom-core` | `libbpf` | Daemon, observer, BPF object, FLR archive, interface discovery, settings and init service |
 | `flowloom-policy` | `flowloom-core`, `nftables`, `ip-full`, `iputils-ping`, `jsonfilter`, `flock` | Controller, monitor, RPC policy locking dependency, example configuration and opt-in policy service |
 | `luci-app-flowloom` | `flowloom-core`, `luci-base`, `rpcd`, `jsonfilter` | LuCI pages, rpcd backend and access controls |
 
 The OpenWrt 24.10.5 feed pulls in `libelf` through `libbpf` and `zlib`
 through `libelf`. The kernel must also support TCX and the required BPF
 features. The [rpcd ACL](../ui/root/usr/share/rpcd/acl.d/luci-app-flowloom.json)
-grants read access to status and the catalogue. Records, settings, policy
-information and configuration actions require write permission.
+grants read access to status and the catalogue. Both records methods,
+device and interface inventories, settings, policy information and
+configuration actions require write permission.
 
 ## Build choices
 

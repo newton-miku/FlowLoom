@@ -1,12 +1,13 @@
 # FlowLoom architecture
 
-FlowLoom observes connections at one LAN interface. Routing is optional.
+FlowLoom observes connections at one to four independently configured LAN
+interfaces. Routing is optional.
 Both forwarding and WAN selection run in the kernel. User space processes
 samples and updates policy without holding packets for a verdict.
 
 ## How a connection is handled
 
-1. **Count visible traffic.** Two TCX programs on the LAN interface see
+1. **Count visible traffic.** Two TCX programs on each selected LAN interface see
    client traffic before WAN source NAT and replies on their way back.
    They parse Ethernet, up to one VLAN, and IPv4 or IPv6 with a direct TCP
    or UDP header. Every path returns `TCX_NEXT`. The programs leave packet
@@ -52,6 +53,15 @@ datagrams to `flowloomd`, which owns the rule image and snapshots.
 The OpenWrt package launches them as separate procd instances under the
 same default account. The state directory uses mode `0700` and the socket
 uses `0600`. The package does not drop the daemon to a dedicated user.
+
+All selected interfaces share one set of map, sample and detail limits.
+For multiple LANs, device counters and detail filters distinguish equal
+IP addresses by the observing interface index. Learning is disabled because
+the policy lease format has no observation interface. Explicit policy
+rules remain available. OpenWrt rejects WAN and mixed links, duplicate
+choices and parent/child overlap. Bridge members and unclassified links
+can be selected individually. Independent LAN VLANs sharing a physical
+parent are eligible together.
 
 Closing the observer links detaches the programs. If the daemon restarts,
 the observer can reconnect and send finals for surviving flows. It cannot

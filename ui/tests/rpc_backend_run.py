@@ -48,6 +48,26 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     core_init.write_bytes(b'#!/bin/sh\necho "$*" >>"$MOCK_CORE_INIT_LOG"\n'
                           b'[ "$MOCK_CORE_INIT_FAIL" != 1 ]\n')
     core_init.chmod(0o755)
+    core = t / "mock core"
+    core.write_bytes(b"""#!/bin/sh
+set -eu
+case "$1" in
+    --l0-info) [ "$#" = 1 ] || exit 1; cat "$MOCK_INFO" ;;
+    --records-page)
+        [ "$#" = 3 ] && [ "$2" = --state-dir ] && [ "$3" = "$FLOWLOOM_RUNDIR" ] || exit 1
+        cat >"$MOCK_PAGE_INPUT"
+        if [ -s "$MOCK_AFTER" ]; then cp "$MOCK_AFTER" "$3/status.json"; fi
+        if [ -e "$MOCK_STOP" ]; then echo 0 >"$3/detail.request"; fi
+        cat "$MOCK_REPLY" ;;
+    *) exit 1 ;;
+esac
+""")
+    core.chmod(0o755)
+    info = t / "info"
+    page_input = t / "page_input"
+    reply = t / "reply"
+    after = t / "after"
+    stop = t / "stop"
     log = t / "policy.log"
     snapshot = t / "preview.conf"
     # Execute a copy so the source checkout stays untouched on POSIX hosts.
@@ -63,6 +83,13 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
                FLOWLOOM_POLICY_BIN=shell_path(policy),
                FLOWLOOM_POLICY_INIT=shell_path(monitor),
                FLOWLOOM_CORE_INIT=shell_path(core_init),
+               FLOWLOOM_CORE_BIN=shell_path(core),
+               FLOWLOOM_INTERFACES_BIN=shell_path(t / "absent-interfaces"),
+               MOCK_INFO=shell_path(info),
+               MOCK_PAGE_INPUT=shell_path(page_input),
+               MOCK_REPLY=shell_path(reply),
+               MOCK_AFTER=shell_path(after),
+               MOCK_STOP=shell_path(stop),
                MOCK_INIT_LOG=shell_path(monitor_log),
                MOCK_CORE_INIT_LOG=shell_path(core_log),
                MOCK_INIT_FAIL="0",
@@ -104,7 +131,10 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert set(schema) == set(contract["read"] + contract["write"])
     assert list(schema["configure"]) == contract["configure_params"]
     assert schema["configure"] == {"enabled": False, "interface": "", "profile": "",
-                                   "mode": "", "learning": False, "http": False}
+                                   "mode": "", "learning": False, "http": False, "detail_rows": ""}
+    assert list(schema["records_page"]) == contract["records_page_params"]
+    assert type(schema["records_page"]["limit"]) is int
+    assert all(type(v) is str for k, v in schema["records_page"].items() if k != "limit")
     assert all(type(schema["configure"][key]) is bool for key in ["enabled", "learning", "http"])
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
     assert schema["route"] == {"action": "", "config": ""}
@@ -142,6 +172,7 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     # Missing settings are disabled.  Explicit values remain compatible with
     # existing users and configure now applies the core service immediately.
     assert call("settings")["enabled"] is False
+    assert call("interfaces") == {"max": 1, "legacy": True}
     settings.write_text("enabled=true\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=0\n")
     assert call("settings")["enabled"] is True
     assert call("records")["rows"][0]["dst"] == "192.0.2.5"
@@ -154,9 +185,9 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
               "mode": "observe", "learning": False, "http": True}
     assert call("configure", config)["ok"] is True
     assert core_log.read_text().splitlines()[-1] == "restart"
-    assert call("settings") == config
+    assert call("settings") == dict(config, detail_rows="256", l0=None)
     original = settings.read_bytes()
-    assert original == b"enabled=1\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=1\n"
+    assert original == b"enabled=1\ninterface=br-lan\nprofile=small\nmode=observe\nlearning=0\nhttp=1\ndetail_rows=256\n"
     disabled = dict(config, enabled=False)
     assert call("configure", disabled)["ok"] is True
     assert core_log.read_text().splitlines()[-1] == "restart"
@@ -167,7 +198,10 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert call("settings")["enabled"] is True
     assert call("records")["rows"] == []
     assert not call("detail", {"seconds": 120}, expect_ok=False)["ok"]
+    restore = runtime / "detail.restore"
+    restore.write_bytes(b"synthetic\n")
     assert call("detail", {"seconds": 0})["ok"]
+    assert not restore.exists()
     assert not records.exists()  # stale snapshots can be cleared offline
     run["MOCK_CORE_INIT_FAIL"] = "0"
     records.write_bytes(snapshot_rows)
@@ -185,6 +219,130 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
         assert settings.read_bytes() == original
     assert not call("configure", {}, expect_ok=False)["ok"]
     assert settings.read_bytes() == original
+
+    # UI-first upgrades cannot turn on unsupported options. The old six
+    # fields remain valid, including after a manual setting was saved.
+    for value in (None, True, 256, "auto", "", "32768", "256\n", "256\0", "0256"):
+        assert not call("configure", dict(config, detail_rows=value), expect_ok=False)["ok"]
+        assert settings.read_bytes() == original
+    for bad in ({"max": False}, {"max": "1024"}, {"max": 1023}, {}):
+        info.write_bytes(json.dumps(bad).encode())
+        assert call("settings")["l0"] is None
+    full = {"recommended": 8192, "max": 16384, "total_kib": 4194304,
+            "available_kib": 1048576, "row_bytes": 504, "max_interfaces": 4}
+    info.write_bytes(json.dumps(full).encode())
+    fresh = ROOT / "openwrt/root/etc/config/flowloom.settings"
+    topology = t / "interfaces"
+    shutil.copyfile(SCRIPT.parent.parent / "flowloom/interfaces", topology)
+    topology.chmod(0o755)
+    run["FLOWLOOM_INTERFACES_BIN"] = shell_path(topology)
+    run["FLOWLOOM_NET"] = shell_path(t / "net")
+    run["FLOWLOOM_PROC_NET"] = shell_path(t / "proc")
+    for key in ("ip", "ubus", "uci"):
+        script = t / key
+        script.write_bytes(b"#!/bin/sh\n" + (
+            b'[ "$3" = network ] && echo "network.lan.device=br-lan" && echo "network.lan2.device=br-iot"\n'
+            if key == "uci" else b"exit 0\n"))
+        script.chmod(0o755)
+    for idx, link in enumerate(["br-lan", "br-iot", "wan"], 11):
+        dev = t / "net" / link
+        dev.mkdir(parents=True)
+        (dev / "type").write_bytes(b"1\n")
+        (dev / "ifindex").write_bytes(f"{idx}\n".encode())
+        (dev / "operstate").write_bytes(b"up\n")
+    settings.write_bytes(fresh.read_bytes())
+    fresh_status = call("settings")
+    assert not fresh_status["enabled"] and fresh_status["detail_rows"] == "auto"
+    assert fresh_status["interface_default"] is True and fresh_status["interface"] == ""
+    assert fresh_status["l0"] == full
+    listed = call("interfaces")
+    assert listed["max"] == contract["max_interfaces"] and listed["recommended"] == ["br-iot", "br-lan"]
+    assert listed["devices"][-1]["role"] == "wan" and listed["devices"][-1]["blocked"]
+    multi = dict(config, interface="br-lan,br-iot")
+    assert call("configure", multi)["ok"]
+    assert call("settings") == dict(multi, interface_default=False, detail_rows="auto", l0=full)
+    before = settings.read_bytes()
+    for change in [dict(interface="wan"), dict(interface="br-lan,br-lan"), dict(learning=True),
+                   dict(interface="invalid"), dict(interface="auto"), dict(interface="")]:
+        assert not call("configure", {**multi, **change}, expect_ok=False)["ok"]
+        assert settings.read_bytes() == before
+    info.unlink()
+    assert call("interfaces")["max"] == 1
+    assert not call("configure", multi, expect_ok=False)["ok"]
+    info.write_bytes(json.dumps(full).encode())
+    (t / "net/br-iot/ifindex").unlink()
+    assert call("configure", dict(multi, enabled=False))["ok"]  # disappearing topology cannot block stop
+    assert not call("configure", multi, expect_ok=False)["ok"]
+    for value in contract["detail_rows"]:
+        assert call("configure", dict(config, detail_rows=value))["ok"]
+        assert call("settings")["detail_rows"] == value
+        assert not (runtime / "detail.request").exists()
+    low = dict(full, recommended=256, max=256, available_kib=16384)
+    info.write_bytes(json.dumps(low).encode())
+    for same in [config, dict(config, detail_rows="16384")]:
+        assert call("configure", same)["ok"]
+        assert call("settings")["detail_rows"] == "16384"
+    result = call("configure", dict(config, detail_rows="512"), expect_ok=False)
+    assert not result["ok"] and "256" in result["message"]
+    assert call("configure", dict(config, detail_rows="auto"))["ok"]
+    assert call("configure", config)["ok"]
+    assert call("settings")["detail_rows"] == "auto"
+    assert not (runtime / "detail.request").exists()
+
+    params = {"cursor": "", "limit": 64, "scope": "all", "ids": "", "clients": "", "query": ""}
+    expired = {"ok": False, "error": "expired"}
+    denied = {"ok": False, "error": "invalid"}
+    assert call("records_page", params) == expired  # no epoch on old daemon
+    current = {"online": True, "detail_left": 60, "detail_paging": True, "detail_epoch": "test-1"}
+    for paging in (False, 1, "true", None):
+        state.write_bytes(json.dumps(dict(current, detail_paging=paging)).encode())
+        assert call("records_page", params) == expired
+    for left in [0, "60", True, -1, 604801]:
+        state.write_bytes(json.dumps(dict(current, detail_left=left)).encode())
+        assert call("records_page", params) == expired
+    state.write_bytes(json.dumps(current).encode())
+    for file in ["detail.request", "detail.processing"]:
+        (runtime / file).write_bytes(b"0\n")
+        assert call("records_page", params) == expired
+        (runtime / file).unlink()
+    run["MOCK_CORE_INIT_FAIL"] = "1"
+    assert call("records_page", params) == expired
+    run["MOCK_CORE_INIT_FAIL"] = "0"
+    assert not page_input.exists()
+    records.unlink()  # the live IPC does not depend on a legacy snapshot
+    sample = {"ok": True, "total": 300, "capacity": 512, "evicted": 4, "gap": False,
+              "rows": [{"seq": "8801", "dst": "192.0.2.5"}], "epoch": "test-1", "next": "a:1_b-c.d"}
+    reply.write_bytes(json.dumps(sample).encode())
+    assert call("records_page", params) == sample
+    assert page_input.read_bytes() == b"\n64\nall\n\n\n\n"
+    filtered = dict(params, cursor=sample["next"], scope="known", ids="1,22,333",
+                    clients="192.0.2.5@11,2001:db8::b@12", query='测试 53 "*$\\n \\r')
+    assert call("records_page", filtered) == sample
+    assert page_input.read_bytes() == "".join(f"{filtered[k]}\n" for k in contract["records_page_params"]).encode()
+    page_input.unlink()
+    for field, bad in [("cursor", "a b"), ("cursor", "x" * 161), ("limit", 0), ("limit", 65),
+                       ("limit", "64"), ("limit", True), ("scope", "mine"), ("ids", "0"),
+                       ("ids", "1,,3"), ("ids", "2,0"), ("ids", "1," * 2048 + "2"),
+                       ("clients", "example.test"), ("clients", "1" * 6145),
+                       ("query", "中" * 86), ("query", "one\ntwo"), ("query", "\r"),
+                       ("query", "test\0"), ("query", "test\t"), ("query", None)]:
+        assert call("records_page", {**params, field: bad}) == denied, field
+    assert not page_input.exists()
+    for error in ("expired", "gap"):
+        payload = {"ok": False, "error": error}
+        reply.write_bytes(json.dumps(payload).encode())
+        assert call("records_page", params) == payload
+    reply.write_bytes(json.dumps(sample).encode())
+    # A stop or a new lease racing the helper must discard the reply.
+    after.write_bytes(json.dumps(dict(current, detail_epoch="test-2")).encode())
+    assert call("records_page", params) == expired
+    after.unlink()
+    state.write_bytes(json.dumps(current).encode())
+    stop.touch()
+    assert call("records_page", params) == expired
+    stop.unlink()
+    (runtime / "detail.request").unlink()
+    records.write_bytes(snapshot_rows)
 
     for seconds in (604800, 120, 0):
         assert call("detail", {"seconds": seconds})["ok"]

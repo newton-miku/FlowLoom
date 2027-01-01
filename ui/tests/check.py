@@ -24,6 +24,8 @@ for path in required:
 contract = json.loads((ROOT / "tests/contract.json").read_text(encoding="utf-8"))
 assert contract["rpc_object"] == "flowloom"
 assert contract["detail_seconds"] == {"min": 0, "max": 604800}
+assert contract["records_page_max_rows"] == 64 and contract["records_max_rows"] == 256
+assert contract["detail_rows"] == ["auto"] + [str(2 ** n) for n in range(8, 15)]
 
 menu = json.loads((ROOT / "root/usr/share/luci/menu.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
 acl = json.loads((ROOT / "root/usr/share/rpcd/acl.d/luci-app-flowloom.json").read_text(encoding="utf-8"))
@@ -39,6 +41,7 @@ read = acl["luci-app-flowloom"]["read"]["ubus"]["flowloom"]
 write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]
 assert set(read) == set(contract["read"]), (read, contract["read"])
 assert set(write) == set(contract["write"]), (write, contract["write"])
+assert set(read) == {"status", "catalog"} and set(read).isdisjoint(write)
 
 for file_name, texts in {
     "app.js": ["require baseclass", "baseclass.extend", "render.js"],

@@ -28,8 +28,11 @@ make all          # core plus policy
 On OpenWrt, install `flowloom-core` for recognition and bounded records.
 Fresh installations leave observation disabled. The optional
 `luci-app-flowloom` package provides the local **Application Recognition** LuCI menu with
-separate dashboard, records, diagnostics and privacy pages. Select the LAN interface and a [resource profile](docs/RESOURCE_BUDGET.md)
-before enabling the observer. Details require a separate opt-in. Add
+separate dashboard, records, diagnostics and privacy pages. Review the
+recommended LANs, select up to four independent interfaces and choose a
+[resource profile](docs/RESOURCE_BUDGET.md) before enabling the observer.
+Details require a separate opt-in. See the [OpenWrt guide](docs/OPENWRT.md)
+for setup and upgrade checks. Add
 `flowloom-policy` only when application results should drive multi-WAN routing.
 The policy package is independent and can be removed while the recognition
 service continues to run.
@@ -67,6 +70,9 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 - Late application evidence can inform future connections. It cannot move an existing connection.
 - Unknown, ambiguous, shared-CDN and ECH cases remain explicit unknown results.
 - Detailed records are off by default and are bounded, local and exportable.
+  The compatibility snapshot retains up to 256 rows. On a router with
+  sufficient available memory the paged reader supports up to 16,384 rows,
+  with at most 64 rows per RPC response.
 - Rule images are validated and published atomically. Replacing a live image requires a service restart. Keep the previous image to roll back manually.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 

@@ -6,9 +6,9 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=10
+PKG_RELEASE:=11
 PKG_LICENSE:=GPL-2.0-only
-PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
+PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(wildcard $(FLOWLOOM_ROOT)/app/*.h) \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
 	$(FLOWLOOM_ROOT)/engine/build/services.flr \
 	$(wildcard $(FLOWLOOM_ROOT)/observer/*.[ch] $(FLOWLOOM_ROOT)/policy/*.[ch]) \
@@ -42,6 +42,39 @@ endef
 
 define Package/flowloom-core/conffiles
 /etc/config/flowloom.settings
+endef
+
+# An untouched old conffile can be replaced by opkg before postinst. Preserve
+# the legacy 256-row limit and explicit br-lan without copying private settings.
+define Package/flowloom-core/preinst
+#!/bin/sh
+[ -z "$${IPKG_INSTROOT:-}" ] || exit 0
+state=/var/run/flowloom
+[ ! -L "$$state" ] || exit 1
+rmdir "$$state/.legacy-rows" "$$state/.legacy-lan" 2>/dev/null || :
+if [ "$${PKG_UPGRADE:-0}" = 1 ]; then
+	umask 077
+	if ! grep -qs '^detail_rows=' /etc/config/flowloom.settings; then
+		mkdir -p "$$state/.legacy-rows" || exit 1
+	fi
+	if grep -qs '^interface=br-lan$$' /etc/config/flowloom.settings; then
+		mkdir -p "$$state/.legacy-lan" || exit 1
+	fi
+fi
+endef
+
+define Package/flowloom-core/postinst
+#!/bin/sh
+[ -z "$${IPKG_INSTROOT:-}" ] || exit 0
+settings=/etc/config/flowloom.settings
+if [ "$${PKG_UPGRADE:-0}" = 1 ] && rmdir /var/run/flowloom/.legacy-lan 2>/dev/null &&
+   grep -qs '^interface=$$' "$$settings"; then
+	[ ! -L "$$settings" ] && sed -i 's/^interface=$$/interface=br-lan/' "$$settings" || exit 1
+fi
+if [ "$${PKG_UPGRADE:-0}" = 1 ] && rmdir /var/run/flowloom/.legacy-rows 2>/dev/null &&
+   grep -qs '^detail_rows=auto$$' "$$settings"; then
+	[ ! -L "$$settings" ] && sed -i 's/^detail_rows=auto$$/detail_rows=256/' "$$settings" || exit 1
+fi
 endef
 
 define Package/flowloom-policy
@@ -79,6 +112,15 @@ define Package/luci-app-flowloom
   DEPENDS:=+flowloom-core +luci-base +rpcd +jsonfilter
 endef
 
+# rpcd discovers executable objects on startup or reload. LuCI cache
+# invalidation alone leaves the old ubus schema until the next boot.
+define Package/luci-app-flowloom/postinst
+#!/bin/sh
+if [ -z "$${IPKG_INSTROOT:-}" ] && [ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd running; then
+	/etc/init.d/rpcd reload || echo 'FlowLoom: failed to reload rpcd, check ubus list flowloom' >&2
+fi
+endef
+
 define Build/Prepare
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)
 endef
@@ -109,6 +151,8 @@ endef
 
 define Package/flowloom-core/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib/flowloom $(1)/usr/share/flowloom $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/libexec/flowloom
+	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/interfaces $(1)/usr/libexec/flowloom/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(PKG_BUILD_DIR)/flowloom-observer $(1)/usr/sbin/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/observe.bpf.o $(1)/usr/lib/flowloom/
 	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/

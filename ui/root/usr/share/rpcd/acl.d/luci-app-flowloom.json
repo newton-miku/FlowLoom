@@ -8,7 +8,7 @@
     },
     "write": {
       "ubus": {
-        "flowloom": [ "devices", "records", "settings", "policy", "configure", "detail", "route" ]
+        "flowloom": [ "devices", "interfaces", "records", "records_page", "settings", "policy", "configure", "detail", "route" ]
       }
     }
   }

@@ -47,3 +47,41 @@ Every release records the compiler, target architecture, kernel capability probe
 A hardware report must separately measure forwarding throughput, P99 LAN latency, CPU busy, memory high-water mark, hardware-offload hit rate, visible connection count, first-evidence availability, service precision, effective coverage, and event loss. No one number may be used to hide hardware-bypass traffic.
 
 The isolated test harness is intentionally separate from deployment. It uses disposable network namespaces or QEMU RAM guests and never mounts a host filesystem or uses an external NIC.
+
+## r11 OpenWrt RPC acceptance
+
+An isolated acceptance run used OpenWrt 24.10.5 x86-64 with Linux 6.6.142,
+`opkg`, `procd`, `rpcd`, `jsonfilter` and the statically built daemon in a
+512 MiB RAM-only guest. Synthetic x86-64 packages exercised the actual
+install hooks, RPC scripts, core service and synthetic network inventory.
+The observer was absent. The test confirmed automatic rpcd registration,
+migration of untouched r10 defaults, preservation of a modified conffile and
+compatibility with the old six-field configure call. The separate SDK job
+checks the target IPKs. The [service tests](../tests/openwrt/init.sh) cover
+interface conflicts and network roles. The [hook tests](../tests/openwrt/install.sh)
+exercise installation, upgrade and offline image creation.
+
+An owner-only restore checkpoint with 2,048 IPv6 rows and 253-character host
+names filled a 2,048-row ring. In each of three fresh guest boots the
+loopback HTTP reader returned 32
+contiguous pages of 64 rows with no duplicate or missing sequence, a maximum
+response of 35,973 bytes, correct IPv6 and host values, and a terminal empty
+cursor. Direct ubus also passed a reverse-order filtered read. The old monolithic
+`records` path was intentionally fed a 1,118,231-byte snapshot and timed out
+with `-32003` and zero rows. This is the regression that `records_page`
+avoids. The compatibility view still returned 256 rows.
+
+The same guest replayed 1,895 synthetic flows. Raw status, direct ubus and
+HTTP status retained all 130 service entries, 128 device entries, three
+reasons and eight gap entries. The status response was 32,431 bytes before
+transport framing and 32,468 bytes through HTTP. The status check used
+maximum-width byte counters and verified that the output stayed valid JSON.
+
+Across 96 page requests the median sampled peak RSS increase for rpcd was
+248 KiB per request. From the start of each 32-page export, the three
+observed peaks increased by 348, 352 and 356 KiB. All three oversized
+single reads timed out with a median peak increase of 7,456 KiB.
+These `smaps_rollup` samples can miss brief peaks and exclude the daemon,
+the RPC command subprocesses, web server and browser. They measure this
+fixture on x86-64 only. The [daemon page tests](../app/tests/pages.py)
+also exercise concurrent writes, overwrite detection, stop and expiry.

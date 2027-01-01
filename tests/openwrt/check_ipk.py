@@ -20,6 +20,7 @@ PACKAGES = {
 }
 EXECUTABLES = {
     "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "etc/init.d/flowloom",
+    "usr/libexec/flowloom/interfaces",
     "usr/sbin/flowloom-policy", "etc/init.d/flowloom-policy",
     "usr/libexec/flowloom/monitor", "usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices",
 }
@@ -29,7 +30,7 @@ CORE_CONFIG = "etc/config/flowloom.settings"
 POLICY_CONFIG = "etc/config/flowloom.policy"
 FILES = {
     "flowloom-core": {BPF, FLR, CORE_CONFIG, "usr/sbin/flowloomd",
-                      "usr/sbin/flowloom-observer", "etc/init.d/flowloom"},
+                      "usr/sbin/flowloom-observer", "etc/init.d/flowloom", "usr/libexec/flowloom/interfaces"},
     "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy", "usr/share/luci/menu.d/flowloom-policy.json",
                         "etc/init.d/flowloom-policy", "usr/libexec/flowloom/monitor"},
     "luci-app-flowloom": {"usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices"},
@@ -72,6 +73,10 @@ def verify(pkg, ipk, root):
         subprocess.run(["sh", ROOT / "tests/openwrt/prerm.sh"], input=script, check=True)
     else:
         assert "prerm-pkg" not in control, pkg
+        for filename in ("preinst", "postinst-pkg") if pkg == "flowloom-core" else ("postinst-pkg",):
+            mode, script = control[filename]
+            assert mode & 0o111, (filename, oct(mode))
+            (root / f"{pkg}-{filename}").write_bytes(script)
     assert ipk.name == f"{pkg}_{info['Version']}_{ARCH}.ipk", ipk
     deps = {entry.strip() for entry in info["Depends"].split(",")}
     assert deps == PACKAGES[pkg], (pkg, deps, PACKAGES[pkg])
@@ -160,6 +165,9 @@ def main():
             versions.add(verify(pkg, ipk, root))
             packages[pkg] = ipk
         assert len(versions) == 1, versions
+        subprocess.run(["sh", ROOT / "tests/openwrt/install.sh", root / "flowloom-core-preinst",
+                        root / "flowloom-core-postinst-pkg", root / "luci-app-flowloom-postinst-pkg"],
+                       check=True)
         elf_check(root)
         execute(sdk, root)
     for ipk in packages.values():

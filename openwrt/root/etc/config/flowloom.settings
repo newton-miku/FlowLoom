@@ -2,8 +2,10 @@
 # so the init script and rpcd backend can share the same file without UCI
 # quoting ambiguities.
 enabled=0
-interface=br-lan
+# Blank suggests active, independently configured LANs on first setup.
+interface=
 profile=small
 mode=observe
 learning=0
 http=0
+detail_rows=auto

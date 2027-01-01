@@ -93,26 +93,68 @@ Fresh installations use these defaults in `/etc/config/flowloom.settings`.
 
 ```text
 enabled=0
-interface=br-lan
+interface=
 profile=small
 mode=observe
 learning=0
 http=0
+detail_rows=auto
 ```
 
 Edit the plain `key=value` file directly or use **应用识别 → 采集与隐私** in
-[LuCI](../ui/README.md). The file has no UCI sections. Choose a LAN Ethernet
-device that sees both directions. `observe` samples eligible new TCP 443 and
+[LuCI](../ui/README.md). The file has no UCI sections. Choose one or more
+independently configured LAN devices that see both directions. A blank
+selection requests the active LAN recommendations at startup. On first
+setup the picker offers verified LANs and leaves observation off. If discovery
+finds no candidates or exceeds four, review the available devices manually.
+Explicit choices in the settings file use a comma-separated list such as
+`br-lan,br-iot`. Saving a selection pins those names.
+
+Discovery checks sysfs topology, logical networks, firewall zones and
+default routes. It excludes known WAN and mixed links. A bridge and a member
+overlap. An unclassified Ethernet interface or individual member can be
+selected alone. Only independent LANs can be selected together. Verify
+vendor-specific tunnels and switch layouts before enabling observation.
+Multi-LAN observation disables service learning. A scoped client filter uses
+`address@ifindex` so equal IP addresses on different links stay separate.
+
+`observe` samples eligible new TCP 443 and
 853 handshakes. Enabling `http=1` also samples TCP 80 prefixes, which can
 contain private headers and data. `count` disables application identification
 and payload sampling. UDP contributes endpoint metadata and counters only.
 
-Detailed records are off by default. The LuCI timer allows up to seven days,
-with at most 256 recent rows and no automatic archive. Export any needed CSV
+Detailed records are off by default. The LuCI timer allows up to seven days.
+`detail_rows=auto` chooses a conservative capacity from available memory,
+while fixed powers of two from 256 through 16,384 are available within the
+[live memory limit](RESOURCE_BUDGET.md). The
+legacy `records.json` view remains limited to 256 rows. Use the paged export
 before stopping capture, restarting the core or reaching expiry.
 
-OpenWrt may run init hooks during package installation or upgrade. Check the
-actual result instead of assuming that installation started the service.
+OpenWrt may run init hooks during package installation or upgrade. The package
+preserves an administrator-modified conffile, migrates an untouched old
+`br-lan`/256 default, and reloads a running rpcd after installing the LuCI
+object. A missing or malformed `detail_rows` in a legacy conffile keeps 256.
+Allow a short restart interval before checking the new methods.
+
+```sh
+flowloomd --l0-info
+/usr/libexec/flowloom/interfaces list '' 4
+# With the optional LuCI package installed
+ubus -v list flowloom
+ubus call flowloom settings
+ubus call flowloom interfaces
+```
+
+If the object is missing or the running schema omits `records_page`, verify
+that `/usr/libexec/rpcd/flowloom` is executable and run
+`/etc/init.d/rpcd reload` when rpcd is running. Check `ubus -v list flowloom`
+again. Upgrading only the UI cannot add a second observed LAN or enlarge
+an older core's detail ring. Install matching packages before changing these
+options. A normal restart discards live rows. An administrator-managed
+[single-use checkpoint](MODULES.md) can retain a live single-LAN lease
+without extending its deadline. Never recreate a stopped or expired lease.
+
+After enabling observation, check both procd and the daemon status.
 
 ```sh
 /etc/init.d/flowloom status
@@ -334,7 +376,7 @@ nested VLANs and IPv6 extension chains.
 
 The kernel evaluates explicit `rule` entries, learned services, `fallback`
 entries and then the `default` group. Put broad TCP 443 matches in `fallback`
-if application matches should win. With `mode=observe` and `learning=1`, the
+if application matches should win. With one LAN, `mode=observe` and `learning=1`, the
 daemon currently produces leases for learnable, untagged IPv4 TCP results
 on 443 and 853, plus 80 if HTTP sampling is enabled. Leases last at most
 60 seconds from first observation. A matching `service` directive can affect

@@ -37,6 +37,9 @@ stage:
 	$(if $(CONFIG_PACKAGE_flowloom-policy),$(call Package/flowloom-policy/install,$(PKG_BUILD_DIR)/policy))
 	$(call Package/luci-app-flowloom/install,$(PKG_BUILD_DIR)/ui)
 	$(file >$(TOPDIR)/prerm,$(Package/flowloom-policy/prerm))
+	$(file >$(TOPDIR)/preinst,$(Package/flowloom-core/preinst))
+	$(file >$(TOPDIR)/postinst,$(Package/flowloom-core/postinst))
+	$(file >$(TOPDIR)/luci-postinst,$(Package/luci-app-flowloom/postinst))
 EOF
 stage() {
     make --no-print-directory -C "$T" -f test.mk TOPDIR="$T" PKG_BUILD_DIR="$T/$1" \
@@ -54,10 +57,12 @@ stage() {
 export LC_ALL=C
 stage little '' m
 sh "$ROOT/tests/openwrt/prerm.sh" <"$T/prerm"
+sh "$ROOT/tests/openwrt/install.sh" "$T/preinst" "$T/postinst" "$T/luci-postinst"
 stage big y ''
 [ ! -e "$T/big/flowloom-policy" ]
 cd "$T/little"
 for exe in core/usr/sbin/flowloomd core/usr/sbin/flowloom-observer core/etc/init.d/flowloom \
+        core/usr/libexec/flowloom/interfaces \
         policy/usr/sbin/flowloom-policy policy/etc/init.d/flowloom-policy \
         policy/usr/libexec/flowloom/monitor ui/usr/libexec/rpcd/flowloom ui/usr/libexec/flowloom/devices; do
     test -x "$exe"

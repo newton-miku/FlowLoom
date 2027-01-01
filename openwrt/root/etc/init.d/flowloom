@@ -9,6 +9,7 @@ RUNDIR=/var/run/flowloom
 RULES=/usr/share/flowloom/services.flr
 OBJECT=/usr/lib/flowloom/observe.bpf.o
 SBIN=/usr/sbin
+INTERFACES=/usr/libexec/flowloom/interfaces
 
 read_setting() {
     [ -r "$CONFIG" ] || return 0
@@ -27,26 +28,44 @@ flowloom_instance() {
 }
 
 start_service() {
-    local enabled iface profile mode learning http
+    local enabled iface profile mode learning http rows info maximum
     enabled=$(read_setting enabled)
     # New installs stay inert until an administrator explicitly enables the
     # core.  Missing and malformed values are disabled as well.  Existing
     # conffiles with enabled=1/true continue to start normally.
     case "${enabled:-0}" in 1|true) ;; *) return 0 ;; esac
     [ -x "$SBIN/flowloomd" ] || return 1
-    iface=$(read_setting interface); : "${iface:=br-lan}"
+    iface=$(read_setting interface)
     profile=$(read_setting profile); : "${profile:=small}"
     mode=$(read_setting mode); : "${mode:=observe}"
     learning=$(read_setting learning)
     http=$(read_setting http)
     case "$profile" in tiny|small|medium|large) ;; *) return 1 ;; esac
     case "$mode" in observe|count) ;; *) return 1 ;; esac
-    case "$iface" in .|..|-*|*[!A-Za-z0-9_.-]*) return 1 ;; esac
-    [ "${#iface}" -le 15 ] || return 1
+    [ -x "$INTERFACES" ] || return 1
+    maximum=1
+    if info=$("$SBIN/flowloomd" --l0-info 2>/dev/null); then
+        case "$info" in *'"max_interfaces":4,'*|*'"max_interfaces":4}'*) maximum=4 ;; esac
+    else
+        info=
+    fi
+    if [ -z "$iface" ]; then
+        iface=$("$INTERFACES" recommend '' "$maximum") || return 1
+    else
+        "$INTERFACES" validate "$iface" "$maximum" || return 1
+    fi
+    case "$iface" in *,*) learning=0 ;; esac
     [ ! -L "$RUNDIR" ] && mkdir -p "$RUNDIR" && chmod 700 "$RUNDIR" || return 1
 
     set -- "$SBIN/flowloomd" --interface "$iface" --profile "$profile" --mode "$mode" \
         --rules "$RULES" --state-dir "$RUNDIR"
+    # Older cores have no capacity option. Missing or malformed settings
+    # retain the legacy bound, even after a partial package upgrade.
+    rows=$(read_setting detail_rows)
+    case "$rows" in auto|256|512|1024|2048|4096|8192|16384) ;; *) rows=256 ;; esac
+    if [ -n "$info" ]; then
+        set -- "$@" --detail-rows "$rows"
+    fi
     if [ "$mode" = observe ]; then
         case "$learning" in 1|true) set -- "$@" --learning ;; esac
         case "$http" in 1|true) set -- "$@" --http ;; esac

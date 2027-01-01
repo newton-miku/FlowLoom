@@ -1,0 +1,242 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# One topology model for discovery, settings validation and service startup.
+# No probes, address data, configuration changes, temp files or network I/O.
+set -eu
+export LC_ALL=C
+net=${FLOWLOOM_NET:-/sys/class/net}
+proc=${FLOWLOOM_PROC_NET:-/proc/net}
+action=${1:-list}
+selected=${2:-}
+maximum=${3:-4}
+case "$maximum" in 1|4) ;; *) exit 1 ;; esac
+case "$action" in
+    list|recommend) ;;
+    validate)
+        case "$selected" in ''|,*|*,|*,,*|*[!A-Za-z0-9_.,-]*) exit 1 ;; esac
+        [ "${#selected}" -le 63 ] || exit 1 ;;
+    *) exit 1 ;;
+esac
+
+safe_name() {
+    [ -n "$1" ] && [ "${#1}" -le 15 ] || return 1
+    case "$1" in .|..|auto|-*|*[!A-Za-z0-9_.-]*) return 1 ;; esac
+}
+
+links() {
+    for path in "$net/"*; do
+        [ -d "$path" ] || continue
+        name=${path##*/}
+        safe_name "$name" && [ "$name" != lo ] || continue
+        IFS= read -r type 2>/dev/null <"$path/type" || continue
+        IFS= read -r idx 2>/dev/null <"$path/ifindex" || continue
+        IFS= read -r state 2>/dev/null <"$path/operstate" || state=down
+        kind=ethernet
+        if [ -d "$path/bridge" ]; then kind=bridge
+        elif [ -d "$path/bonding" ]; then kind=bond
+        elif [ -f "$proc/vlan/$name" ]; then kind=vlan
+        elif [ -e "$path/master" ]; then kind=port
+        fi
+        printf 'dev %s %s %s %s %s\n' "$name" "$idx" "$type" "$state" "$kind"
+        for target in "$path"/lower_* "$path"/upper_* "$path"/brif/*; do
+            [ -e "$target" ] || continue
+            case "$target" in
+                "$path"/lower_*) lower=${target##*/lower_}; upper=$name ;;
+                "$path"/upper_*) lower=$name; upper=${target##*/upper_} ;;
+                *) lower=${target##*/}; upper=$name ;;
+            esac
+            if safe_name "$lower" && safe_name "$upper"; then
+                printf 'edge %s %s\n' "$upper" "$lower"
+            fi
+        done
+        if [ -r "$path/master/ifindex" ] && IFS= read -r master <"$path/master/ifindex"; then
+            printf 'master %s %s\n' "$name" "$master"
+        fi
+    done
+}
+
+networks() {
+    # jsonfilter emits one JSON object per line. Process objects separately
+    # so optional/missing fields cannot shift names onto the wrong device.
+    if command -v jsonfilter >/dev/null && command -v ubus >/dev/null; then
+        ubus -t 2 call network.interface dump 2>/dev/null |
+            jsonfilter -e '@.interface[*]' 2>/dev/null |
+            while IFS= read -r entry; do
+                names=$(printf '%s' "$entry" | jsonfilter -e '@.interface' -e '@.device' -e '@.l3_device' 2>/dev/null || :)
+                set -f
+                set -- $names
+                [ "$#" -ge 2 ] && [ "$#" -le 3 ] || continue
+                case "$1" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+                logical=$1
+                shift
+                for name do
+                    safe_name "$name" && printf 'logical %s %s\n' "$logical" "$name"
+                done
+            done || :
+    fi
+    # Restrict UCI output to zone names/networks and explicitly assigned
+    # devices. Do not send the complete UCI dump into the RPC response.
+    uci -q show firewall 2>/dev/null |
+        awk -F "[.=]" '/^firewall\.[^.=]+\.(name|network|device)=/ {
+            s=$0; sub(/^[^=]+=/,"",s); gsub(/\047/,"",s)
+            print "zone",$2,$3,s
+        }' || :
+    uci -q show network 2>/dev/null |
+        awk -F "[.=]" '/^network\.[a-zA-Z0-9_-]+\.device=/ {
+            s=$0; sub(/^[^=]+=/,"",s); gsub(/\047/,"",s)
+            print "logical",$2,s
+        }' || :
+    if [ -r "$proc/route" ]; then
+        awk '$2=="00000000" && $8=="00000000" && $4 ~ /[13579bBdDfF]$/ { print "wan",$1 }' "$proc/route"
+    fi
+    if [ -r "$proc/ipv6_route" ]; then
+        awk '$1~/^0+$/ && $2=="00" && $9 ~ /[13579bBdDfF]$/ { print "wan",$10 }' "$proc/ipv6_route"
+    fi
+    # Multi-WAN installs can keep default routes outside the main table.
+    for family in -4 -6; do
+        ip "$family" route show table all 2>/dev/null |
+            awk '$1=="default" { for(i=2;i<NF;i++) if ($i=="dev") print "wan",$(i+1) }' || :
+    done
+}
+
+{ links; networks; printf 'done\n'; } |
+awk -v action="$action" -v selected="$selected" -v maximum="$maximum" '
+function valid(d) {
+    return d ~ /^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$/ && length(d)<=15 && d!="." && d!=".." && d!="auto"
+}
+function edge(a,b) {
+    if (valid(a) && valid(b) && a!=b) path[a,b]=1
+}
+function quoted(s) { return "\"" s "\"" }
+function append(s,v) { return (s=="" ? "" : s ",") v }
+function conflict(a,b) {
+    return (a==b || ((a,b) in path) || ((b,a) in path) || !independent[a] || !independent[b])
+}
+function external(net) { return (net~/^(wan|wwan|vpn|modem|lte|pppoe)/ || outside[net]) }
+function classify(d,net) {
+    if (!valid(d) || !(d in idx)) return
+    if (!((d,net) in mapped)) {
+        mapped[d,net]=1
+        networks[d]=append(networks[d],quoted(net))
+    }
+    if (external(net)) wan[d]=1
+    if (net ~ /^lan([0-9_-]|$)/ || inside[net]) { lan[d]=1; assigned[d]=1 }
+}
+$1=="dev" && NF==6 && valid($2) && $3~/^[1-9][0-9]*$/ {
+    if (++total>96 || ($3 in device)) { invalid=1; exit }
+    d=$2; all[total]=d; idx[d]=$3; device[$3]=d
+    if ($4=="1") visible[d]=1
+    if ($5=="up") up[d]=1
+    if (d~/^(wan|wwan|vpn|modem|lte|pppoe)/) wan[d]=1
+    kind[d]=$6
+}
+$1=="edge" && NF==3 { edge($2,$3) }
+$1=="master" && NF==3 { master[$2]=$3 }
+$1=="wan" && valid($2) { wan[$2]=1 }
+$1=="logical" && NF==3 && $2~/^[a-zA-Z0-9_-]+$/ && valid($3) {
+    if (!(($2,$3) in seen)) { logical[++count]=$2; name[count]=$3; seen[$2,$3]=1 }
+}
+$1=="zone" && $3=="name" { zone[$2]=$4 }
+$1=="zone" && $3=="network" { for(i=4;i<=NF;i++) zoneNet[$2,$i]=1 }
+$1=="zone" && $3=="device" { for(i=4;i<=NF;i++) if (valid($i)) zoneDev[$2,$i]=1 }
+$1=="done" { done=1 }
+END {
+    if (!done || invalid) exit 1
+    for (pair in zoneNet) {
+        split(pair,a,SUBSEP)
+        if (zone[a[1]]=="lan") inside[a[2]]=1
+        if (zone[a[1]]=="wan") outside[a[2]]=1
+    }
+    for (pair in zoneDev) {
+        split(pair,a,SUBSEP)
+        if (zone[a[1]]=="wan") wan[a[2]]=1
+    }
+    for (i=1;i<=count;i++) if (wan[name[i]]) outside[logical[i]]=1
+    for (i=1;i<=count;i++) classify(name[i],logical[i])
+    for (d in master) edge(device[master[d]],d)
+    # Some VLAN drivers expose only the parent name, even without lower_*.
+    for (i=1;i<=total;i++) {
+        d=all[i]; base=d
+        if (sub(/\.[0-9]+$/,"",base) && (base in idx)) {
+            edge(d,base)
+            if (kind[d]=="ethernet") kind[d]="vlan"
+        }
+    }
+    # Ancestor/descendant conflicts only. Two independent VLANs sharing a
+    # lower Ethernet link can legitimately be observed at the same time.
+    for (k=1;k<=total;k++) {
+        middle=all[k]
+        for (i=1;i<=total;i++) if ((all[i],middle) in path)
+            for (j=1;j<=total;j++) if ((middle,all[j]) in path) path[all[i],all[j]]=1
+    }
+    # A WAN member is unsafe even if its bridge is named LAN. Check direct
+    # WAN evidence before propagating roles down to shared DSA/VLAN parents.
+    for (i=1;i<=total;i++) {
+        d=all[i]
+        if (kind[d]!="bridge" && kind[d]!="bond") continue
+        for (j=1;j<=total;j++) if ((d,all[j]) in path && wan[all[j]]) wan[d]=1
+    }
+    for (i=1;i<=total;i++) {
+        d=all[i]
+        for (j=1;j<=total;j++) if ((d,all[j]) in path) {
+            if (lan[d]) lan[all[j]]=1
+            if (wan[d]) wan[all[j]]=1
+            if (visible[all[j]]) members[d]=append(members[d],quoted(all[j]))
+        }
+    }
+    for (i=1;i<=total;i++) {
+        d=all[i]
+        if (!visible[d]) continue
+        role[d]=wan[d] ? (lan[d] ? "mixed" : "wan") : (lan[d] ? "lan" : "unknown")
+        if (role[d]=="mixed") blocked[d]="同时承载内外网"
+        else if (role[d]=="wan") blocked[d]="外网接口"
+        else if ((d,d) in path) blocked[d]="接口拓扑异常"
+        if (role[d]!="lan" || !assigned[d] || blocked[d]!="") continue
+        covered=0
+        for (j=1;j<=total;j++) if ((all[j],d) in path &&
+            (assigned[all[j]] || kind[all[j]]=="bridge" || kind[all[j]]=="bond")) covered=1
+        if (!covered) {
+            independent[d]=1
+            if (up[d]) choice[++n]=d
+        }
+    }
+    if (n>maximum) warning="已确认的内网接口超过数量上限，请手动选择"
+    else if (!n) warning="无法确认可用的内网接口，请手动选择"
+    if (warning=="") for (i=1;i<=n;i++) {
+        recommended=append(recommended,quoted(choice[i]))
+        names=append(names,choice[i])
+    }
+    if (action=="recommend") {
+        if (names=="") exit 1
+        print names
+        exit 0
+    }
+    if (action=="validate") {
+        n=split(selected,pick,",")
+        if (!n || n>maximum) exit 1
+        for (i=1;i<=n;i++) {
+            d=pick[i]
+            if (!visible[d] || blocked[d]!="") exit 1
+            for (j=1;j<i;j++) if (conflict(d,pick[j])) exit 1
+        }
+        exit 0
+    }
+    printf "{\"max\":%d,\"devices\":[",maximum
+    sep=""
+    for (i=1;i<=total;i++) {
+        d=all[i]
+        if (!visible[d]) continue
+        printf "%s{\"name\":\"%s\",\"ifindex\":%d,\"kind\":\"%s\",\"role\":\"%s\",\"up\":%s,",sep,d,idx[d],kind[d],role[d],(up[d]?"true":"false")
+        printf "\"networks\":[%s],\"members\":[%s],\"blocked\":\"%s\",\"single_only\":%s}",networks[d],members[d],blocked[d],(independent[d]?"false":"true")
+        sep=","
+    }
+    printf "],\"recommended\":[%s],\"warning\":\"%s\",\"conflicts\":[",recommended,warning
+    sep=""
+    for (i=1;i<=total;i++) if (visible[all[i]] && blocked[all[i]]=="")
+        for (j=i+1;j<=total;j++) if (visible[all[j]] && blocked[all[j]]=="" &&
+            (((all[i],all[j]) in path) || ((all[j],all[i]) in path))) {
+            printf "%s[\"%s\",\"%s\"]",sep,all[i],all[j]
+            sep=","
+        }
+    print "]}"
+}'

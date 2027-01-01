@@ -10,17 +10,25 @@ empty() { printf '{"devices":[]}\n'; exit 0; }
 [ -f "$map" ] && [ ! -L "$map" ] || empty
 # Keep one inode open across atomic daemon restarts.
 exec 3<"$map"
-read -r tag epoch iface extra <&3 || empty
-[ "$tag" = run ] && [ -z "$extra" ] && [ "${#iface}" -le 15 ] || empty
+read -r tag epoch interfaces extra <&3 || empty
+[ "$tag" = run ] && [ -z "$extra" ] && [ "${#interfaces}" -le 63 ] || empty
 case "$epoch" in ''|*[!0-9-]*) empty ;; esac
-case "$iface" in ''|.|..|-*|*[!a-zA-Z0-9_.-]*) empty ;; esac
+case "$interfaces" in ''|,*|*,|*,,*|*[!a-zA-Z0-9_.,-]*) empty ;; esac
+orig=$IFS
+IFS=,
+set -- $interfaces
+IFS=$orig
+[ "$#" -le 4 ] || empty
+seen=,
+for iface do
+    case "$iface" in .|..|auto|-*) empty ;; esac
+    [ "${#iface}" -le 15 ] || empty
+    case "$seen" in *",$iface,"*) empty ;; esac
+    seen="$seen$iface,"
+done
 
-# One stream for the whole inventory. Per-radio calls only, never per client.
-{
-    cat <&3
-    printf '@leases\n'
-    if [ -r "$leases" ]; then cat "$leases" || :; fi
-    printf '\n@neigh\n'
+inventory() {
+    printf '\n@neigh %s %s\n' "$idx" "$iface"
     ip neigh show dev "$iface" 2>/dev/null || :
     printf '@fdb\n'
     bridge fdb show br "$iface" 2>/dev/null || :
@@ -45,10 +53,25 @@ case "$iface" in ''|.|..|-*|*[!a-zA-Z0-9_.-]*) empty ;; esac
             esac
         fi
     done
+}
+
+# One stream for the whole inventory. Per-link calls only, never per client.
+{
+    cat <&3
+    printf '@leases\n'
+    if [ -r "$leases" ]; then cat "$leases" || :; fi
+    for iface do
+        idx=0
+        if [ "$#" -gt 1 ]; then
+            IFS= read -r idx 2>/dev/null <"$net/$iface/ifindex" || continue
+            case "$idx" in ''|0*|*[!0-9]*) continue ;; esac
+        fi
+        inventory
+    done
     printf '@labels\n'
     # Optional, read only user-assigned labels, never policies or history.
     uci -q show mwrt_behav 2>/dev/null | grep -E '^mwrt_behav\.@dev\[[0-9]+\]\.(mac|icon|cname|name)=' || :
-} | awk -v epoch="$epoch" -v lan="$iface" -v now="$(date +%s)" '
+} | awk -v epoch="$epoch" -v interfaces="$interfaces" -v multiple="$#" -v now="$(date +%s)" '
 function quote(s,    i,c,r) {
     r = "\""
     for (i = 1; i <= length(s); ++i) {
@@ -64,6 +87,7 @@ function unicast(m) {
 function positive(v) { return v+0>0 && v+0<=1000000 ? v+0 : "null" }
 BEGIN {
     mode="clients"
+    multi=multiple>1
     types["phone"]="手机"; types["tablet"]="平板"; types["pc"]="电脑"
     types["laptop"]="笔记本"; types["tv"]="电视"; types["game"]="游戏机"
     types["speaker"]="音箱"; types["printer"]="打印机"; types["camera"]="摄像头"
@@ -72,28 +96,37 @@ BEGIN {
 }
 $1 ~ /^@/ {
     mode=substr($1,2)
+    if (mode=="neigh") {
+        idx=$2; lan=$3
+        if (idx in names) names[idx]=""
+        else names[idx]=lan
+    }
     if (mode=="radio") { dev=$2; wifi[dev]=1; sta="" }
     if (mode=="port") { wired[$2]=1; speed[$2]=$3 }
     next
 }
-mode=="clients" && NF==2 && $1~/^device-[0-9]+$/ && $2~/^[0-9A-Fa-f:.]+$/ {
-    ip=tolower($2); addr[++n]=ip; client[ip]=$1; next
+mode=="clients" && $1~/^device-[0-9]+$/ && $2~/^[0-9A-Fa-f:.]+$/ {
+    if (multi ? (NF!=3 || $3!~/^[1-9][0-9]*$/ || $3>4294967295) : NF!=2) next
+    idx=multi ? $3 : 0; ip=tolower($2)
+    addr[++n]=ip; scope[n]=idx; client[idx,ip]=$1; next
 }
 mode=="leases" && NF>=4 && $1~/^[0-9]+$/ && ($1==0 || $1>now) {
     mac=tolower($2); ip=tolower($3)
     if (!unicast(mac)) next
-    if (ip in client) lease[ip]=mac
+    # A DHCP lease has no interface. In multi-LAN mode a matching IP alone
+    # is ambiguous, but the name can still corroborate a known neighbour MAC.
+    if (!multi && ((0,ip) in client)) lease[ip]=mac
     if ($4!="*" && $4!="-" && length($4)<=253 && $4~/^[[:alnum:]_.-]+$/) host[mac]=$4
     next
 }
-mode=="neigh" && (tolower($1) in client) && $NF!~/^(FAILED|INCOMPLETE)$/ {
+mode=="neigh" && ((idx,tolower($1)) in client) && $NF!~/^(FAILED|INCOMPLETE)$/ {
     ip=tolower($1)
     if ($2=="dev" && $3!=lan) next
-    for (i=2; i<NF; i++) if ($i=="lladdr" && unicast(tolower($(i+1)))) neighbor[ip]=tolower($(i+1))
+    for (i=2; i<NF; i++) if ($i=="lladdr" && unicast(tolower($(i+1)))) neighbor[idx,ip]=tolower($(i+1))
     next
 }
 mode=="fdb" && $2=="dev" && $0!~/ (permanent|self)( |$)/ {
-    for (i=4; i<NF; i++) if ($i=="master" && $(i+1)==lan) fdb[tolower($1)]=$3
+    for (i=4; i<NF; i++) if ($i=="master" && $(i+1)==lan) fdb[idx,tolower($1)]=$3
     next
 }
 mode=="radio" {
@@ -105,7 +138,7 @@ mode=="radio" {
             if (f>=5.925 && f<=7.125) band[dev]="6"
         }
     } else if (unicast(tolower($1))) {
-        sta=tolower($1); radio[sta]=dev
+        sta=idx SUBSEP tolower($1); radio[sta]=dev
         if ($3=="dBm" && $2+0<0 && $2+0>=-127) signal[sta]=$2+0
     } else if (sta!="" && $3~/^MBit\/s/ && $2~/^[0-9.]+$/) {
         if ($1=="TX:") tx[sta]=$2
@@ -127,19 +160,31 @@ END {
     # epoch alone protects against a restart, while the interface prevents a
     # delayed response from br-lan being attached to a later configuration
     # that observes another bridge or VLAN.
-    printf "{\"device_epoch\":%s,\"interface\":%s,\"devices\":[", quote(epoch), quote(lan)
+    printf "{\"device_epoch\":%s,\"interface\":%s,", quote(epoch), quote(interfaces)
+    if (multi) {
+        printf "\"interfaces\":{"
+        sep=""
+        for (idx in names) if (names[idx]!="") {
+            printf "%s%s:%s",sep,quote(idx),quote(names[idx]); sep=","
+        }
+        printf "},"
+    }
+    printf "\"devices\":["
     for (j=1; j<=n; j++) {
-        ip=addr[j]; mac=neighbor[ip] ? neighbor[ip] : lease[ip]
+        idx=scope[j]; lan=names[idx]; ip=addr[j]
+        mac=lan!="" && neighbor[idx,ip] ? neighbor[idx,ip] : lease[ip]
         # Never attach the previous DHCP name to a new neighbour on this IP.
         id=override[mac]
-        port=radio[mac] ? radio[mac] : fdb[mac]
+        sta=idx SUBSEP mac
+        port=radio[sta] ? radio[sta] : fdb[sta]
         if (!port && (lan in wired)) port=lan
         link=wifi[port] ? "wireless" : (wired[port] ? "wired" : "unknown")
         priv=mac=="" ? "null" : (substr(mac,2,1)~/[26ae]/ ? "true" : "false")
-        printf "%s{\"client\":%s,\"ip\":%s,\"mac\":%s,\"private_mac\":%s", (j>1?",":""),quote(client[ip]),quote(ip),quote(mac),priv
+        printf "%s{\"client\":%s,\"ip\":%s,\"mac\":%s,\"private_mac\":%s", (j>1?",":""),quote(client[idx,ip]),quote(ip),quote(mac),priv
+        if (multi) printf ",\"ifindex\":%s,\"observer\":%s",idx,quote(lan)
         printf ",\"hostname\":%s,\"alias\":%s,\"kind\":%s",quote(host[mac]),quote(alias[id]),quote(kind[id])
         printf ",\"link_kind\":%s,\"iface\":%s,\"band\":%s",quote(link),quote(port),quote(band[port])
-        printf ",\"rssi_dbm\":%s,\"link_rate_mbps\":%s,\"rx_mbps\":%s}",(signal[mac]?signal[mac]:"null"),positive(wired[port]?speed[port]:tx[mac]),positive(rx[mac])
+        printf ",\"rssi_dbm\":%s,\"link_rate_mbps\":%s,\"rx_mbps\":%s}",(signal[sta]?signal[sta]:"null"),positive(wired[port]?speed[port]:tx[sta]),positive(rx[sta])
     }
     print "]}"
 }'

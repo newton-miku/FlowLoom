@@ -29,9 +29,42 @@ file that can be opened. It does not reserve that much RAM at startup.
 `count` mode disables handshake copies, application identification and the
 daemon sample pool. The live observer still needs its links, maps, ring
 and delivery cache. In either mode the detail timer controls a rolling
-window of up to 256 rows. A seven-day timer can therefore overwrite earlier
-rows long before it expires. Expiry clears the rows and leaves aggregate
-service and reason totals available.
+window whose default capacity is selected by the L0 plan. The compatibility
+`records.json` view is always capped at 256 rows. A seven-day timer can
+therefore overwrite earlier rows long before it expires. Expiry clears the
+rows and leaves aggregate service and reason totals available.
+
+## L0 detail plan
+
+The daemon checks Linux `MemTotal` and `MemAvailable` at startup and again
+when recording starts. It chooses the highest tier for which both conditions
+hold. This choice is independent of the configured flow profile.
+
+| MemTotal at least | MemAvailable at least | Recommended rows | Maximum rows |
+| ---: | ---: | ---: | ---: |
+| Any valid total | 32 MiB | 256 | 512 |
+| 192 MiB | 48 MiB | 512 | 1,024 |
+| 384 MiB | 96 MiB | 1,024 | 2,048 |
+| 768 MiB | 192 MiB | 2,048 | 4,096 |
+| 1.5 GiB | 384 MiB | 4,096 | 8,192 |
+| 3 GiB | 768 MiB | 8,192 | 16,384 |
+| 6 GiB | 1.5 GiB | 16,384 | 16,384 |
+
+Below 32 MiB available memory or without a valid reading, the recommendation
+and maximum are both 256. A valid reading below 8 MiB prevents a new lease and
+ends an existing lease on the next 30-second check. The daemon releases the
+rows and reports `detail_error=memory`. Fixed selections are capped at the
+current maximum. On allocation failure the daemon halves the request down
+to 256. A smaller successful allocation reports `detail_error=reduced`.
+Recording is disabled if no allocation succeeds. These checks cannot
+guarantee headroom when another process starts allocating memory.
+
+Check `flowloomd --l0-info` for the live recommendation, maximum and row size.
+On the tested x86-64 build each row occupies 504 bytes. The raw array costs
+126, 252, 504, 1,008, 2,016, 4,032 or 8,064 KiB for successive powers of two
+from 256 through 16,384. Recording allocates it on demand. A filled array
+already contributes to daemon RSS. The compatibility snapshot, allocator,
+temporary files and RPC readers have separate costs.
 
 ## Measured on Linux 6.6.142
 
@@ -46,6 +79,17 @@ than there were sample slots, then sent twice the configured flow count
 as synthetic final events. All four runs filled the detail window and
 reported two excess sample requests. The table reports resident memory
 after this load. The observed high-water marks matched those RSS readings.
+
+### Automatic detail capacity in r11
+
+| Profile | Guest RAM / Linux MemTotal | Final events | Rows | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| tiny | 128 MiB / 94,664 KiB | 2,048 | 256 | 652 KiB | 1,548 KiB | 269,784 |
+| small | 256 MiB / 223,492 KiB | 8,192 | 512 | 1,628 KiB | 1,752 KiB | 810,456 |
+| medium | 512 MiB / 481,156 KiB | 16,384 | 1,024 | 3,004 KiB | 2,120 KiB | 1,531,352 |
+| large | 1 GiB / 996,484 KiB | 131,072 | 2,048 | 14,604 KiB | 6,604 KiB | 11,623,896 |
+
+### Historical fixed 256-row baseline at `b9e041b`
 
 | Profile | Guest RAM / Linux MemTotal | Final events | Daemon RSS | Observer RSS | BPF map `memlock` in bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -71,6 +115,7 @@ harness](../app/tests/memory.py) with the privileges needed for TCX.
 make -C app all
 make -C observer all bpf
 sudo python3 -B app/tests/memory.py --observer --profile tiny
+sudo python3 -B app/tests/memory.py --observer --profile tiny --detail-rows auto
 ```
 
 Omit `--profile tiny` to run all profiles on the same host. To match the
@@ -88,7 +133,8 @@ file-descriptor total has a different scope from the table above.
 
 ## Choosing a profile on a router
 
-The measurements above use the core and version 2 catalogue at `b9e041b`.
+The two tables use the same version 2 catalogue. Profile limits,
+software revisions and available memory all affect the measured RSS.
 The live `stats.dropped` field counts observation events. It includes
 `health.limited`, `health.table_full`, `stats.rejected` and other observer
 losses such as ring-buffer and local delivery failures. It cannot establish

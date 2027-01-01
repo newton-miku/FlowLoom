@@ -3,6 +3,7 @@
 # Source the exact rc.common entry points with an isolated procd recorder.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+sh "$ROOT/tests/openwrt/interfaces.sh"
 PKG=$ROOT/openwrt/root
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -31,6 +32,20 @@ procd_running() {
     RULES="$T/services.flr"
     mkdir -p "$SBIN"
     cp "$PKG/etc/config/flowloom.settings" "$CONFIG"
+    INTERFACES="$T/interfaces"
+    cp "$PKG/usr/libexec/flowloom/interfaces" "$INTERFACES"
+    chmod +x "$INTERFACES"
+    export FLOWLOOM_NET="$T/net" FLOWLOOM_PROC_NET="$T/proc" PATH="$SBIN:$PATH"
+    for name in uci ubus ip; do echo '#!/bin/sh' >"$SBIN/$name"; chmod +x "$SBIN/$name"; done
+    echo 'echo "network.lan.device=br-lan"' >>"$SBIN/uci"
+    for name in br-lan lan.5 br-iot; do
+        mkdir -p "$T/net/$name"
+        echo 1 >"$T/net/$name/type"
+        echo up >"$T/net/$name/operstate"
+    done
+    echo 11 >"$T/net/br-lan/ifindex"
+    echo 12 >"$T/net/lan.5/ifindex"
+    echo 13 >"$T/net/br-iot/ifindex"
     : >"$TRACE"
     : >"$OBJECT"
     for name in flowloomd flowloom-observer; do
@@ -72,8 +87,22 @@ procd_running() {
         expect "$observer"
     done
     : >"$TRACE"
+    printf 'enabled=1\ninterface=br-lan,br-iot\n' >"$CONFIG"
+    if start_service; then fail "allowed old core multiple interfaces"; fi
+    echo 'echo "network.lan2.device=br-iot"' >>"$SBIN/uci"
+    echo "echo '{\"max_interfaces\":4,\"max\":512}'" >>"$SBIN/flowloomd"
+    for value in missing auto 1024 invalid; do
+        : >"$TRACE"
+        printf 'enabled=1\ninterface=\nlearning=1\nhttp=1\n' >"$CONFIG"
+        if [ "$value" != missing ]; then echo "detail_rows=$value" >>"$CONFIG"; fi
+        case "$value" in invalid|missing) value=256 ;; esac
+        start_service
+        expect "$SBIN/flowloomd|--interface|br-iot,br-lan|--profile|small|--mode|observe|--rules|$RULES|--state-dir|$RUNDIR|--detail-rows|$value|--http|--policy"
+        expect "$SBIN/flowloom-observer|--object|$OBJECT|--interface|br-iot,br-lan|--socket|$RUNDIR/events.sock|--profile|small|--mode|observe|--http"
+    done
+    : >"$TRACE"
     for setting in 'interface=--rules' 'interface=br lan' 'interface=eth0/1' 'interface=0123456789abcdef' \
-                   'interface=..' 'profile=maximum' 'mode=all'; do
+                   'interface=..' 'interface=auto' 'interface=br-lan,br-lan' 'profile=maximum' 'mode=all'; do
         printf 'enabled=1\n%s\n' "$setting" >"$CONFIG"
         if start_service; then fail "accepted $setting"; fi
     done
