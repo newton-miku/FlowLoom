@@ -1861,11 +1861,23 @@
     }) : [];
     var extra = ports.map(function (port) {
       var traffic = M.bytePair(port);
-      return '<div><b>' + esc(port.name) + '</b><span>下载 ' + trafficValue(traffic && traffic.down) +
+      var source = port.source === 'switch' ? '交换芯片' : port.source === 'netdev' ? '系统接口' : '';
+      var detail = [source, port.active === false && '当前未采样'].filter(Boolean).join(' · ');
+      return '<div><span><b title="' + esc(port.name) + '">' + esc(port.name) + '</b>' +
+        esc(detail) + '</span><span>下载 ' + trafficValue(traffic && traffic.down) +
         '</span><span>上传 ' + trafficValue(traffic && traffic.up) + '</span></div>';
     }).join('');
+    var cumulative = pair && M.bytePair(w, 'since_');
+    if (cumulative) {
+      // since_hm carries no date. Do not imply it is today's start time.
+      var start = w.since && w.since === w.day_since ? '今日 ' + clock(w.since_hm) :
+        w.since && w.since < w.day_since ? '早于今日' : '';
+      extra += '<div><span><b>本次采样累计</b>' + esc(start) + '</span><span>下载 ' +
+        trafficValue(cumulative.down) + '</span><span>上传 ' + trafficValue(cumulative.up) + '</span></div>';
+    }
     var detail = '<div class="fl-wan-rows">' + extra + '</div>' +
-      '<p>按路由器当地时间统计外网端口，可能包含硬件加速流量。独立参考，不计入应用流量和识别率。</p>';
+      '<p>按路由器当地时间统计外网端口，可能包含硬件加速流量。独立参考，不计入应用流量和识别率。' +
+      (w.degraded ? '部分数据来自系统接口计数，可能遗漏硬件转发流量。' : '') + '</p>';
     var values = [['合计', 'total'], ['下载', 'down'], ['上传', 'up']].map(function (row) {
       return '<span class="fl-wan-number ' + row[1] + '">' + row[0] +
         '<b>' + (loading ? skeleton() : trafficValue(pair ? pair[row[1]] : null)) + '</b></span>';

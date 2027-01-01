@@ -248,9 +248,11 @@
     };
     data.wan_status = { supported: true, available: true, running: true, partial: true, degraded: false,
       day: '2027-01-01', day_since_hm: '09:45', last_hm: '11:49', gaps: 0,
+      day_since: 1798767900, since: 1798767900, since_hm: '09:45',
+      since_up_bytes: '7789067428', since_down_bytes: '35309774280',
       up_bytes: '7789067428', down_bytes: '35309774280', ports: [
-        { name: 'wan', up_bytes: '3000000000', down_bytes: '20200000000' },
-        { name: 'lan4', up_bytes: '4789067428', down_bytes: '15109774280' }
+        { name: 'wan', source: 'switch', active: true, up_bytes: '3000000000', down_bytes: '20200000000' },
+        { name: 'lan4', source: 'switch', active: true, up_bytes: '4789067428', down_bytes: '15109774280' }
       ] };
     data.status.dns = { enabled: true, window_ms: 3000, requests: 1251, responses: 1227, matched: 1215,
       timeout: 30, ambiguous: 2, filtered: 4, malformed: 1, unmatched: 7 };

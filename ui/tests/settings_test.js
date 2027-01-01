@@ -394,7 +394,10 @@ async function dnsAndWan() {
     reads.push('wan_status');
     return { supported: true, available: true, running: true,
       day: '2027-01-01', day_since_hm: '09:45', last_hm: '11:45', degraded: true, partial: true, gaps: 3,
-      up_bytes: '1048576', down_bytes: '1048576', ports: [{ name: 'wan0', up_bytes: '1048576', down_bytes: '1048576' }] };
+      since: 100, day_since: 1000, since_hm: '17:42', since_up_bytes: '3145728', since_down_bytes: '3145728',
+      up_bytes: '1048576', down_bytes: '1048576', ports: [
+        { name: 'wan0', source: 'netdev', active: false, up_bytes: '1048576', down_bytes: '1048576' }
+      ] };
   };
   await flush();
   await app.action('refresh');
@@ -405,6 +408,11 @@ async function dnsAndWan() {
   assert.match(root.innerHTML, /2\.0 MiB/);
   assert.match(root.innerHTML, /非完整日 · 中断 3 次 · 计量降级/);
   assert.match(root.innerHTML, /wan0/);
+  assert.match(root.innerHTML, /系统接口 · 当前未采样/);
+  assert.match(root.innerHTML, /本次采样累计/);
+  assert.match(root.innerHTML, /早于今日/);
+  assert.doesNotMatch(root.innerHTML, /今日 17:42/);
+  assert.match(root.innerHTML, /3\.0 MiB/);
   reads.length = 0;
   await app.refresh();
   assert.deepEqual(reads, []);
