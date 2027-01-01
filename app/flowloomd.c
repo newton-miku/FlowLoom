@@ -93,6 +93,8 @@ struct state {
     int restored_detail;
     char device_epoch[40];
     struct fl_rules rules;
+    u64 rules_generation;
+    const char *reload_error;
     struct flow *flows;
     struct sample *samples;
     struct tally *services, total;
@@ -113,6 +115,8 @@ struct state {
 static volatile sig_atomic_t stopping;
 static void interrupted(int sig) { (void)sig; stopping = 1; }
 #ifndef _WIN32
+static volatile sig_atomic_t reload_requested;
+static void request_reload(int sig) { (void)sig; reload_requested = 1; }
 static u64 monotonic_ns(void)
 {
     struct timespec t;
@@ -659,10 +663,10 @@ static void status(FILE *out, const struct state *s)
     json(out, s->iface);
     fprintf(out, ",\"profile\":\"%s\",\"uptime\":%llu,\"age\":%llu,\"detail_left\":%u,"
                  "\"learning\":%s,\"capabilities\":{\"policy\":%s},"
-                 "\"rules\":{\"version\":%u,\"count\":%u},",
+                 "\"rules\":{\"version\":%u,\"count\":%u,\"generation\":%llu,\"reload_error\":\"%s\"},",
             s->profile->name, s->now - s->started, s->healthy ? s->now - s->heartbeat : 0,
             remaining(s), BOOL(s->learning && s->observe), BOOL(s->policy),
-            s->rules.version, s->rules.rule_count);
+            s->rules.version, s->rules.rule_count, s->rules_generation, s->reload_error);
     rates(out, s);
     fprintf(out, "\"detail_capacity\":%u,\"detail_count\":%u,\"detail_paging\":%s,"
                  "\"detail_epoch\":\"%s\",\"detail_error\":\"%s\",",
@@ -769,7 +773,70 @@ static int replay(struct state *s)
     return snapshot(s) && ok;
 }
 
+/* All update profiles must accept the same image. A bare DIDX used for
+ * development has no catalogue and is never an installable rule image. */
+static int open_update(struct fl_rules *rules, const char *path)
+{
+    if (!fl_rules_open(rules, path, 1u << 20)) return 0;
+    if (rules->count && rules->version <= INT32_MAX) return 1;
+    fl_rules_close(rules);
+    return 0;
+}
+
+static int compatible_catalog(const struct fl_rules *a, const struct fl_rules *b)
+{
+    if (!a->count || a->count != b->count) return 0;
+    for (unsigned i = 0; i < a->count; ++i) {
+        struct fl_service first, second;
+        if (!fl_service_at(a, i, &first) || !fl_service_at(b, i, &second) ||
+            first.service_id != second.service_id || first.learnable != second.learnable ||
+            strcmp(first.service, second.service) || strcmp(first.category, second.category))
+            return 0;
+    }
+    return 1;
+}
+
+static int check_rules(const char *path, const char *reference)
+{
+    struct fl_rules candidate = {0}, current = {0};
+    int ok = open_update(&candidate, path);
+    if (ok && reference)
+        ok = open_update(&current, reference) && compatible_catalog(&current, &candidate);
+    if (ok) {
+        printf("{\"valid\":true,\"version\":%u,\"services\":%u,\"count\":%u,\"bytes\":%u}\n",
+               candidate.version, candidate.count, candidate.rule_count, (unsigned)candidate.file.size);
+    } else puts("{\"valid\":false}");
+    fl_rules_close(&current);
+    fl_rules_close(&candidate);
+    return ok ? 0 : 1;
+}
+
 #ifndef _WIN32
+/* The event loop is the only reader. Switch between messages, after fully
+ * validating the new immutable inode. Existing service indices stay valid.
+ * Handshakes retain &s->rules.file.view, never a pointer into the old map.
+ * Finalized flows keep their attribution. Pending flows use the new index. */
+static void reload_rules(struct state *s)
+{
+    struct fl_rules candidate = {0};
+    if (!open_update(&candidate, s->rules_path)) {
+        s->reload_error = "invalid_image";
+        return;
+    }
+    if (!compatible_catalog(&s->rules, &candidate)) {
+        fl_rules_close(&candidate);
+        s->reload_error = "incompatible_catalog";
+        return;
+    }
+    struct fl_rules previous = s->rules;
+    s->rules = candidate;
+    s->rules_generation = add(s->rules_generation, 1);
+    s->reload_error = "";
+    /* Never offer a learned policy hint from a withdrawn rule. */
+    memset(s->leases, 0, sizeof(s->leases));
+    fl_rules_close(&previous);
+}
+
 static void clients(FILE *out, const struct state *s)
 {
     fprintf(out, "run\t%s\t%s\n", s->device_epoch, s->iface);
@@ -813,6 +880,10 @@ static void request(struct state *s)
 }
 static int tick(struct state *s)
 {
+    if (reload_requested) {
+        reload_requested = 0;
+        reload_rules(s);
+    }
     if (s->detail_end && !remaining(s)) clear_detail(s);
     request(s);
     check_detail_memory(s);
@@ -1011,6 +1082,12 @@ static int prepare_directory(const char *path)
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--l0-info")) { print_l0_info(); return 0; }
+    if (argc >= 2 && !strcmp(argv[1], "--check-rules")) {
+        if (argc == 3 && argv[2][0]) return check_rules(argv[2], NULL);
+        if (argc == 5 && argv[2][0] && !strcmp(argv[3], "--compatible-with") && argv[4][0])
+            return check_rules(argv[2], argv[4]);
+        return 2;
+    }
 #ifndef _WIN32
     if (argc == 4 && !strcmp(argv[1], "--records-page") &&
         !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3]);
@@ -1023,6 +1100,7 @@ int main(int argc, char **argv)
                 "[--interface NAME[,NAME...]] [--profile tiny|small|medium|large] [--mode observe|count] "
                 "[--learning] [--policy] [--http] [--detail-rows auto|256|512|1024|2048|4096|8192|16384]\n"
                 "read only: --l0-info | --records-page --state-dir DIR\n"
+                "           --check-rules FILE [--compatible-with FILE]\n"
                 "replay only: [--detail-seconds 0..604800] [--output FILE] [--status FILE]\n", argv[0]);
         free(s);
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;
@@ -1037,8 +1115,18 @@ int main(int argc, char **argv)
     }
     signal(SIGTERM, interrupted);
     signal(SIGINT, interrupted);
-    if (!fl_rules_open(&s->rules, s->rules_path, (size_t)s->profile->archive_mib << 20))
+#ifndef _WIN32
+    if (!s->input && signal(SIGHUP, request_reload) == SIG_ERR) {
+        perror("SIGHUP");
+        free(s);
+        return 1;
+    }
+#endif
+    s->reload_error = "";
+    if (!fl_rules_open(&s->rules, s->rules_path, (size_t)s->profile->archive_mib << 20)) {
+        s->reload_error = "invalid_image";
         fprintf(stderr, "flowloomd: unavailable rules, identification disabled\n");
+    } else s->rules_generation = 1;
     s->flows = calloc(s->profile->flows, sizeof(*s->flows));
     if (s->observe) s->samples = calloc(s->profile->samples, sizeof(*s->samples));
     s->services = calloc(s->rules.count + 1, sizeof(*s->services));
