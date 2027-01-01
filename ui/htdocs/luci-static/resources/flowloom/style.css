@@ -317,14 +317,16 @@
 .fl-wan-number.down b { color: var(--fl-download); }
 .fl-wan-number.up b { color: var(--fl-upload); }
 .fl-wan-rows > div {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 16px;
   padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--fl-line);
 }
+.fl-wan-rows > div > span:first-child { padding-left: 18px; }
+.fl-wan-rows > div > span:not(:first-child) { border-left: 1px solid var(--fl-line); padding-left: 17px; }
 .fl-wan-rows b { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .fl-shell .fl-wan p, .fl-shell .fl-dns p { margin: 14px 0 0; color: var(--fl-muted); font-size: 12px; line-height: 20px; }
 .fl-wan b .fl-placeholder, .fl-dns b .fl-placeholder { margin-top: 4px; }
 .fl-shell [data-fl-wan-detail][hidden] { display: none !important; }
-.fl-shell [data-fl-wan-detail] { padding: 0 18px 14px; }
+.fl-shell [data-fl-wan-detail] { padding: 0 0 14px !important; }
 .fl-wan-rows > div:first-child { margin: 0; }
 .fl-dns-values, .fl-update-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .fl-dns-values > div { min-width: 0; }
@@ -339,8 +341,13 @@
 .fl-shell [data-fl-update-status] { min-width: 0; font-size: 13px; line-height: 20px; flex: 1; overflow-wrap: anywhere; }
 .fl-shell [data-fl-update-status].warn, .fl-shell .fl-wan-note.warn { color: var(--fl-warn); }
 @container flowloom (max-width: 870px) {
-  .fl-root .fl-shell button.fl-wan-toggle { grid-template-columns: minmax(204px, 1.8fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .fl-root .fl-shell button.fl-wan-toggle { grid-template-columns: minmax(252px, 1.8fr) repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .fl-wan-heading { flex-wrap: wrap; row-gap: 0; }
+  .fl-wan-heading .fl-wan-note { white-space: normal; }
   .fl-wan-number { padding-left: 11px; }
+  .fl-wan-rows > div { gap: 8px; }
+  .fl-wan-rows > div > span:first-child { padding-left: 11px; }
+  .fl-wan-rows > div > span:not(:first-child) { padding-left: 11px; }
   .fl-wan-number b { font-size: 17px; }
   .fl-update-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .fl-shell [data-fl-update-status] { min-height: 20px; }
@@ -354,7 +361,7 @@
   .fl-wan-chevron { top: 33px; right: 16px; }
   .fl-wan-number.total { padding-left: 0; border: 0; }
   .fl-wan-number b { font-size: clamp(14px, 4.5cqi, 17px); }
-  .fl-shell [data-fl-wan-detail] { padding-inline: 14px; }
+  .fl-shell [data-fl-wan-detail] { padding-inline: 14px !important; }
 }
 @container flowloom (max-width: 560px) {
   .fl-update-actions, .fl-dns-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }

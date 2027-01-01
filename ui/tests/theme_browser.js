@@ -224,6 +224,18 @@ async function test(browser, width, scheme) {
       assert.match(await ports.innerText(), /lan4/);
       assert.match(await ports.innerText(), /交换芯片/);
       assert.match(await ports.innerText(), /本次采样累计/);
+      assert.equal(await ports.locator('.fl-wan-rows > div').first().locator('> span').count(), 4);
+      const detailAligned = await ports.evaluate(node => {
+        const row = node.querySelector('.fl-wan-rows > div');
+        const rect = el => el.getBoundingClientRect();
+        const cells = [...row.children];
+        const heading = node.querySelector('.fl-wan-time');
+        const numbers = [...node.querySelectorAll('.fl-wan-number')];
+        return [Math.abs(rect(cells[0]).left - rect(heading).left) < 2,
+          ...cells.slice(1).map((el, i) => Math.abs(rect(el).left - rect(numbers[i]).left) < 2)];
+      });
+      if (width >= 870)
+        assert.deepEqual(detailAligned, [true, true, true, true], name + ' WAN detail columns');
       assert.deepEqual(await ports.locator('b').evaluateAll(nodes => nodes
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.innerText)), [], name + ' WAN labels');
       await page.locator('.fl-root').evaluate(root => root._flowloom.refresh());

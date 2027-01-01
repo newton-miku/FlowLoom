@@ -1890,7 +1890,8 @@
       var source = port.source === 'switch' ? '交换芯片' : port.source === 'netdev' ? '系统接口' : '';
       var detail = [source, port.active === false && '当前未采样'].filter(Boolean).join(' · ');
       return '<div><span><b title="' + esc(port.name) + '">' + esc(port.name) + '</b>' +
-        esc(detail) + '</span><span>下载 ' + trafficValue(traffic && traffic.down) +
+        esc(detail) + '</span><span>合计 ' + trafficValue(traffic && traffic.total) +
+        '</span><span>下载 ' + trafficValue(traffic && traffic.down) +
         '</span><span>上传 ' + trafficValue(traffic && traffic.up) + '</span></div>';
     }).join('');
     var cumulative = pair && M.bytePair(w, 'since_');
@@ -1898,7 +1899,8 @@
       // since_hm carries no date. Do not imply it is today's start time.
       var start = w.since && w.since === w.day_since ? '今日 ' + clock(w.since_hm) :
         w.since && w.since < w.day_since ? '早于今日' : '';
-      extra += '<div><span><b>本次采样累计</b>' + esc(start) + '</span><span>下载 ' +
+      extra += '<div><span><b>本次采样累计</b>' + esc(start) + '</span><span>合计 ' +
+        trafficValue(cumulative.total) + '</span><span>下载 ' +
         trafficValue(cumulative.down) + '</span><span>上传 ' + trafficValue(cumulative.up) + '</span></div>';
     }
     var detail = '<div class="fl-wan-rows">' + extra + '</div>' +
