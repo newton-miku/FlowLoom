@@ -173,6 +173,51 @@ running daemon alone does not supply live counters. Both observation and
 counting need a working TCX attachment. Stopping the core leaves active
 policy routing in place.
 
+## Physical WAN reference
+
+The core procd instance `wan` runs `flowloom-wan` when observation is enabled
+in either mode. It is independent of flow classification and the optional
+policy package. It changes no routes, acceleration settings or packet hooks.
+
+```sh
+/usr/libexec/flowloom/interfaces wan
+/etc/init.d/flowloom running wan
+ubus call flowloom wan_status
+```
+
+The helper identifies dedicated Ethernet devices through sysfs, firewall
+zones, interface assignments and routes. It excludes logical PPP links,
+shared LAN trunks and CPU links below switch ports. A dedicated VLAN parent
+can be counted once when all known children are WAN VLANs. Devices requiring
+a vendor mapping may be unavailable. The helper runs at startup and every
+five minutes. Failed device reads trigger discovery at the next tick.
+
+The meter reads exact driver `TxBytes` and `RxBytes` counters via ethtool
+ioctl. Without that pair it falls back to the interface's sysfs byte counters
+and marks the day `degraded`. Netdev counters can miss hardware forwarding.
+WAN bytes also include router traffic and framing overhead. They are a
+separate reference and never enter the application percentages.
+
+The first read sets a baseline. Wait up to 30 seconds for a measured delta.
+`wan_status` reports `running`, `available`, local `day`, `day_since`, `since`,
+`last` (Unix seconds), matching `*_hm` labels and the sampling `interval`.
+The decimal strings `up_bytes` and `down_bytes` are today's measured totals.
+`since_up_bytes` and `since_down_bytes` cover the running instance. Each
+entry in `ports` reports its name, current presence, source and daily pair.
+Read access needs only the LuCI read grant. This snapshot contains no client,
+destination, port number or DNS records.
+
+RAM-only counters restart with the service. No earlier traffic is inferred.
+Ticks align to local half-minute boundaries. The delta crossing midnight
+belongs only to the running total. A delayed midnight baseline, midday
+start, clock jump, missing measurement or changed counter marks the day
+`partial`. `gaps` counts separate interruptions. Source, device index and
+counter resets establish new baselines. Other valid ports can continue.
+A stopped worker, stale file, or no verified interval returns
+`available=false`. Only the small snapshot and lock use `/var/run/flowloom`.
+The meter retains at most 16 ports per day and examines at most 512 driver
+statistics per port. It creates no history on flash.
+
 ## Optional rule updates
 
 The core ships a complete local ruleset. A fresh installation never checks
@@ -458,7 +503,7 @@ and vendor acceleration buffers. Start a memory-constrained 128 MiB target at
 packet rate and free memory under real traffic.
 
 Hardware NAT, WED and similar acceleration can bypass the selected TCX hook.
-The current implementation reports only packets visible at those hooks. It
+Application accounting includes only packets visible at those hooks. It
 does not count bypassed traffic as a visibility-gap denominator, so reported
 totals must not be read as complete traffic accounting. FlowLoom does not
 change hardware offload settings. Measure visible packet and byte ratios with

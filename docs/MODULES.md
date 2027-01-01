@@ -11,6 +11,7 @@ identify applications. The optional modules consume local snapshots.
 | [Observer](../observer/README.md) | Own the TCX links, count supported packets and sample eligible handshakes | A BPF ring buffer carries fragments. The loader scans flow maps and sends local events. |
 | [Engine](../engine/include/flowloom_fl.h) | Parse TLS SNI and HTTP Host, look up domains and endpoints | The C API returns a status, service and rule IDs, evidence, a reason and learning eligibility. |
 | [Daemon](../app/README.md) | Reassemble each generation, call the engine, retain bounded counters and publish snapshots | One JSON event per AF_UNIX datagram at runtime or per input line during replay. |
+| [WAN meter](OPENWRT.md#physical-wan-reference) | Measure dedicated physical WAN ports independently on OpenWrt | Read switch or netdev counters and publish a local snapshot for `wan_status`. |
 
 The observer sends `health`, `fragment`, `final` and `meter` events to the
 daemon. A fragment can contain sensitive handshake bytes, including HTTP
@@ -18,12 +19,13 @@ headers if enabled. Raw fragments stay out of the published snapshots.
 Each flow event includes the connection tuple. The engine returns a
 classification without opening a network connection.
 
-The daemon maps and validates `/usr/share/flowloom/services.flr` at startup.
+The daemon maps and validates the selected ruleset at startup. The bundled
+copy is `/usr/share/flowloom/services.flr`.
 This FLR archive contains service metadata, endpoint rules and a DIDX domain
 index. Failed validation disables recognition while counters remain usable.
-To update it, validate a separate candidate, replace the file atomically and
-restart the daemon. Keep a previous image to restore manually. Never truncate
-a mapped file in place.
+The [signed updater](OPENWRT.md#optional-rule-updates) can activate a compatible
+image via SIGHUP. The daemon keeps the old mapping on a failed reload. Never
+truncate a mapped file in place.
 
 ### Local snapshots
 
@@ -33,6 +35,7 @@ Readers should allow for different files to represent adjacent updates.
 | File | Contents |
 | --- | --- |
 | `catalog.json` | Service IDs, names, categories and learning eligibility from the opened archive |
+| `wan.json` | Physical WAN totals for the local day and current meter run |
 | `status.json` | Observer heartbeat, aggregate counters, service totals, device aliases and unknown reasons |
 | `clients.tsv` | Private per-run mapping from aliases to client addresses and, for multiple LANs, interface indices |
 | `records.json` | Compatibility snapshot of the newest 256 detail rows while the timer runs |
@@ -87,16 +90,16 @@ new traffic. See [connection handling](ARCHITECTURE.md) for rule precedence.
 
 | Package | Direct dependencies in the [package Makefile](../openwrt/Makefile) | Installed functionality |
 | --- | --- | --- |
-| `flowloom-core` | `libbpf` | Daemon, observer, BPF object, FLR archive, interface discovery, settings and init service |
+| `flowloom-core` | `libbpf`, `jsonfilter`, `usign` | Daemon, observer, WAN meter, BPF object, FLR archive, signed updater, interface discovery, settings and init services |
 | `flowloom-policy` | `flowloom-core`, `nftables`, `ip-full`, `iputils-ping`, `jsonfilter`, `flock` | Controller, monitor, RPC policy locking dependency, example configuration and opt-in policy service |
 | `luci-app-flowloom` | `flowloom-core`, `luci-base`, `rpcd`, `jsonfilter` | LuCI pages, rpcd backend and access controls |
 
 The OpenWrt 24.10.5 feed pulls in `libelf` through `libbpf` and `zlib`
 through `libelf`. The kernel must also support TCX and the required BPF
 features. The [rpcd ACL](../ui/root/usr/share/rpcd/acl.d/luci-app-flowloom.json)
-grants read access to status and the catalogue. Both records methods,
-device and interface inventories, settings, policy information and
-configuration actions require write permission.
+grants read access to status, the catalogue, rule metadata and WAN totals.
+Both records methods, device and interface inventories, settings, policy
+information and configuration actions require write permission.
 
 ## Build choices
 

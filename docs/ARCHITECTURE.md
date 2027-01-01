@@ -72,7 +72,9 @@ See [module boundaries](MODULES.md) for each component's responsibilities.
 ## What the counters cover
 
 Hardware forwarding can bypass the selected TCX hooks. FlowLoom leaves
-offload settings alone and has no independent counter for bypassed traffic.
+offload settings alone. The [OpenWrt WAN meter](OPENWRT.md#physical-wan-reference)
+reads independent physical port counters, which may include offloaded bytes.
+It cannot attribute those bytes to applications or quantify the bypass alone.
 A visible handshake can identify a flow even if later bytes never reach
 the hooks. A completely bypassed flow contributes neither a known nor an
 unknown result.
