@@ -17,7 +17,7 @@ const root = {
   set innerHTML(value) { this.html = value; }
 };
 const status = {
-  online: true, age: 1, mode: 'observe', interface: 'br-lan', profile: 'small',
+  online: true, uptime: 7463, age: 1, mode: 'observe', interface: 'br-lan', profile: 'small',
   detail_left: 0, rules: { version: 2, count: 634 },
   stats: {
     up_bytes: '1100', down_bytes: '9100', accounted_up_bytes: '1000',
@@ -271,6 +271,15 @@ assert.doesNotMatch(html, /data-fl-access=/);
 assert.ok(html.includes('--fl-rank-down-share:88.89%'));
 assert.ok(html.includes('fl-rank-down">↓ 7.8 KiB'));
 assert.ok(html.includes('fl-rank-up">↑ 1000 B'));
+for (const expected of ['本次启动', '2 小时 4 分钟', 'TCX 可见 10.0 KiB', '8.8 KiB',
+  '已识别流量</span><b>8.0 KiB', '90.6%', '未识别 850 B']) assert.ok(html.includes(expected), expected);
+assert.match(app.rules(), /硬件加速可能绕过 TCX 观察点/);
+app.state.status = { ...status, online: false, uptime: -1 };
+assert.doesNotMatch(app.overview(), /TCX 可见 10.0 KiB|2 小时 4 分钟/);
+app.state.status = { ...status, stats: { ...status.stats, unknown_up_bytes: '9000' } };
+assert.match(app.overview(), /TCX 可见流量/);
+assert.doesNotMatch(app.overview(), /90.6%|已识别流量<\/span><b>8.0 KiB/);
+app.state.status = status;
 
 const deviceDetail = app.deviceDetail({
   client: 'device-001', name: '客厅电脑', brand: '联想', type: '电脑',
@@ -313,7 +322,7 @@ app.destroy();
 
 async function testInventoryCache() {
   let now = 100000, epoch = '1-1', calls = 0;
-  context.Date = { now() { return now; } };
+  context.Date = class extends Date { static now() { return now; } };
   const valid = { device_epoch: epoch, devices: [{ client: 'device-001', ip: '192.0.2.50' }] };
   let answer = valid, iface = status.interface;
   const dashboard = context.FlowLoomUI.mount(root, {

@@ -1721,24 +1721,38 @@
       fieldHtml + '</div></details><b>访问明细</b><div data-fl-access-panel>' + this.accessPanel() + '</div></section></dialog>';
   };
   App.prototype.dashboardStatus = function (s, traffic) {
-    var st = s.stats || {}, accounted = traffic && traffic.accounted;
+    var recognized = traffic && traffic.matched && traffic.unknown != null ?
+      traffic.accounted.total - traffic.unknown : null;
     var rows = [
       ['观察接口', s.interface || '—'],
       ['资源档位', s.profile || '—'],
       ['工作模式', s.mode === 'count' ? '仅计数' : '应用观察'],
       ['规则库', (s.rules && s.rules.version != null ? 'v' + s.rules.version : '—') + ' · ' + num(s.rules && s.rules.count) + ' 项'],
-      ['接口可见', traffic && traffic.visible ? trafficValue(traffic.visible.total) : trafficValue(asNumber(st.up_bytes) + asNumber(st.down_bytes))],
-      ['已计量', accounted ? trafficValue(accounted.total) : '等待账目']
+      ['TCX 可见流量', trafficValue(s.online === true && traffic && traffic.visible ? traffic.visible.total : null)],
+      ['已识别流量', trafficValue(recognized)]
     ];
-    return card('运行状态', '<div class="fl-dashboard-status">' + rows.map(function (x) {
+    var uptime = Number.isSafeInteger(s.uptime) && s.uptime >= 0 ? duration(s.uptime) : '—';
+    return card('运行状态 <small>本次运行 ' + esc(uptime) + '</small>', '<div class="fl-dashboard-status">' + rows.map(function (x) {
       return '<div><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>';
     }).join('') + '</div>', 'fl-status-card');
   };
+  // The daemon reports a monotonic duration, not an absolute clock value.
+  // Label the browser-local estimate and never extrapolate a stale snapshot.
+  function runStart(status, live) {
+    if (!live || !Number.isSafeInteger(status.uptime) || status.uptime < 0 || status.uptime > 3155760000)
+      return '----/--/-- --:--';
+    var date = new Date(Date.now() - status.uptime * 1000);
+    var pad = function (n) { return ('0' + n).slice(-2); };
+    return date.getFullYear() + '/' + pad(date.getMonth() + 1) + '/' + pad(date.getDate()) + ' ' +
+      pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
   App.prototype.overview = function (skeleton, failed) {
     var s = this.state.status || {}, st = s.stats || {}, r = s.rules || {};
     var traffic = skeleton ? null : (M.traffic ? M.traffic(s, this.state.catalog, undefined, this.state.deviceInfo) : null);
     var accounted = traffic && traffic.matched ? traffic.accounted : null;
-    var visible = traffic && traffic.visible;
+    // Without observer health, old cores may repeat the per-flow tally in
+    // the interface fields. Do not label this fallback as measured by TCX.
+    var visible = s.online === true && !failed && traffic ? traffic.visible : null;
     var total = accounted ? accounted.total : visible && visible.total;
     var up = accounted ? accounted.up : visible && visible.up;
     var down = accounted ? accounted.down : visible && visible.down;
@@ -1754,14 +1768,14 @@
     var unknownAccess = live && this.canWrite && traffic && traffic.unknown > 0 ?
       accessTrigger('unknown', 'coverage', '未识别流量') : '';
     var coverageNote = traffic && traffic.countOnly ? '仅计数 · 不识别' : '未识别 ' + unknownBytes;
-    return this.heading('仪表盘', '排行按引擎本次启动后的累计流量排序。仅统计观察接口可见的流量，硬件加速可能绕过观察点。',
+    return this.heading('仪表盘', '本次启动约 ' + runStart(s, live) + ' · 识别率按已计量流量计算，硬件加速可能绕过观察点。',
       this.link('capture', '采集设置') + pill(mode, live ? 'ok' : 'warn')) +
       '<div class="fl-grid metrics dashboard-metrics">' +
-      metric(!accounted && total != null ? '接口可见总流量' : '已计量总流量', metricTotal,
-        accounted ? '本次运行累计' : '等待核心账目', 'primary') +
-      metric('下载', metricDown, '累计接收', 'download') +
-      metric('上传', metricUp, '累计发送', 'upload') +
-      metric('识别覆盖率', metricCoverage, coverageNote,
+      metric(!accounted && visible ? 'TCX 可见流量' : '已计量总流量', metricTotal,
+        accounted ? 'TCX 可见 ' + trafficValue(visible ? visible.total : null) : '等待逐流计量', 'primary') +
+      metric('下载', metricDown, accounted ? '按流计量 · 接收' : 'TCX 可见', 'download') +
+      metric('上传', metricUp, accounted ? '按流计量 · 发送' : 'TCX 可见', 'upload') +
+      metric('已识别占比', metricCoverage, coverageNote,
         traffic && traffic.coverage != null ? 'good' : 'attention', unknownAccess) + '</div>' +
       '<div class="fl-grid dashboard-grid"><div>' + this.trafficChart(s) + '</div><div>' + this.categoryBars(traffic, skeleton) + '</div></div>' +
       '<div class="fl-grid dashboard-grid lower"><div>' + this.ranking('设备流量排行', traffic && traffic.devices, true) + '</div><div>' +
@@ -1855,7 +1869,7 @@
     return card('观察容量 <small>观察损失 ' + num(st.dropped) + ' 次</small>',
       '<div class="fl-capacity">' + items.map(function (item) {
         return '<div><span>' + item[0] + '</span><strong>' + (loading ? skeleton() : num(item[1])) + '</strong></div>';
-      }).join('') + '</div><p>前四项合计为观察损失。流表淘汰和采样池已满单独计数。这些数据无法判断转发是否丢包。</p>',
+      }).join('') + '</div><p>前四项合计为观察损失，无法据此判断转发丢包。硬件加速可能绕过 TCX 观察点，这部分流量不计入应用或未识别流量。</p>',
       'fl-rule-diagnostic');
   };
   App.prototype.filterDeviceList = function () {

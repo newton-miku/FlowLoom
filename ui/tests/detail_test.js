@@ -41,7 +41,7 @@ function harness(page, overrides, canWrite = true) {
     }
   };
   const context = vm.createContext({
-    FlowLoomModel: model, Blob, Date: { now() { return now; } },
+    FlowLoomModel: model, Blob, Date: class extends Date { static now() { return now; } },
     ...watch,
     setInterval(callback, delay) { scheduled = callback; interval = delay; return 1; },
     clearInterval() { scheduled = null; },
