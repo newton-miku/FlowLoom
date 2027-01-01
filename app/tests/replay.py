@@ -41,6 +41,13 @@ def check_cumulative(binary, state):
         result = json.loads((state / "status.json").read_bytes())
         assert result["online"] is False and result["rates"] == [], result
         assert json.loads((state / "records.json").read_bytes())["rows"] == []
+        for direction in ("up_bytes", "down_bytes"):
+            # All aggregate counters use saturating unsigned 64-bit addition.
+            amount = min((1 << 64) - 1, sum(int(row[direction]) for row in result["reasons"]))
+            assert str(amount) == result["stats"]["unknown_" + direction], result
+        if mode == "count":
+            assert result["gaps"] == [], result
+            assert [r["reason"] for r in result["reasons"]] == ["count_only"], result
         return result["stats"]
 
     for mode in ("observe", "count"):
@@ -57,6 +64,53 @@ def check_cumulative(binary, state):
     stats = run([json.dumps(huge), json.dumps(dict(huge, cookie=22))], "count")
     for prefix in ("", "accounted_", "unknown_"):
         assert stats[prefix + "up_bytes"] == stats[prefix + "down_bytes"] == str(limit), stats
+    # Two different unknown reasons can separately be below the limit while
+    # their sum saturates. No bucket is allowed to wrap or turn negative.
+    stats = run([json.dumps(huge), json.dumps(dict(huge, cookie=23, flags=16))], "observe")
+    assert stats["unknown_up_bytes"] == stats["unknown_down_bytes"] == str(limit), stats
+
+
+def check_eviction(binary, state):
+    # Force collisions by varying only the CPU portion of the generation.
+    # Every final starts at its own counters. A later meter for an evicted
+    # generation cannot enter a newer bucket, even on the same five-tuple.
+    packet = dict(abi=1, client="192.0.2.10", dst="198.51.100.20", proto="udp",
+                  sport=53000, port=443, born=1000, issued=0)
+    lines = [health()]
+    expected = {"no_endpoint_rule": [0, 0, 0], "budget": [0, 0, 0]}
+    for cookie in range(1, 97):
+        flags = 16 if cookie % 3 == 0 else 0
+        item = dict(packet, cookie=cookie, flags=flags)
+        first = json.dumps(dict(item, event="final", up_bytes=1, down_bytes=7))
+        update = json.dumps(dict(item, event="meter", up_bytes=cookie, down_bytes=9 * cookie))
+        lines.extend([first, first, update, update])
+        totals = expected["budget" if flags else "no_endpoint_rule"]
+        totals[0] += 1
+        totals[1] += cookie
+        totals[2] += 9 * cookie
+    lines.append(health(pid=4343))
+    # At most 32 of 96 generations are resident. Replay every final meter at
+    # its last value. Resident meters are idempotent, stale ones are orphans.
+    for cookie in range(1, 97):
+        lines.append(json.dumps(dict(packet, cookie=cookie, flags=16 if cookie % 3 == 0 else 0,
+                                     event="meter", up_bytes=cookie, down_bytes=9 * cookie)))
+    subprocess.run([str(binary), "--input", "-", "--state-dir", str(state),
+                    "--rules", str(RULES), "--profile", "tiny"],
+                   input="\n".join(lines) + "\n", text=True, check=True)
+    result = json.loads((state / "status.json").read_bytes())
+    stats = result["stats"]
+    assert stats["evicted"] == stats["orphaned"] == 64 and stats["rejected"] == 0, result
+    assert stats["flows"] == stats["unknown"] == 96, result
+    assert {row["reason"]: [row["flows"], int(row["up_bytes"]), int(row["down_bytes"])]
+            for row in result["reasons"]} == expected, result
+    count, up, down = expected["no_endpoint_rule"]
+    assert result["gaps"] == [dict(reason="udp_443", flows=count,
+                                    up_bytes=str(up), down_bytes=str(down))], result
+    for i, field in enumerate(("up_bytes", "down_bytes"), 1):
+        total = str(sum(r[i] for r in expected.values()))
+        assert stats["unknown_" + field] == stats["accounted_" + field] == total, stats
+    assert json.loads((state / "records.json").read_bytes())["rows"] == []
+    assert packet["client"] not in json.dumps(result) and packet["dst"] not in json.dumps(result)
 
 
 def main():
@@ -96,6 +150,7 @@ def main():
         assert github["up_bytes"] == "125", records
         assert github["down_bytes"] == "240", records
         check_cumulative(binary, Path(td) / "cumulative")
+        check_eviction(binary, Path(td) / "eviction")
     print("app replay passed")
 
 if __name__ == "__main__":
