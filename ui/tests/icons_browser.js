@@ -31,6 +31,11 @@ async function main() {
         const p = url.pathname;
         if (p === '/') return route.fulfill({ path: path.join(ui, 'index.html') });
         if (p === '/favicon.ico') return route.fulfill({ status: 204 });
+        if (p === '/legacy/flowloom/logos/1013.png') return route.fulfill({ status: 404 });
+        if (p === '/legacy/flowloom/logos/1013.jpg') {
+          // Only the old extension is present on a previous installation.
+          return route.fulfill({ path: path.join(pack, '1013.png'), contentType: 'image/png' });
+        }
         if (p.startsWith(base)) {
           const file = p.slice(base.length);
           if (/^(style\.css|(?:model|identity|icons|render)\.js)$/.test(file))
@@ -60,6 +65,28 @@ async function main() {
     });
     assert.ok(await page.locator('.fl-app-rank img').count() > 0);
     assert.ok(await page.locator('.fl-device-rank img').count() > 0);
+    await page.evaluate(async apps => {
+      const root = document.getElementById('app'), app = root._flowloom;
+      clearInterval(app.timer);
+      const rows = [1013, 1102, 1001, 2001, 2002].map((id, i) => ({
+        ...apps.find(x => x.id === id), category: '示例应用', value: 1048576 * (5 - i),
+        up: 1024, down: 1048576 * (5 - i) - 1024, flows: 5 - i
+      }));
+      app.state.detailContext = { type: 'service', id: rows[0].id, item: rows[0] };
+      if (!app.services().includes('fl-table-primary')) throw new Error('Missing service table');
+      document.documentElement.setAttribute('data-darkmode', 'true');
+      root.innerHTML = '<div class="fl-shell"><div class="fl-main" style="max-width: 520px">' +
+        app.ranking('应用流量排行', rows, false) + app.ruleCatalogRows(rows) + app.accessDialog() + '</div></div>';
+      await Promise.all([...root.querySelectorAll('img')].map(i => { i.loading = 'eager'; return i.decode(); }));
+    }, apps.map(({id, name}) => ({id, name})));
+    for (const [selector, count] of [['.fl-app-rank', 5], ['.fl-rule-icon', 5], ['.fl-access-dialog', 1]]) {
+      await page.waitForFunction(({ selector, count }) => document.querySelectorAll(selector +
+        ' img[data-fl-loaded]').length === count, { selector, count }, { timeout: 3000 });
+    }
+    if (process.env.FLOWLOOM_SCREENSHOTS) {
+      fs.mkdirSync(process.env.FLOWLOOM_SCREENSHOTS, { recursive: true });
+      await page.locator('.fl-rank-card').screenshot({ path: path.join(process.env.FLOWLOOM_SCREENSHOTS, 'icons-rank-dark.png') });
+    }
     await page.evaluate(async ({ apps, devices }) => {
       const root = document.getElementById('app'), app = root._flowloom;
       const options = { ...app.opts.iconOptions };
@@ -72,7 +99,7 @@ async function main() {
       checkImage(app.deviceList([phone]));
       checkImage(app.deviceDetail(phone));
       if (!app.ruleCatalogRows(apps).includes('logos/2001.ico')) throw new Error('Missing DNSPod rule icon');
-      app.destroy();
+      clearInterval(app.timer);
       root.className = 'fl-root';
       root.innerHTML = '<div class="fl-shell" style="display:grid;grid-template-columns:repeat(10,1fr);gap:6px;padding:12px"></div>';
       const shell = root.firstElementChild;
@@ -96,10 +123,15 @@ async function main() {
       }, mode);
       const bad = await page.locator('img').evaluateAll(images => images.filter(img => {
         const box = img.getBoundingClientRect(), slot = img.parentElement.getBoundingClientRect();
+        const app = img.closest('.fl-app-icon');
+        const darkSymbol = /logos\/(1001\.ico|1019\.ico|1079\.ico|2002\.png)$/.test(img.src);
+        const edge = darkSymbol && document.documentElement.getAttribute('data-darkmode') === 'true';
         return !img.naturalWidth || !img.naturalHeight || box.width !== slot.width || box.height !== slot.height ||
           Math.abs(box.x - slot.x) > 0.5 || Math.abs(box.y - slot.y) > 0.5 ||
-          getComputedStyle(img).backgroundColor !== (img.src.endsWith('logos/1124.ico') ?
-            'rgb(58, 118, 240)' : 'rgb(255, 255, 255)');
+          getComputedStyle(img).backgroundColor !== (!app ? 'rgb(255, 255, 255)' :
+            img.src.endsWith('logos/1124.ico') ? 'rgb(58, 118, 240)' : 'rgba(0, 0, 0, 0)') ||
+          (app && (getComputedStyle(img).opacity !== '1' || (getComputedStyle(img).filter !== 'none') !== edge ||
+            getComputedStyle(app.querySelector('svg')).visibility !== 'hidden' || getComputedStyle(img).mixBlendMode !== 'normal'));
       }).map(img => img.getAttribute('src')));
       assert.deepEqual(bad, []);
       if (process.env.FLOWLOOM_SCREENSHOTS) {
@@ -119,6 +151,12 @@ async function main() {
     await page.evaluate(() => window.retryIcon());
     await page.waitForFunction(() => document.images[0].naturalWidth > 0 && document.images[0].src.endsWith('1001.ico'));
     assert.deepEqual(failures, ['icons/absent.png']);
+    await page.evaluate(() => {
+      document.querySelector('.fl-shell').innerHTML = window.FlowLoomIcons.app({ id: 1013 },
+        { official: true, resource: p => '/legacy/' + p });
+    });
+    await page.waitForFunction(() => document.images[0].naturalWidth > 0 && document.images[0].src.endsWith('1013.jpg') &&
+      document.images[0].hasAttribute('data-fl-loaded') && getComputedStyle(document.querySelector('.fl-app-icon svg')).visibility === 'hidden');
     assert.deepEqual(unexpected, []);
     assert.deepEqual(errors, []);
     console.log(seen.size + ' distinct local originals decoded, both themes, no external requests, error fallback passed');

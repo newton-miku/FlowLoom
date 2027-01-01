@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise the production icon installer in a temporary tree without SSH or artwork."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -87,6 +88,56 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
     assert logos.is_dir() and not snapshot()
     run(success=True)
     assert snapshot() == complete
+    # Two originals changed format. An upgrade adds files without replacing
+    # anything. A retry may encounter a verified subset of the additions.
+    additions = {"2001.png": b"new PNG", "test-brand.ico": b"new ICO"}
+    upgrade = installer.make_archive(additions)
+    history = {new: {"file": old, "sha256": hashlib.sha256(images[old]).hexdigest()}
+               for old, new in zip(images, additions)}
+    change = installer.remote_command(upgrade, len(additions), history)
+    for bad in ({"file": "2001.png", "sha256": "1" * 64},
+                {"file": "2002.ico", "sha256": "1" * 64},
+                {"file": "../2001.ico", "sha256": "1" * 64},
+                {"file": "2001.ico", "sha256": "x" * 64}):
+        try:
+            installer.remote_command(upgrade, len(additions), {"2001.png": bad})
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    run(data=upgrade[:800], script=change)
+    assert snapshot() == complete
+    for name in (".installed", "2001.ico", "2001.png", ".private"):
+        file = logos / name
+        file.write_bytes(b"damage")
+        damaged = snapshot()
+        run(data=upgrade, script=change)
+        assert snapshot() == damaged
+        if name in complete:
+            file.write_bytes(complete[name])
+        else:
+            file.unlink()
+    test_link = logos / "2001.png"
+    try:
+        test_link.symlink_to(logos / "2001.ico")
+    except OSError:
+        if os.name != "nt":
+            raise
+    else:
+        run(data=upgrade, script=change)
+        assert test_link.is_symlink()
+        test_link.unlink()
+    for interrupt in ("return 1", "kill -TERM $$"):
+        hook = 'ln() { if [ -f logos/2001.png ]; then ' + interrupt + '; fi; command ln "$@"; }'
+        run(data=upgrade, script=change, hook=hook)
+        assert snapshot() == complete
+    assert b"upgraded" in run(data=upgrade, script=change, success=True)
+    assert snapshot() == {**complete, **additions}
+    assert b"already installed" in run(data=upgrade, script=change, success=True)
+    (logos / "test-brand.ico").unlink()
+    assert b"upgraded" in run(data=upgrade, script=change, success=True)
+    assert snapshot() == {**complete, **additions}
+    for name in additions:
+        (logos / name).unlink()
     previous = work / "previous"
     logos.rename(previous)
     logos.write_bytes(b"unrelated file")
@@ -109,4 +160,4 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
         run()
         assert (logos / "2001.ico").is_symlink()
 
-print("Icon installer verified first install, idempotency, bad transfers, interruption and directory safety")
+print("Icon installer verified first install, upgrades, idempotency, bad transfers, interruption and directory safety")

@@ -50,8 +50,16 @@ mkdir "$lock" || exit 1
 incoming=
 stage=
 empty=0
+adding=
 cleanup() {
     set +e
+    # Only unlink names we created, and only if they still point to our
+    # own staged inode. Existing originals are never renamed or removed.
+    for f in $adding; do
+        if [ ! -L logos ] && [ ! -L "logos/$f" ] && [ "logos/$f" -ef "$stage/$f" ]; then
+            rm -f "logos/$f"
+        fi
+    done
     if [ "$empty" = 1 ] && [ ! -e logos ] && [ ! -L logos ]; then mkdir logos; fi
     if [ -n "$incoming" ]; then rm -f "$incoming"; fi
     if [ -n "$stage" ]; then rm -rf "$stage"; fi
@@ -79,13 +87,39 @@ if [ -d logos ]; then
         n=$((n + 1))
     done
     if [ "$n" -gt 0 ]; then
-        if [ "$n" -eq @TOTAL@ ] && [ -f logos/.installed ] && [ ! -s logos/.installed ] &&
+        [ -f logos/.installed ] && [ ! -s logos/.installed ] || exit 1
+        if [ "$n" -eq @TOTAL@ ] &&
                 (cd logos && sha256sum -c "../$stage/MANIFEST.sha256" >/dev/null 2>&1); then
             echo 'Same icon pack already installed'
             exit 0
         fi
-        echo 'Different or incomplete logos directory. Back it up and move it aside first.' >&2
-        exit 1
+        # Verify the complete last release plus zero or more additions
+        # from a previous run. A count check excludes unrelated files.
+        expected=@TOTAL@
+        pending=
+        while read -r hash file; do
+            case "$file" in
+@PREVIOUS@
+                *) printf '%s  %s\n' "$hash" "$file" ;;
+            esac
+        done < "$stage/MANIFEST.sha256" > "$stage/BASE.sha256"
+        if [ "$n" -ne "$expected" ] ||
+                ! (cd logos && sha256sum -c "../$stage/BASE.sha256" >/dev/null 2>&1); then
+            echo 'Different or incomplete logos directory. Back it up and move it aside first.' >&2
+            exit 1
+        fi
+        if [ -z "$pending" ]; then
+            echo 'Same icon pack already installed (previous originals retained)'
+            exit 0
+        fi
+        for file in $pending; do
+            adding="$adding $file"
+            ln "$stage/$file" "logos/$file"
+        done
+        (cd logos && sha256sum -c "../$stage/MANIFEST.sha256" >/dev/null)
+        adding=
+        echo 'Icon pack upgraded (previous originals retained)'
+        exit 0
     fi
     empty=1
 fi
@@ -100,8 +134,23 @@ echo 'Icon pack installed'
 """
 
 
-def remote_command(archive, count):
-    return INSTALL.replace("@DIGEST@", hashlib.sha256(archive).hexdigest()).replace("@TOTAL@", str(count + 1))
+def remote_command(archive, count, previous=None):
+    cases = []
+    for name, old in sorted((previous or {}).items()):
+        if (not build_icons.FILENAME.fullmatch(name) or not build_icons.FILENAME.fullmatch(old["file"])
+                or old["file"] == name or old["file"].partition(".")[0] != name.partition(".")[0]
+                or not re.fullmatch("[0-9a-f]{64}", old["sha256"])):
+            raise ValueError(f"invalid previous icon for {name}")
+        cases.append(f"""                {name})
+                    echo '{old["sha256"]}  {old["file"]}'
+                    if [ -e "logos/$file" ]; then
+                        expected=$((expected + 1))
+                        echo "$hash  $file"
+                    else
+                        pending="$pending $file"
+                    fi ;;""")
+    return (INSTALL.replace("@DIGEST@", hashlib.sha256(archive).hexdigest())
+            .replace("@TOTAL@", str(count + 1)).replace("@PREVIOUS@", "\n".join(cases)))
 
 
 def ssh_command(host, command):
@@ -130,7 +179,8 @@ def main():
     if not args.apply:
         print("Dry run. Add --apply --host user@router to install.")
         return
-    command = remote_command(archive, len(artwork))
+    previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previous" in row}
+    command = remote_command(archive, len(artwork), previous)
     result = subprocess.run(ssh_command(args.host, command), input=archive)
     if result.returncode:
         raise SystemExit(f"SSH returned {result.returncode}. Check the router before retrying.")

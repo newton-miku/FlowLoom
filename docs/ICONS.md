@@ -44,8 +44,10 @@ installer requires `StrictHostKeyChecking=yes`. Configure the port, key and
 any IPv6 address in the workstation's SSH configuration. The remote account
 needs write access to `/www/luci-static/resources/flowloom`. The router needs
 a POSIX shell, `mktemp`, `tar`, `sha256sum` with checksum-file support and
-ordinary file utilities. Allow about 2.2 MB in `/tmp` and space for 182
-originals (about 2 MB before filesystem overhead) on the writable overlay.
+ordinary file utilities. An upgrade also needs hard links in the target
+filesystem and a shell supporting `test file1 -ef file2`. Allow 2.5 MB in
+`/tmp` for the full transfer and another 2.4 MB plus filesystem overhead for
+the staged originals on the writable overlay, even for an upgrade.
 
 ```sh
 python3 tools/install_icons.py --cache .local/icon-cache --apply --host root@router
@@ -56,14 +58,19 @@ before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a
-no-op. Symlinks, unrelated files, incomplete packs and different versions are
-refused. The installer never removes an existing nonempty pack. A connection
+no-op. For an exact match to the previous pack recorded in the manifest, the
+installer adds five new originals (340,212 bytes) and retains the originals
+under their old names. It also accepts an otherwise complete previous pack
+with some of those additions already present and verified. Interrupted
+additions are rolled back when possible. Symlinks, unrelated files, incomplete
+packs and unrecognized versions are refused. The installer never removes
+an existing nonempty pack. A connection
 loss after publication can leave the new pack in place. Check the result and
 retry the same command when necessary. If the process was killed, verify that
 no installer is running before clearing any stale `.flowloom-icon-install`
 lock or staging files.
 
-For a version change, prepare the replacement on the workstation first.
+For any other version change, prepare the replacement on the workstation first.
 Back up the existing `logos` directory, including `.installed`, and move it
 to a separate unused path outside the web root. Re-run the installer. To
 restore the previous pack, move the new directory aside and put the backup
@@ -78,7 +85,14 @@ page after installing or changing a pack. If a previous release is still
 cached, use a hard refresh. All image requests stay on the router.
 
 A configured local override takes precedence over the optional originals.
-If a file is missing, 57 application mappings can use matching installed
+QQ, DeepSeek, WPS, Microsoft Teams and Gemini use new official images with
+transparent backgrounds. The old filenames work as fallbacks if the router
+still has the previous pack. The browser hides the placeholder after a
+successful load. Original image backgrounds, including opaque artwork, stay
+intact. Signal has a blue backing for a white symbol. Four dark symbols use a
+subtle edge shadow in dark mode. No file is recolored or edited.
+
+If an original is missing, 57 application mappings can use matching installed
 firmware resources below `mwbehav/app` or `mwbehav/icons`. Other applications
 keep a neutral placeholder. Devices keep their type icon when a local brand
 file is unavailable. No logo is inferred from a similar name, domain or
@@ -94,4 +108,11 @@ python3 -B -S ui/tests/install_icons_test.py
 node ui/tests/icons_test.js
 # Optional
 node ui/tests/icons_browser.js
+# Optional comparison against an existing previous pack, requires Pillow
+python3 -B ui/tests/icon_audit.py --previous .local/old-logos --current .local/logos --output .local/icons.csv
 ```
+
+The audit checks pinned digests and reports how many original application
+images have more than 2% of their pixels at alpha below 220. This diagnostic
+counts transparent corners as well as cutouts. It does not certify what a
+background looks like. Inspect both browser themes for that.

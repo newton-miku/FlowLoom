@@ -42,6 +42,7 @@
   --fl-danger: #ffafaf;
   --fl-upload: #84d2bc;
   --fl-download: #98c7eb;
+  --fl-icon-edge: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #eee);
 }
 @media (prefers-color-scheme: dark) {
   :where(html:not([data-darkmode]):not([data-theme]) body:not([data-darkmode]):not([data-theme])) .fl-shell {
@@ -61,6 +62,7 @@
     --fl-danger: #ffafaf;
     --fl-upload: #84d2bc;
     --fl-download: #98c7eb;
+    --fl-icon-edge: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #eee);
   }
 }
 .fl-shell, .fl-shell * { box-sizing: border-box; }
@@ -257,10 +259,19 @@
 .fl-rank-card .fl-card-title { align-items: center; }
 .fl-rank-card .fl-card-title small { white-space: nowrap; }
 .fl-app-icon > svg, .fl-app-icon > img, .fl-device-icon > svg, .fl-device-icon > img { grid-area: 1 / 1; }
-/* Keep transparent brand artwork legible in both themes without resizing its slot. */
-.fl-app-icon > img, .fl-device-icon > img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: #fff; position: relative; }
+/* The original alpha channel must reveal the page surface, never the fallback. */
+.fl-app-icon > img, .fl-device-icon > img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: transparent; position: relative; }
+.fl-device-icon > img { background: #fff; }
+.fl-app-icon > img:not([data-fl-loaded]) { opacity: 0; }
+.fl-app-icon > img[data-fl-loaded] + svg { visibility: hidden; }
 /* The original Signal favicon is white on transparent pixels. */
-.fl-app-icon > img[src$="/flowloom/logos/1124.ico"] { background: #3a76f0; }
+.fl-app-icon > img[src$="flowloom/logos/1124.ico"] { background: #3a76f0; }
+/* These four dark symbols have transparent cutouts. Preserve their colors
+ * and silhouettes on dark surfaces without adding a rectangle behind them. */
+.fl-app-icon > img:is([src$="flowloom/logos/1001.ico"], [src$="flowloom/logos/1019.ico"],
+                       [src$="flowloom/logos/1079.ico"], [src$="flowloom/logos/2002.png"]) {
+  filter: var(--fl-icon-edge, none);
+}
 .fl-device-icon.typed { background: #1078d8; }
 .fl-device-icon.fallback svg { width: 75%; height: 75%; }
 .fl-device-icon.fallback { background: #5878a3; color: white; border: none; }

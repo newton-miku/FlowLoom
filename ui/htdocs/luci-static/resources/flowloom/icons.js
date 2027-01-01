@@ -18,7 +18,7 @@
     [1010,"淘宝","ico"],
     [1011,"京东","ico"],
     [1012,"微信","jpg"],
-    [1013,"腾讯QQ","jpg"],
+    [1013,"腾讯QQ","png","jpg"],
     [1014,"腾讯视频","ico"],
     [1015,"哔哩哔哩","ico"],
     [1016,"抖音","ico"],
@@ -58,7 +58,7 @@
     [1050,"微博","ico"],
     [1051,"Claude","ico"],
     [1052,"ChatGPT","png"],
-    [1053,"DeepSeek","png"],
+    [1053,"DeepSeek","ico","png"],
     [1054,"Kimi","ico"],
     [1055,"千问","ico"],
     [1056,"谷歌地图","png"],
@@ -78,7 +78,7 @@
     [1070,"优酷","ico"],
     [1071,"斗鱼","ico"],
     [1072,"虎牙","png"],
-    [1073,"WPS","png"],
+    [1073,"WPS","ico","png"],
     [1074,"金山文档","png"],
     [1075,"Gitee","ico"],
     [1076,"Rust Crates","ico"],
@@ -99,7 +99,7 @@
     [1091,"App Store","png"],
     [1092,"Apple TV","png"],
     [1093,"iCloud","ico"],
-    [1094,"Microsoft Teams","jpg"],
+    [1094,"Microsoft Teams","ico","jpg"],
     [1095,"Outlook","ico"],
     [1096,"Bing","ico"],
     [1097,"DuckDuckGo","ico"],
@@ -127,7 +127,7 @@
     [1119,"饿了么","png"],
     [1120,"12306","ico"],
     [1121,"Perplexity","ico"],
-    [1122,"Gemini","jpg"],
+    [1122,"Gemini","png","jpg"],
     [1123,"WhatsApp","webp"],
     [1124,"Signal","ico"],
     [1125,"TikTok","png"],
@@ -199,8 +199,8 @@
 
   const key = name => name.trim().toLowerCase().replace(/\s+/g, ' ');
   const byId = new Map(), byName = new Map();
-  for (const [id, name, extension] of applications) {
-    const entry = { id, name: key(name), file: id + '.' + extension };
+  for (const [id, name, extension, previous] of applications) {
+    const entry = { id, name: key(name), file: id + '.' + extension, previous: previous && id + '.' + previous };
     byId.set(String(id), entry);
     byName.set(entry.name, entry);
   }
@@ -264,13 +264,16 @@
     const paths = [];
     if (typeof file === 'string' && file.length <= 128 && basename.test(file))
       paths.push('flowloom/icons/' + file);
-    if (match && options.official === true) paths.push('flowloom/logos/' + entry.file);
+    if (match && options.official === true) {
+      paths.push('flowloom/logos/' + entry.file);
+      if (entry.previous) paths.push('flowloom/logos/' + entry.previous);
+    }
     if (match && options.firmware === true) {
       if (webp[entry.id]) paths.push('mwbehav/app/' + webp[entry.id] + '.webp');
       if (png[entry.id]) paths.push('mwbehav/icons/' + png[entry.id] + '.png');
     }
     return '<span class="fl-app-icon" aria-hidden="true" data-fl-icon="' + (match ? entry.id : 'generic') + '">' +
-      placeholder + picture(options, paths) + '</span>';
+      picture(options, paths) + placeholder + '</span>';
   }
 
   function device(brand, options) {
@@ -284,9 +287,15 @@
   function bind(root) {
     if (!root || typeof root.addEventListener !== 'function' || bound.has(root)) return;
     bound.add(root);
+    root.addEventListener('load', event => {
+      const image = event.target;
+      if (image && image.tagName === 'IMG' && image.hasAttribute('data-fl-img'))
+        image.setAttribute('data-fl-loaded', '');
+    }, true);
     root.addEventListener('error', event => {
       const image = event.target;
       if (!image || image.tagName !== 'IMG' || !image.hasAttribute('data-fl-img')) return;
+      image.removeAttribute('data-fl-loaded');
       failed.add(image.getAttribute('src'));
       const urls = (image.getAttribute('data-fl-next') || '').split(' ')
         .filter(url => safeUrl(url) && !failed.has(url));

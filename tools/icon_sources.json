@@ -99,10 +99,14 @@
     {
       "id": 1013,
       "name": "腾讯QQ",
-      "file": "1013.jpg",
-      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/47/9b/4c/479b4c21-a102-0f4a-b20e-cb73175bcdfc/AppIcon-1-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/100x100bb.jpg",
-      "bytes": 4650,
-      "sha256": "90575061b435c64ced76f28bf9b3622a288fb977a968b53a0ec3dce8a6a433a6"
+      "file": "1013.png",
+      "url": "https://static-res.qq.com/static-res/imqq/qq-logo.png",
+      "bytes": 1167,
+      "sha256": "ee3ab39d757df98d57d676779b97fb8e20d70c97900976b4ffe239f3b6a54bfe",
+      "previous": {
+        "file": "1013.jpg",
+        "sha256": "90575061b435c64ced76f28bf9b3622a288fb977a968b53a0ec3dce8a6a433a6"
+      }
     },
     {
       "id": 1014,
@@ -419,10 +423,14 @@
     {
       "id": 1053,
       "name": "DeepSeek",
-      "file": "1053.png",
-      "url": "https://fe-static.deepseek.com/chat/icon-180.png",
-      "bytes": 7384,
-      "sha256": "547ead56dcb71424315ba53bf8f4c35e745efeaece106b9fb7e4dcdfa19c1a7a"
+      "file": "1053.ico",
+      "url": "https://www.deepseek.com/favicon.ico",
+      "bytes": 209762,
+      "sha256": "30a4420e6e4dcb17fd7de560c5004346c2bc8cd971d2d5f5ee15326603e51321",
+      "previous": {
+        "file": "1053.png",
+        "sha256": "547ead56dcb71424315ba53bf8f4c35e745efeaece106b9fb7e4dcdfa19c1a7a"
+      }
     },
     {
       "id": 1054,
@@ -579,10 +587,14 @@
     {
       "id": 1073,
       "name": "WPS",
-      "file": "1073.png",
-      "url": "https://www.wps.com/apple-touch-icon.png",
-      "bytes": 6437,
-      "sha256": "5b46f662784210c710581ca04e16c903e13afe9dc5ef35d1261d3ae67d60eea3"
+      "file": "1073.ico",
+      "url": "https://www.wps.cn/favicon.ico",
+      "bytes": 4286,
+      "sha256": "4fb684e63524072d2ce344fd56ecbdd8f402d669dc71e92d6389221473c32afa",
+      "previous": {
+        "file": "1073.png",
+        "sha256": "5b46f662784210c710581ca04e16c903e13afe9dc5ef35d1261d3ae67d60eea3"
+      }
     },
     {
       "id": 1074,
@@ -747,10 +759,14 @@
     {
       "id": 1094,
       "name": "Microsoft Teams",
-      "file": "1094.jpg",
-      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/66/3d/0b/663d0b8b-cb2c-927a-79c4-2881b6c06717/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/100x100bb.jpg",
-      "bytes": 2968,
-      "sha256": "50fdc2c7704758682a0de34568170bb6ad977f275f3afd58e996d43b04979660"
+      "file": "1094.ico",
+      "url": "https://teams.public.onecdn.static.microsoft/evergreen-assets/icons/microsoft_teams_logo_refresh_v2025.ico",
+      "bytes": 63174,
+      "sha256": "5b47b12308f87a6a8060f63dc91ca2fd01b063e3d233aa62f5ec255cd68e6037",
+      "previous": {
+        "file": "1094.jpg",
+        "sha256": "50fdc2c7704758682a0de34568170bb6ad977f275f3afd58e996d43b04979660"
+      }
     },
     {
       "id": 1095,
@@ -971,10 +987,14 @@
     {
       "id": 1122,
       "name": "Gemini",
-      "file": "1122.jpg",
-      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6b/0f/0c/6b0f0cc0-8996-e680-a9f7-f6dc48ff9f4a/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-0-0-85-220.png/100x100bb.jpg",
-      "bytes": 3267,
-      "sha256": "338e6cc39f045d9e9247921a0439db5b975a17c6e3e96493955c6c6ca67c48f2"
+      "file": "1122.png",
+      "url": "https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png",
+      "bytes": 61823,
+      "sha256": "5e7cfecaa53f4f65a313fe89b0f389548126544a78fad8489510c70ae641a4a1",
+      "previous": {
+        "file": "1122.jpg",
+        "sha256": "338e6cc39f045d9e9247921a0439db5b975a17c6e3e96493955c6c6ca67c48f2"
+      }
     },
     {
       "id": 1123,

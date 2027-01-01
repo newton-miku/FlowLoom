@@ -35,7 +35,8 @@ for (const [i, item] of services.entries()) {
   assert.equal(app({ id: item.id, name: services[(i + 1) % services.length].name }, both), generic);
   assert.equal(src(app(item, both)), src(enhanced));
   const fallback = src(app(item, firmware));
-  assert.equal(next(app(item, both)), fallback);
+  const previous = row.previous && resource('flowloom/logos/' + row.previous.file);
+  assert.equal(next(app(item, both)), [previous, fallback].filter(Boolean).join(' ') || undefined);
   if (fallback) {
     assert.match(fallback, /^\/luci-static\/resources\/mwbehav\/(?:app\/\d+\.webp|icons\/\d+\.png)$/);
     assert.ok(!mapped.has(fallback), 'Conflicting firmware icon for ' + item.name);
@@ -64,6 +65,9 @@ for (const item of [
 assert.equal(app({ id: 1001 }, { official: 1, firmware: 'true', resource }), app({ id: 1001 }));
 
 for (const [id, file, host] of [
+  [1013, '1013.png', 'static-res.qq.com'], [1053, '1053.ico', 'www.deepseek.com'],
+  [1073, '1073.ico', 'www.wps.cn'], [1094, '1094.ico', 'teams.public.onecdn.static.microsoft'],
+  [1122, '1122.png', 'www.gstatic.com'],
   [1109, '1109.ico', 'img.alicdn.com'], [1110, '1110.ico', 'cloudcache.tencent-cloud.com'],
   [2001, '2001.ico', 'cloudcache.tencent-cloud.com'], [2002, '2002.png', 'alidns.com'],
   [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one']
@@ -99,10 +103,15 @@ for (const fn of [() => { throw new Error(); }, path => '//remote/' + path, path
   assert.equal(device('小米', { ...official, resource: fn }), '');
 }
 
-let onError;
+let onError, onLoad;
 const root = { addEventListener(type, fn, capture) {
-  assert.equal(type, 'error');
   assert.equal(capture, true);
+  if (type === 'load') {
+    assert.equal(onLoad, undefined, 'bind should be idempotent');
+    onLoad = fn;
+    return;
+  }
+  assert.equal(type, 'error');
   assert.equal(onError, undefined, 'bind should be idempotent');
   onError = fn;
 } };
@@ -120,6 +129,16 @@ function picture(html) {
   };
 }
 onError({ target: { tagName: 'IMG', hasAttribute: () => false } });
+for (const row of apps.filter(x => x.previous)) {
+  const icon = picture(app(row, both));
+  assert.equal(icon.getAttribute('src'), resource('flowloom/logos/' + row.file));
+  onLoad({ target: icon });
+  assert.ok(icon.hasAttribute('data-fl-loaded'));
+  onError({ target: icon });
+  assert.ok(!icon.hasAttribute('data-fl-loaded'));
+  assert.equal(icon.getAttribute('src'), resource('flowloom/logos/' + row.previous.file));
+  assert.equal(src(app(row, both)), icon.getAttribute('src'));
+}
 const custom = options('github.ico');
 const image = picture(app(github, custom));
 const concurrent = picture(app(github, custom));
