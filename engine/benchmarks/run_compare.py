@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -34,22 +35,18 @@ def run(command: list[str], cwd: Path = ROOT) -> str:
 
 def resolve_commit(revision: str) -> str:
     try:
-        resolved = run(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-        kind = run(["git", "cat-file", "-t", resolved]).strip()
-    except RuntimeError as exc:
         shallow = run(["git", "rev-parse", "--is-shallow-repository"]).strip()
+    except RuntimeError as exc:
+        raise RuntimeError("Git history required. Use a Git checkout with the baseline commit.") from exc
+    try:
+        return run(["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"]).strip()
+    except RuntimeError as exc:
         if shallow == "true":
             raise RuntimeError(
                 f"baseline {revision!r} is unavailable in this shallow clone. "
                 "Fetch that commit or use a full clone, then rerun."
             ) from exc
-        raise RuntimeError(
-            f"baseline {revision!r} is unavailable as a git commit. "
-            "The baseline must be source history, not a signed catalogue."
-        ) from exc
-    if kind != "commit":
-        raise RuntimeError(f"baseline {revision!r} resolves to {kind}, not a commit")
-    return resolved
+        raise RuntimeError(f"baseline {revision!r} is unavailable as a git commit.") from exc
 
 
 def extract_engine(revision: str, destination: Path) -> Path:
@@ -60,10 +57,13 @@ def extract_engine(revision: str, destination: Path) -> Path:
     root = destination.resolve()
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as archive_file:
         for member in archive_file.getmembers():
+            if not member.isfile() or not member.name.startswith(("engine/include/", "engine/src/")):
+                continue
             target = (destination / member.name).resolve()
             if target != root and root not in target.parents:
                 raise RuntimeError(f"unsafe archive member: {member.name}")
-            archive_file.extract(member, destination)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive_file.extractfile(member).read())
     return destination / "engine"
 
 
@@ -93,6 +93,9 @@ def parse(stdout: str) -> tuple[str, dict[str, dict[str, int]]]:
                       "elapsed_ns": int(elapsed), "ns_per_call": int(ns_call)}
         except ValueError as exc:
             raise RuntimeError(f"non-numeric benchmark row: {line}") from exc
+        if (values["rounds"] <= 0 or values["elapsed_ns"] <= 0 or
+                not 0 <= values["hits"] <= values["rounds"]):
+            raise RuntimeError(f"invalid counters or timer resolution too low, increase --rounds: {line}")
         cases[name] = values
     if tuple(cases) != WORKLOADS:
         raise RuntimeError(f"expected workload order {WORKLOADS}, got {tuple(cases)}")
@@ -120,8 +123,8 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, default=10)
     parser.add_argument("--warmups", type=int, default=2)
     args = parser.parse_args()
-    if args.rounds <= 0 or args.repetitions <= 0 or args.warmups < 0:
-        parser.error("rounds/repetitions must be positive and warmups cannot be negative")
+    if not 0 < args.rounds <= 0xffffffff or args.repetitions <= 0 or args.warmups < 0:
+        parser.error("rounds must fit a positive uint32, repetitions must be positive, warmups nonnegative")
     baseline = resolve_commit(args.baseline)
     candidate = run(["git", "rev-parse", "HEAD"]).strip()
     rules = Path(args.rules).resolve()
@@ -130,7 +133,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="flowloom-bench-") as temporary:
         temporary_path = Path(temporary)
-        baseline_root = extract_engine(baseline, temporary_path / "baseline")
+        baseline_root = extract_engine(baseline, temporary_path / "source")
         suffix = ".exe" if os.name == "nt" else ""
         binaries = {
             "baseline": temporary_path / f"baseline{suffix}",
@@ -144,7 +147,11 @@ def main() -> None:
 
         results: dict[str, list[dict[str, object]]] = {"baseline": [], "candidate": []}
         print(f"baseline_commit,{baseline}")
-        print(f"candidate_commit,{candidate}")
+        print(f"working_tree_head,{candidate}")
+        print(f"compiler,{run(['gcc', '--version']).splitlines()[0]}")
+        print(f"flags,{' '.join(FLAGS)}")
+        print(f"rules_sha256,{hashlib.sha256(rules.read_bytes()).hexdigest()}")
+        print(f"rounds,{args.rounds},warmups,{args.warmups}")
         print(f"rules,{rules}")
         print(f"workloads,{','.join(WORKLOADS)}")
         for index in range(args.repetitions):

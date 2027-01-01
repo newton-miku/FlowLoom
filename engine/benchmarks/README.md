@@ -1,12 +1,11 @@
 # Engine benchmark
 
-`run_compare.py` compares engine source from a real git commit with the
-current working tree. The default baseline is commit `e31129c`. It is a source
-commit, rather than a signed FLR catalogue or signed manifest. Both binaries
-use the same GCC flags and one rule image supplied by `--rules`.
+`run_compare.py` compares engine source at Git commit `e31129c` by default with
+the current working tree, including local source edits. Both binaries use the
+current benchmark harness, identical GCC flags and one rule image supplied
+by `--rules`.
 
-The script validates and reports all ten workloads emitted by
-`bench_engine.c`:
+The script validates and reports all ten workloads in `bench_engine.c`.
 
 * `didx` and `fl_host` host lookups
 * `endpoint` IP, protocol and port lookup
@@ -20,7 +19,8 @@ Measured repetitions alternate process order between
 layout, sink value, round count, hit count and workload order. The script then
 prints median nanoseconds per call and baseline-over-candidate speedup for
 every workload. Two warm-up repetitions run by default and are excluded from
-the reported medians.
+the reported medians. Reverse, retransmission and conflict workloads each
+run `floor(rounds / 20) + 1` iterations. The others run the full count.
 
 ```sh
 python3 engine/benchmarks/run_compare.py \
