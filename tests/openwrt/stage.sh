@@ -62,12 +62,12 @@ stage big y ''
 [ ! -e "$T/big/flowloom-policy" ]
 cd "$T/little"
 for exe in core/usr/sbin/flowloomd core/usr/sbin/flowloom-observer core/etc/init.d/flowloom \
-        core/usr/libexec/flowloom/interfaces \
+        core/usr/libexec/flowloom/interfaces core/usr/libexec/flowloom/rules core/etc/init.d/flowloom-rules \
         policy/usr/sbin/flowloom-policy policy/etc/init.d/flowloom-policy \
         policy/usr/libexec/flowloom/monitor ui/usr/libexec/rpcd/flowloom ui/usr/libexec/flowloom/devices; do
     test -x "$exe"
 done
-for data in dev/usr/lib/libflowloom-engine.a dev/usr/include/flowloom/flowloom_engine.h \
+for data in dev/usr/lib/libflowloom-engine.a dev/usr/include/flowloom/flowloom_engine.h core/usr/share/flowloom/rules.pub \
         policy/usr/share/luci/menu.d/flowloom-policy.json \
         ui/www/luci-static/resources/flowloom/icons.js ui/www/luci-static/resources/flowloom/identity.js \
         ui/www/luci-static/resources/flowloom/page.js ui/www/luci-static/resources/flowloom/model.js \

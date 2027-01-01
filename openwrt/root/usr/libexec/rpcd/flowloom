@@ -15,6 +15,7 @@ POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
 POLICY_INIT=${FLOWLOOM_POLICY_INIT:-/etc/init.d/flowloom-policy}
 CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
 CORE_BIN=${FLOWLOOM_CORE_BIN:-/usr/sbin/flowloomd}
+UPDATER=${FLOWLOOM_RULES_BIN:-/usr/libexec/flowloom/rules}
 NL='
 '
 tmp=
@@ -50,7 +51,7 @@ fail() {
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""}}'
+    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""},"rule_status":{},"rule_update":{"action":""}}'
 }
 
 read_request() {
@@ -427,6 +428,14 @@ call() {
         records_page) records_page ;;
         devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
         interfaces) interfaces ;;
+        rule_status)
+            [ -x "$UPDATER" ] && "$UPDATER" status || printf '{"supported":false}\n' ;;
+        rule_update)
+            read_request
+            param action string
+            case "$value" in check|apply|restore|auto_on|auto_off) ;; *) fail "无效规则操作" ;; esac
+            [ -x "$UPDATER" ] || fail "请先升级识别核心"
+            "$UPDATER" "$value" ;;
         catalog)
             # Only advertise complete local packs. The UI never probes vendor URLs.
             icons=${FLOWLOOM_ICON_ROOT:-/www/luci-static/resources/mwbehav}

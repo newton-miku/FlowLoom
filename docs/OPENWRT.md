@@ -62,7 +62,8 @@ if [ -f /etc/flowloom-policy.autostart ]; then echo 'Policy autostart is enabled
 
 The package architecture and all dependencies must match the router. Do not
 force installation with `--force-depends` or `--force-architecture`. The core
-package needs libbpf 1.3 or newer with `bpf_program__attach_tcx`. The kernel
+package needs `jsonfilter`, `usign`, and libbpf 1.3 or newer with
+`bpf_program__attach_tcx`. The kernel
 must enable the BPF syscall, TCX (upstream since Linux 6.6), network classifier
 support, ring buffers and hash-map spin locks. See the
 [observer requirements](../observer/README.md). The policy package also needs
@@ -171,6 +172,99 @@ advancing uptime and traffic counters during a known client transfer. A
 running daemon alone does not supply live counters. Both observation and
 counting need a working TCX attachment. Stopping the core leaves active
 policy routing in place.
+
+## Optional rule updates
+
+The core ships a complete local ruleset. A fresh installation never checks
+the network. Only an administrator can run an update or opt into automatic
+updates in **应用识别 → 规则与诊断**. The scheduled job has its own procd service
+and can run while observation is stopped. A prior opt-in in
+`/etc/flowloom/rules/state` survives ordinary package upgrades and removal.
+Choose **恢复内置** before removal to cancel automatic updates and use the
+package defaults on the next install.
+
+For network updates, install `curl` with HTTPS support and `ca-bundle` on
+the router. Check its clock and the runtime commands below. BusyBox applets
+are sufficient. The core does not depend on the separately packaged `flock`,
+the optional policy package or any external service to identify traffic.
+
+```sh
+for cmd in curl usign jsonfilter cmp sha256sum flock fsync ubus; do
+    command -v "$cmd" || echo "missing $cmd"
+done
+test -s /etc/ssl/certs/ca-certificates.crt
+usign -F -p /usr/share/flowloom/rules.pub
+ubus call flowloom rule_status
+```
+
+The read-only `rule_status` never connects to the network. The following
+example checks the fixed source once. Use one action per request. A response
+with `ok=true` confirms submission. Re-read status until `busy=false` and
+verify `result`, `message`, and the active version.
+
+```sh
+ubus call flowloom rule_update '{"action":"check"}'
+ubus call flowloom rule_status
+```
+
+| Action | Effect |
+| --- | --- |
+| `check` | Verify the remote manifest and cache the result in RAM |
+| `apply` | Recheck the manifest, verify a newer compatible image, and activate it |
+| `auto_on` | Start the scheduler, wait 5 minutes, then check and apply every 24 hours |
+| `auto_off` | Stop future automatic checks while retaining the selected rules |
+| `restore` | Select the built-in rules offline and pause automatic checks |
+
+All jobs require `flock`. Persistent writes also require `fsync`. The automatic
+preference is `auto`. The procd scheduler state is `auto_running`. If it stops,
+disable and re-enable automatic checks, then verify both fields. Failed startup
+attempts revert the preference. A missed run waits for the next interval.
+`checked_at` records the last verified manifest in RAM. `updated_at` records
+the most recent change of the selected image, including restoration.
+`finished_at` records job completion. These values are Unix seconds, with
+zero for unknown. The displayed metadata uses a RAM cache when possible.
+Startup and update paths independently revalidate the selected image.
+
+The router requests only `manifest`, `manifest.sig` and the named image from
+`https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable`.
+It sends no traffic records. The download service sees the router's public
+address and request times. TLS verification and the pinned usign public key
+are mandatory. Redirects, malformed metadata, invalid signatures, incompatible
+catalogues, lower revisions, and conflicting hashes for the same accepted
+revision are rejected. Restoring the built-in rules retains the version floor.
+
+Allow up to 1 MiB of temporary image storage plus metadata in RAM and two
+1 MiB slots plus replacement space under `/etc/flowloom/rules`. The updater
+stages a verified image in the inactive slot and atomically replaces
+`/var/run/flowloom/active.flr`. For a running daemon, it issues SIGHUP to
+the daemon alone and checks `status.rules.generation`, `version` and
+`reload_error`. On failure it restores the previous link and asks the daemon
+to confirm the previous rules. If that confirmation also fails, inspect
+`ubus call flowloom status`, the symlink target and the reported error before
+retrying. With the daemon stopped the selection takes effect at the next
+start. A failed external slot check on startup falls back to the built-in rules.
+Normal hot reload preserves the detail deadline and existing flow totals.
+It clears learned routing hints. A full package upgrade can restart the
+daemon and requires the ordinary detail export or checkpoint procedure above.
+
+### Publishing compatible rule images
+
+Use a trusted host with `usign`, Python 3.9+ and a native `app/flowloomd`.
+Keep the signing key outside the checkout and output directory. Sign only
+reviewed releases. The signing tool stages files locally and never uploads.
+
+```sh
+make -C app all
+python3 tools/publish_rules.py --secret /secure/flowloom.key /tmp/new.flr
+python3 tools/publish_rules.py --verify
+```
+
+Each revision must increase beyond the built-in version and every previous
+published version. Preserve the service IDs, names, categories and learning
+flags. Ship a new core package when changing the service catalogue. Publish
+the new SHA-256-named image, manifest and detached signature together under
+`rulesets/stable/`. Retain previous images for clients seeing a cached
+manifest. Ship key changes in the trusted core package.
 
 ## Install the optional policy package
 

@@ -88,7 +88,7 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     echo '::group::SDK feed indexing and configuration (includes unrelated OpenWrt targets)'
 fi
 ./scripts/feeds update -i
-./scripts/feeds install libbpf nftables ip-full iputils-ping luci-base rpcd jsonfilter flock
+./scripts/feeds install libbpf nftables ip-full iputils-ping luci-base rpcd jsonfilter flock usign
 ln -s "$ROOT/openwrt" package/flowloom
 cat >.config <<'EOF'
 # CONFIG_ALL is not set
@@ -103,7 +103,7 @@ make defconfig
 if [ "${GITHUB_ACTIONS:-}" = true ]; then echo '::endgroup::'; fi
 echo 'Validating FlowLoom package selections and dependencies'
 for pkg in flowloom-core flowloom-policy luci-app-flowloom libbpf ip-full iputils-ping \
-           luci-base rpcd jsonfilter flock; do
+           luci-base rpcd jsonfilter flock usign; do
     grep -E "^CONFIG_PACKAGE_$pkg=[ym]$" .config || {
         echo "Missing SDK dependency or package: $pkg" >&2
         exit 1

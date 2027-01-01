@@ -73,7 +73,9 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
   The compatibility snapshot retains up to 256 rows. On a router with
   sufficient available memory the paged reader supports up to 16,384 rows,
   with at most 64 rows per RPC response.
-- Rule images are validated and published atomically. Replacing a live image requires a service restart. Keep the previous image to roll back manually.
+- [Signed rule updates](docs/OPENWRT.md#optional-rule-updates) are opt-in.
+  A compatible image can reload while observation continues. Restore the
+  built-in image offline to pause automatic updates and undo a selection.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 
 ## Repository layout

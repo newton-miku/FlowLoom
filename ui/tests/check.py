@@ -41,7 +41,7 @@ read = acl["luci-app-flowloom"]["read"]["ubus"]["flowloom"]
 write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]
 assert set(read) == set(contract["read"]), (read, contract["read"])
 assert set(write) == set(contract["write"]), (write, contract["write"])
-assert set(read) == {"status", "catalog"} and set(read).isdisjoint(write)
+assert set(read) == {"status", "catalog", "rule_status"} and set(read).isdisjoint(write)
 
 for file_name, texts in {
     "app.js": ["require baseclass", "baseclass.extend", "render.js"],
