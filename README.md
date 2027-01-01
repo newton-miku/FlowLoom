@@ -34,6 +34,14 @@ before enabling the observer. Details require a separate opt-in. Add
 The policy package is independent and can be removed while the recognition
 service continues to run.
 
+Official application and device artwork is optional. The public source tree
+contains only pinned HTTPS sources and SHA-256 metadata. Use
+`python3 tools/install_icons.py --cache .local/icon-cache --download` on a
+trusted workstation to verify the originals, then add `--apply --host
+user@router` to install them over SSH. The router never contacts vendor sites,
+and the LuCI page falls back to verified firmware resources when no optional
+artwork pack is present. See [the artwork-pack guide](docs/ICONS.md).
+
 The Linux observer adapter is built with libbpf and requires a matching
 `observe.bpf.o` object. On a Linux build host, run `make -C observer all bpf`.
 OpenWrt starts the adapter only when that object is present under

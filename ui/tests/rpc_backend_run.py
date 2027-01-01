@@ -120,9 +120,22 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
     assert not call("detail", {"seconds": 604800}, expect_ok=False)["ok"]
     assert not (runtime / "detail.request").exists()
     run["FLOWLOOM_ICON_ROOT"] = shell_path(t / "offline-icons")
-    assert call("catalog") == {"services": [{"id": 1001}]}
+    logos = t / "offline-logos"
+    run["FLOWLOOM_LOGO_ROOT"] = shell_path(logos)
+    catalogue = {"services": [{"id": 1001}]}
+    assert call("catalog") == {**catalogue, "official_icons": False}
+    logos.mkdir()
+    (logos / "1001.ico").touch()
+    assert call("catalog") == {**catalogue, "official_icons": False}
+    marker = logos / ".installed"
+    marker.touch()
+    assert call("catalog") == {**catalogue, "official_icons": True}
     (t / "offline-icons/app").mkdir(parents=True)
-    assert call("catalog") == {"firmware_icons": True, "services": [{"id": 1001}]}
+    assert call("catalog") == {**catalogue, "official_icons": True, "firmware_icons": True}
+    (runtime / "catalog.json").unlink()
+    assert call("catalog") == {"services": [], "official_icons": True, "firmware_icons": True}
+    marker.unlink()
+    assert call("catalog") == {"services": [], "official_icons": False, "firmware_icons": True}
     run["FLOWLOOM_DEVICES_BIN"] = shell_path(t / "missing-collector")
     assert call("devices") == {"devices": []}
 

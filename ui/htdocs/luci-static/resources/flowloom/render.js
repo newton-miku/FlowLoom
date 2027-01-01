@@ -72,29 +72,18 @@
     if (value === 'manual') return '手动设置';
     return value;
   };
-  var brandTiles = new Map([
-    ['小米', ['xiaomi', 'mi']], ['苹果', ['apple', '']], ['华为', ['huawei', '华']],
-    ['海尔', ['haier', 'H']], ['美的', ['midea', 'M']], ['联想', ['lenovo', 'L']],
-    ['三星', ['samsung', 'S']], ['Yeelight', ['yeelight', 'Y']], ['Aqara', ['aqara', 'A']],
-    ['群晖', ['synology', '群']], ['OPPO', ['oppo', 'O']], ['vivo', ['vivo', 'v']],
-    ['荣耀', ['honor', 'H']], ['TP-Link', ['tplink', 'tp']]
-  ]);
-  var deviceIcon = function (item) {
-    var x = deviceMeta(item), tile = !x.kind && brandTiles.get(x.brand);
+  var deviceIcon = function (item, options) {
+    var x = deviceMeta(item);
+    var logo = scope.FlowLoomIcons && typeof scope.FlowLoomIcons.device === 'function' ?
+      scope.FlowLoomIcons.device(x.brand, options) : '';
     var typed = /手机|平板|电视|盒子|游戏|电脑|笔记本|智能|路由|IoT|音箱|打印|摄像|存储|手表/i.test(x.type || '');
     var macEnd = /^([\da-f]{2}:){5}[\da-f]{2}$/i.test(x.mac) ? x.mac.slice(-2).toUpperCase() : '';
     var fallback = macEnd || (x.ip && x.ip.split(/[.:]/).pop().slice(-2)) || '?';
-    var style = tile ? 'brand-' + tile[0] : typed ? 'typed' : 'fallback';
-    var art;
-    if (tile && tile[0] === 'xiaomi') {
-      art = '<rect x="1" y="1" width="22" height="22" rx="7" fill="white" stroke="none"/>' +
-        '<path d="M5.5 17V7.5h6q4 0 4 4V17h-2.2v-5.5q0-2-2-2H7.7V17zm4-5.9h2V17h-2zM17 7.5h2.2V17H17z" stroke="none" fill="#ff6900"/>';
-    } else if (tile && tile[0] === 'apple') {
-      art = '<path fill="white" stroke="none" d="M12 6q0-4 4.5-5Q16 5.2 12 6ZM20 8q-5 4 0 8c-2.5 6.9-4.7 6.6-7.8 5.1C9 22.5 7 23 4.5 17 1 8 6.7 4.5 12 7q5-2.3 8 1Z"/>';
-    } else if (!tile && typed) art = deviceArt(x.type);
-    else art = '<text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="700" stroke="none" fill="currentColor">' + esc(tile ? tile[1] : fallback) + '</text>';
+    var style = typed ? 'typed' : 'fallback';
+    var art = typed ? deviceArt(x.type) :
+      '<text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="700" stroke="none" fill="currentColor">' + esc(fallback) + '</text>';
     return '<span class="fl-device-icon ' + style + '" aria-hidden="true">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + art + '</svg></span>';
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + art + '</svg>' + logo + '</span>';
   };
   var deviceSubtitle = function (x) {
     x = deviceMeta(x);
@@ -514,7 +503,10 @@
       reason = this.state.policy.error || '未检测到可选分流模块。请安装 flowloom-policy 后刷新。';
     }
     var body;
-    if (this.opts.iconOptions) this.opts.iconOptions.firmware = this.state.catalog.firmware_icons === true;
+    if (this.opts.iconOptions) {
+      this.opts.iconOptions.firmware = this.state.catalog.firmware_icons === true;
+      this.opts.iconOptions.official = this.state.catalog.official_icons === true;
+    }
     if (this.state.loading && (!this.page || this.page === 'overview')) body = this.overview(true);
     else if (reason || this.failed) body = (!this.page || this.page === 'overview') ? this.overview(false, true) : empty(reason || '暂时无法读取本机数据。') + this.refreshButton();
     else body = this.renderTab();
@@ -637,7 +629,7 @@
       var pct = max > 0 ? percentage(x.value, max) : 0;
       var name = device ? deviceTitle(x) : (x.name || '未知应用');
       var subtitle = device ? deviceRankSubtitle(x) : ((x.category || '未分类应用') + ' · ' + num(x.flows) + ' 条连接');
-      var icon = device ? deviceIcon(x) : appIcon({ id: x.id, name: x.name, category: x.category }, this.opts.iconOptions);
+      var icon = device ? deviceIcon(x, this.opts.iconOptions) : appIcon({ id: x.id, name: x.name, category: x.category }, this.opts.iconOptions);
       var selectable = device ? ' data-fl-device="' + esc(deviceKey(x)) + '" role="button" tabindex="0" aria-label="查看设备 ' + esc(name) + ' 详情"' : '';
       var direction = device ? '<span class="fl-rank-direction"><span class="fl-rank-down">↓ ' + esc(trafficValue(x.down)) + '</span><span class="fl-rank-up">↑ ' + esc(trafficValue(x.up)) + '</span></span>' : '<small>↓ ' + esc(trafficValue(x.down)) + '</small>';
       var track = device ? '<span class="fl-rank-track fl-device-track"><i style="width:' + pct.toFixed(2) + '%;--fl-rank-down-share:' + percentage(x.down, x.value).toFixed(2) + '%"></i></span>' : '<span class="fl-rank-track"><i style="width:' + pct.toFixed(2) + '%"></i></span>';
@@ -684,7 +676,7 @@
       return '<div class="fl-device-stat"><span>' + esc(field[0]) + '</span><b>' + esc(field[0] === '连接数' ? num(field[1]) : trafficValue(field[1])) + '</b></div>';
     }).join('');
     return '<dialog class="fl-device-dialog" data-fl-device-dialog aria-label="设备详情">' +
-      '<section class="fl-device-detail"><div class="fl-device-detail-head">' + deviceIcon(x) +
+      '<section class="fl-device-detail"><div class="fl-device-detail-head">' + deviceIcon(x, this.opts.iconOptions) +
       '<div><strong title="' + esc(name) + '">' + esc(name) + '</strong><span title="' + esc(subtitle) + '">' + esc(subtitle) + '</span></div>' +
       '<button type="button" class="fl-icon-button" data-fl-device-close aria-label="关闭设备详情" title="关闭（Esc）" autofocus>×</button></div>' +
       '<div class="fl-device-stats">' + statHtml + '</div><div class="fl-device-fields">' + fieldHtml + '</div></section></dialog>';
@@ -778,6 +770,7 @@
   };
   App.prototype.deviceList = function (devices) {
     var counts = { all: devices.length, wired: 0, wireless: 0, unknown: 0 };
+    var iconOptions = this.opts.iconOptions;
     var body = devices.map(function (device) {
       var x = deviceMeta(device), name = deviceTitle(x);
       var kind = ['wired', 'wireless'].includes(x.link_kind) ? x.link_kind : 'unknown';
@@ -792,7 +785,7 @@
         kind === 'wired' ? '<path d="M5 3h14v9l-4 4H9l-4-4ZM9 4v4m3-4v4m3-4v4m-3 8v5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3l-1 2m0 3h.1"/>';
       return '<button type="button" class="fl-device-table-row" data-fl-device="' + esc(deviceKey(x)) +
         '" data-fl-kind="' + kind + '" data-fl-keywords="' + esc(words) + '" aria-haspopup="dialog">' +
-        '<span class="fl-device-heading">' + deviceIcon(x) + '<span><b title="' + esc(name) + '">' + esc(name) + '</b>' +
+        '<span class="fl-device-heading">' + deviceIcon(x, iconOptions) + '<span><b title="' + esc(name) + '">' + esc(name) + '</b>' +
         '<small>' + esc(info || x.mac || '暂无设备信息') + (x.private_mac ? ' <em>私有地址</em>' : '') + '</small></span></span>' +
         '<span class="fl-device-access"><svg viewBox="0 0 24 24" aria-hidden="true">' + linkIcon + '</svg><span>' +
         esc(connection) + '<small>' + esc(signal || x.iface || '—') + '</small></span></span>' +

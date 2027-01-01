@@ -299,14 +299,19 @@ call() {
         records) records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
         devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
         catalog)
-            # Probe directories locally once per catalogue, never HTTP-probe icons.
+            # Only advertise complete local packs. The UI never probes vendor URLs.
             icons=${FLOWLOOM_ICON_ROOT:-/www/luci-static/resources/mwbehav}
+            logos=${FLOWLOOM_LOGO_ROOT:-/www/luci-static/resources/flowloom/logos}
+            official=false
+            if [ -f "$logos/.installed" ] && [ -r "$logos/.installed" ]; then official=true; fi
+            flags="\"official_icons\":$official"
+            if [ -d "$icons/app" ] || [ -d "$icons/icons" ]; then
+                flags="$flags,\"firmware_icons\":true"
+            fi
             if [ ! -r "$CATALOG" ]; then
-                printf '{"services":[]}\n'
-            elif [ -d "$icons/app" ] || [ -d "$icons/icons" ]; then
-                sed '1s/^{/{"firmware_icons":true,/' "$CATALOG"
+                printf '{%s,"services":[]}\n' "$flags"
             else
-                cat "$CATALOG"
+                sed "1s/^{/{$flags,/" "$CATALOG"
             fi ;;
         settings) read_settings ;;
         policy) policy_status ;;

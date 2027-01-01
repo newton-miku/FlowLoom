@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 PKG_LICENSE:=GPL-2.0-only
 PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/events.h \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
@@ -129,6 +129,9 @@ define Package/flowloom-policy/install
 endef
 
 define Package/luci-app-flowloom/install
+	# Vendor originals are installed separately on an administrator's router.
+	test ! -e "$(FLOWLOOM_ROOT)/ui/htdocs/luci-static/resources/flowloom/logos"
+	test ! -L "$(FLOWLOOM_ROOT)/ui/htdocs/luci-static/resources/flowloom/logos"
 	$(INSTALL_DIR) $(1)/www $(1)/usr/libexec/rpcd $(1)/usr/libexec/flowloom
 	$(CP) $(FLOWLOOM_ROOT)/ui/htdocs/. $(1)/www/
 	$(CP) $(FLOWLOOM_ROOT)/ui/root/. $(1)/

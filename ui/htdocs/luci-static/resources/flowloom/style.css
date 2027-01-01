@@ -110,7 +110,7 @@
 .fl-rank-row:hover { background: var(--fl-bg); }
 .fl-rank-index { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: transparent; color: var(--fl-muted); font-size: 12px; font-weight: 700; }
 .fl-rank-row:nth-child(1) .fl-rank-index { color: #d99418; }.fl-rank-row:nth-child(2) .fl-rank-index { color: #8693a8; }.fl-rank-row:nth-child(3) .fl-rank-index { color: #b7794d; }
-.fl-app-icon, .fl-device-icon { width: 40px; height: 40px; flex: 0 0 40px; display: inline-grid; place-items: center; overflow: hidden; border-radius: 11px; }
+.fl-app-icon, .fl-device-icon { width: 40px; height: 40px; flex: 0 0 40px; display: inline-grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; place-items: center; overflow: hidden; border-radius: 11px; }
 .fl-app-icon svg { display: block; width: 100%; height: 100%; }
 .fl-device-icon { color: #fff; background: linear-gradient(135deg, var(--fl-primary), #6d82ee); }
 .fl-device-icon.fallback { background: var(--fl-bg); color: var(--fl-primary); border: 1px solid var(--fl-line); }
@@ -161,19 +161,13 @@
 .fl-rank-title svg { width: 16px; height: 16px; fill: none; stroke: var(--fl-muted); stroke-width: 1.7; stroke-linecap: round; }
 .fl-rank-card .fl-card-title { align-items: center; }
 .fl-rank-card .fl-card-title small { white-space: nowrap; }
-.fl-app-icon > svg, .fl-app-icon > img { grid-area: 1 / 1; }
-.fl-app-icon > img { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--fl-card); position: relative; }
+.fl-app-icon > svg, .fl-app-icon > img, .fl-device-icon > svg, .fl-device-icon > img { grid-area: 1 / 1; }
+/* Keep transparent brand artwork legible in both themes without resizing its slot. */
+.fl-app-icon > img, .fl-device-icon > img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: #fff; position: relative; }
+/* The original Signal favicon is white on transparent pixels. */
+.fl-app-icon > img[src$="/flowloom/logos/1124.ico"] { background: #3a76f0; }
 .fl-device-icon.typed { background: #1078d8; }
-.fl-device-icon.brand-xiaomi { background: #ff6900; }
-.fl-device-icon.brand-apple { background: #272931; }
-.fl-device-icon.brand-haier { background: #0965ac; }
-.fl-device-icon.brand-midea { background: #009bda; }
-.fl-device-icon.brand-lenovo, .fl-device-icon.brand-huawei, .fl-device-icon.brand-yeelight { background: #db3036; }
-.fl-device-icon.brand-samsung, .fl-device-icon.brand-aqara { background: #214baa; }
-.fl-device-icon.brand-synology { background: #525b67; }
-.fl-device-icon.brand-oppo, .fl-device-icon.brand-tplink { background: #007f62; }
-.fl-device-icon.brand-vivo, .fl-device-icon.brand-honor { background: #2165ff; }
-.fl-device-icon.brand-xiaomi svg, .fl-device-icon.fallback svg { width: 75%; height: 75%; }
+.fl-device-icon.fallback svg { width: 75%; height: 75%; }
 .fl-device-icon.fallback { background: #5878a3; color: white; border: none; }
 .fl-native { min-height: auto; background: transparent; }
 .fl-native .fl-main { width: 100%; padding: 12px 0; }

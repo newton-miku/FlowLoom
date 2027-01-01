@@ -3,70 +3,101 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { app, bind } = require('../htdocs/luci-static/resources/flowloom/icons.js');
+const { app, device, bind } = require('../htdocs/luci-static/resources/flowloom/icons.js');
 const { services } = require('../../engine/rules/services.json');
+const { apps, devices } = require('../../tools/icon_sources.json');
 
 const resource = path => '/luci-static/resources/' + path;
 const firmware = { firmware: true, resource };
-const vector = item => app(item).match(/<svg .*<\/svg>/)[0];
+const official = { official: true, resource };
+const both = { ...firmware, ...official };
 const generic = app({});
+const placeholder = generic.match(/<svg .*<\/svg>/)[0];
 const mapped = new Set();
+const src = html => (html.match(/ src="([^"]+)"/) || [])[1];
+const next = html => (html.match(/ data-fl-next="([^"]+)"/) || [])[1];
 
-for (const item of services) {
+assert.equal(apps.length, services.length);
+for (const [i, item] of services.entries()) {
+  const row = apps[i];
   const html = app(item);
-  assert.ok(html.startsWith('<span class="fl-app-icon" aria-hidden="true" data-fl-icon="' + item.id + '">'), item.name);
-  assert.ok(html.includes('<svg viewBox="0 0 32 32"'), item.name);
-  assert.ok(html.includes('translate(4 4)'), item.name);
+  assert.equal(row.id, item.id);
+  assert.equal(row.name, item.name);
+  assert.ok(html.includes('data-fl-icon="' + item.id + '"'), item.name);
+  assert.ok(html.includes(placeholder), item.name);
   assert.doesNotMatch(html, /<img|<script|<image|href=|url\(|>\?<|null|undefined/);
-  assert.equal(app({ id: String(item.id) }), html);
-  assert.equal(app({ name: item.name.toUpperCase() }), html);
   assert.equal(app(item, { resource }), html);
-  const enhanced = app(item, firmware);
-  const src = enhanced.match(/ src="([^"]+)"/);
-  if (src) {
-    assert.ok(enhanced.includes(vector(item)));
-    assert.match(src[1], /^\/luci-static\/resources\/mwbehav\/(?:app\/\d+\.webp|icons\/\d+\.png)$/);
-    assert.ok(!mapped.has(src[1]), 'Conflicting firmware icon for ' + item.name);
-    mapped.add(src[1]);
-  } else assert.equal(enhanced, html);
+  const enhanced = app(item, official);
+  assert.equal(src(enhanced), resource('flowloom/logos/' + row.file));
+  assert.equal(app({ id: String(item.id) }, official), enhanced);
+  assert.equal(app({ name: item.name.toUpperCase() }, official), enhanced);
+  assert.equal(app({ id: item.id, name: '#' + item.id }, official), enhanced);
+  assert.equal(app({ id: item.id, name: services[(i + 1) % services.length].name }, both), generic);
+  assert.equal(src(app(item, both)), src(enhanced));
+  const fallback = src(app(item, firmware));
+  assert.equal(next(app(item, both)), fallback);
+  if (fallback) {
+    assert.match(fallback, /^\/luci-static\/resources\/mwbehav\/(?:app\/\d+\.webp|icons\/\d+\.png)$/);
+    assert.ok(!mapped.has(fallback), 'Conflicting firmware icon for ' + item.name);
+    mapped.add(fallback);
+  } else assert.equal(app(item, firmware), html);
 }
+assert.equal(mapped.size, 57);
 
-for (const category of ['游戏', 'DNS']) {
-  const group = services.filter(x => x.category === category);
-  assert.equal(new Set(group.map(vector)).size, group.length, category + ' service-specific artwork');
+for (const row of devices) {
+  const img = device(row.name, official);
+  assert.equal(src(img), resource('flowloom/logos/' + row.file));
+  assert.equal(device(row.name.toLowerCase(), official), img);
+  assert.equal(device(row.name, firmware), '');
+  assert.equal(device(row.name, { official: 'true', resource }), '');
+  assert.equal(device(row.name), '');
 }
-assert.equal(app({ name: '  GoOGLE   DrIve  ' }), app({ id: 1058 }));
-assert.equal(app({ name: 'team' }), generic); // dropping literal s would have matched Steam
-assert.equal(app({ id: 0, name: 'Steam' }, firmware), generic);
-assert.equal(app({ id: 1001, name: 'Private app' }, firmware), generic);
-assert.equal(app({ name: 'GitHub', id: 9999 }, firmware), app({ id: 1001 }, firmware));
-assert.equal(app({ id: 1001, name: '#1001' }), app({ id: 1001 }));
-assert.equal(app({ name: '<img onerror="bad">', category: 'constructor' }, firmware), generic);
-assert.equal(app({ id: '__proto__', name: 'constructor' }, firmware), generic);
-assert.equal(app(null), generic);
-assert.equal(app({ id: 1001 }, { firmware: 'true', resource }), app({ id: 1001 }));
+for (const name of ['无品牌', '小米手机', '英特尔', 'GSD Vietnam', '__proto__', null, [{}]])
+  assert.equal(device(name, official), '');
+assert.equal(app({ name: '  GoOGLE   DrIve  ' }, official), app({ id: 1058 }, official));
+for (const item of [
+  null, { name: 'team' }, { id: 0, name: 'Steam' }, { id: 1001, name: 'Private app' },
+  { id: 9999, name: 'GitHub' }, { id: 1001, name: ['GitHub'] }, { id: '01001', name: 'GitHub' },
+  { id: 1001, name: '#1002' }, { id: '__proto__', name: 'constructor' }, { id: 1001, name: 'Git Hub' },
+  { id: [], name: 'GitHub' }, { name: '<img onerror="bad">', category: 'constructor' }
+]) assert.equal(app(item, both), generic);
+assert.equal(app({ id: 1001 }, { official: 1, firmware: 'true', resource }), app({ id: 1001 }));
 
+for (const [id, file, host] of [
+  [1109, '1109.ico', 'img.alicdn.com'], [1110, '1110.ico', 'cloudcache.tencent-cloud.com'],
+  [2001, '2001.ico', 'cloudcache.tencent-cloud.com'], [2002, '2002.png', 'alidns.com'],
+  [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one']
+]) {
+  const row = apps.find(item => item.id === id);
+  assert.equal(src(app({ id }, official)), resource('flowloom/logos/' + file));
+  assert.equal(new URL(row.url).hostname, host);
+  if (id === 2001) assert.match(new URL(row.url).pathname, /\/dnspod\.ico$/);
+}
 assert.match(app({ name: '地下城与勇士' }, firmware), /mwbehav\/app\/2109\.webp/);
 assert.match(app({ name: '英雄联盟' }, firmware), /mwbehav\/icons\/2003\.png/);
 assert.match(app({ name: '百度' }, firmware), /mwbehav\/app\/8001\.webp/);
 for (const name of ['百度智能云', 'Google Public DNS', '网易邮箱', '三角洲行动', '金山文档', '微软', 'iCloud'])
   assert.doesNotMatch(app({ name }, firmware), /<img/);
 
-const options = file => ({ ...firmware, files: { 1001: file } });
+const options = file => ({ ...both, files: { 1001: file } });
 const github = { id: 1001 };
+const ghLogo = resource('flowloom/logos/1001.ico');
+const ghFirmware = resource('mwbehav/app/8087.webp');
 for (const file of ['github.ico', 'github_2.svg', 'gh2.jpg', 'gh.dark.png', 'github-small.WEBP']) {
   const html = app(github, options(file));
-  assert.ok(html.includes(' src="' + resource('flowloom/icons/' + file) + '"'));
-  assert.ok(html.includes(' data-fl-next="' + resource('mwbehav/app/8087.webp') + '"'));
+  assert.equal(src(html), resource('flowloom/icons/' + file));
+  assert.equal(next(html), ghLogo + ' ' + ghFirmware);
   assert.doesNotMatch(html, /onerror|onclick/);
 }
 for (const file of ['bad.exe', 'a.png?x', '../a.ico', 'a\\b.png', 'dir/name.webp', '//bad/icon.jpg',
     '.hidden.ico', 'x..jpg', 'a" onerror="x.svg', 'a%2fb.ico', 'x'.repeat(150) + '.png', ['test.png']])
-  assert.equal(app(github, options(file)), app(github, firmware));
-assert.equal(app(github, { ...firmware, files: Object.create({ 1001: 'bad.png' }) }), app(github, firmware));
+  assert.equal(app(github, options(file)), app(github, both));
+assert.equal(app(github, { ...both, files: Object.create({ 1001: 'bad.png' }) }), app(github, both));
 for (const fn of [() => { throw new Error(); }, path => '//remote/' + path, path => '/a/../' + path,
-    path => '/x"' + path, path => 'data:' + path, path => '/else' + path])
+    path => '/x"' + path, path => 'data:' + path, path => '/else' + path, path => '//x/./' + path]) {
   assert.equal(app(github, { ...options('good.png'), resource: fn }), app(github));
+  assert.equal(device('小米', { ...official, resource: fn }), '');
+}
 
 let onError;
 const root = { addEventListener(type, fn, capture) {
@@ -77,28 +108,41 @@ const root = { addEventListener(type, fn, capture) {
 } };
 bind(root);
 bind(root);
-const custom = options('github.ico');
-const attrs = new Map([['data-fl-img', ''], ['src', resource('flowloom/icons/github.ico')],
-  ['data-fl-next', resource('mwbehav/app/8087.webp')]]);
-const image = {
-  tagName: 'IMG',
-  hasAttribute: name => attrs.has(name),
-  getAttribute: name => attrs.get(name),
-  setAttribute(name, value) { attrs.set(name, value); },
-  removeAttribute(name) { attrs.delete(name); },
-  remove() { this.removed = true; }
-};
+function picture(html) {
+  const attrs = new Map([['data-fl-img', ''], ['src', src(html)], ['data-fl-next', next(html)]]);
+  return {
+    tagName: 'IMG',
+    hasAttribute: name => attrs.has(name),
+    getAttribute: name => attrs.get(name),
+    setAttribute(name, value) { attrs.set(name, value); },
+    removeAttribute(name) { attrs.delete(name); },
+    remove() { this.removed = true; }
+  };
+}
 onError({ target: { tagName: 'IMG', hasAttribute: () => false } });
+const custom = options('github.ico');
+const image = picture(app(github, custom));
+const concurrent = picture(app(github, custom));
 onError({ target: image });
-assert.ok(!image.removed);
-assert.equal(attrs.get('src'), resource('mwbehav/app/8087.webp'));
-assert.ok(!attrs.has('data-fl-next'));
+assert.equal(image.getAttribute('src'), ghLogo);
+assert.equal(image.getAttribute('data-fl-next'), ghFirmware);
+assert.equal(app(github, custom), app(github, both));
+onError({ target: image });
+assert.equal(image.getAttribute('src'), ghFirmware);
+assert.ok(!image.hasAttribute('data-fl-next'));
 assert.equal(app(github, custom), app(github, firmware));
+onError({ target: concurrent });
+assert.equal(concurrent.getAttribute('src'), ghFirmware);
 onError({ target: image });
 assert.ok(image.removed);
 assert.equal(app(github, custom), app(github));
-assert.equal(app(github, firmware), app(github));
+assert.equal(app(github, both), app(github));
 assert.match(app(github, options('replacement.ico')), /replacement\.ico/);
 assert.match(app({ id: 1101 }, firmware), /mwbehav\/app\/2109\.webp/);
+const phone = picture(device('小米', official));
+onError({ target: phone });
+assert.ok(phone.removed);
+assert.equal(device('小米', official), '');
 
-console.log(services.length + ' local badges, ' + mapped.size + ' firmware mappings and image fallbacks passed');
+console.log(apps.length + ' service icons, ' + devices.length + ' device brands, ' +
+  mapped.size + ' firmware mappings and image fallbacks passed');

@@ -1,0 +1,1426 @@
+{
+  "apps": [
+    {
+      "id": 1001,
+      "name": "GitHub",
+      "file": "1001.ico",
+      "url": "https://github.com/favicon.ico",
+      "bytes": 6518,
+      "sha256": "2ee43237d196100210f1786e7b73b57cd140f6013c072c70dbdffd9e9bc695f8"
+    },
+    {
+      "id": 1002,
+      "name": "飞书",
+      "file": "1002.ico",
+      "url": "https://www.feishu.cn/favicon.ico",
+      "bytes": 9662,
+      "sha256": "69da9be6053530750202e4f674d621274bd86a9fc23f44a16c5e6c7aa56dfd9e"
+    },
+    {
+      "id": 1003,
+      "name": "豆包",
+      "file": "1003.png",
+      "url": "https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/doubao_avatar_red_favicon_v2.png",
+      "bytes": 9267,
+      "sha256": "bbf243e04f062d2cb0b651bbc3f4d90bc14d3b5b9d432ee25be288e6cd0b1f7a"
+    },
+    {
+      "id": 1004,
+      "name": "谷歌",
+      "file": "1004.ico",
+      "url": "https://www.google.com/favicon.ico",
+      "bytes": 5430,
+      "sha256": "6da5620880159634213e197fafca1dde0272153be3e4590818533fab8d040770"
+    },
+    {
+      "id": 1005,
+      "name": "Tailscale",
+      "file": "1005.png",
+      "url": "https://tailscale.com/favicon.ico",
+      "bytes": 5183,
+      "sha256": "1cccb0e960ae8be9d355b2df6a8aded5002210a20ae712fa5201e74f35a2483d"
+    },
+    {
+      "id": 1006,
+      "name": "微软",
+      "file": "1006.ico",
+      "url": "https://www.microsoft.com/favicon.ico",
+      "bytes": 17174,
+      "sha256": "90cdaf487716184e4034000935c605d1633926d348116d198f355a98b8c6cd21"
+    },
+    {
+      "id": 1007,
+      "name": "苹果",
+      "file": "1007.ico",
+      "url": "https://www.apple.com/favicon.ico",
+      "bytes": 22382,
+      "sha256": "5493c61cf725cf3a1d63cd9d07de75b0d6faa5564e772f7d0a6074f341442938"
+    },
+    {
+      "id": 1008,
+      "name": "百度",
+      "file": "1008.ico",
+      "url": "https://www.baidu.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "c70088079fe9441a726c66ce0e73ae38315ec80051d3dd542c41b82fa0a1993a"
+    },
+    {
+      "id": 1009,
+      "name": "阿里巴巴",
+      "file": "1009.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/91/99/1a/91991ab0-655e-4837-863f-01667fd6b58e/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.jpeg/100x100bb.jpg",
+      "bytes": 3076,
+      "sha256": "bbe349ca30a093841b11f83ca478e5cc55d2471500ba414ab1b12bd76caf61f8"
+    },
+    {
+      "id": 1010,
+      "name": "淘宝",
+      "file": "1010.ico",
+      "url": "https://gw.alicdn.com/imgextra/i4/O1CN01qOI6vB1zaqrBKbyFr_!!6000000006731-73-tps-64-64.ico",
+      "bytes": 16958,
+      "sha256": "705c7072059cbf59389d20029a0edf33c1dd6b54c9063025da871fc9a42cac8e"
+    },
+    {
+      "id": 1011,
+      "name": "京东",
+      "file": "1011.ico",
+      "url": "https://www.jd.com/favicon.ico",
+      "bytes": 2817,
+      "sha256": "d71bcae7214e3401d42af8b8f4a288da25fdc72601e7592586e5596e45f481ba"
+    },
+    {
+      "id": 1012,
+      "name": "微信",
+      "file": "1012.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/f3/40/1f/f3401fb5-9ad1-23f8-4494-ab4cdf7931dc/AppIcon-0-0-1x_U007epad-0-1-0-0-sRGB-0-0-85-220.png/100x100bb.jpg",
+      "bytes": 3486,
+      "sha256": "dfec44dc46ac5a911f403cf6894468c625a5a5f629c39b7598022b96b28ba803"
+    },
+    {
+      "id": 1013,
+      "name": "腾讯QQ",
+      "file": "1013.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/47/9b/4c/479b4c21-a102-0f4a-b20e-cb73175bcdfc/AppIcon-1-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/100x100bb.jpg",
+      "bytes": 4650,
+      "sha256": "90575061b435c64ced76f28bf9b3622a288fb977a968b53a0ec3dce8a6a433a6"
+    },
+    {
+      "id": 1014,
+      "name": "腾讯视频",
+      "file": "1014.ico",
+      "url": "https://v.qq.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "2f96726424fa3c378105289868902ebd091e5597c59e65ae36d09ef6a04aabd1"
+    },
+    {
+      "id": 1015,
+      "name": "哔哩哔哩",
+      "file": "1015.ico",
+      "url": "https://www.bilibili.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "2681561eb24e7435fea1acf26f3af95e4efc9f7d451587b58bef62f030f337e9"
+    },
+    {
+      "id": 1016,
+      "name": "抖音",
+      "file": "1016.ico",
+      "url": "https://lf1-cdn-tos.bytegoofy.com/goofy/ies/douyin_web/public/favicon.ico",
+      "bytes": 4286,
+      "sha256": "e67348e3ab54fa207e1ce4be78e8399d1b73a794d819a17d8656ea2b17a1109d"
+    },
+    {
+      "id": 1017,
+      "name": "快手",
+      "file": "1017.ico",
+      "url": "https://www.kuaishou.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "b41bf5fb2d4ac584399902bb5b342f4b41e48c875053d962d3fe3d8a95abb4b3"
+    },
+    {
+      "id": 1018,
+      "name": "网易云音乐",
+      "file": "1018.ico",
+      "url": "https://music.163.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "90d4c1e2dcc6f2728a2627a6a625879e8305821bf1bb297a1041e6ccca0d13b1"
+    },
+    {
+      "id": 1019,
+      "name": "Spotify",
+      "file": "1019.ico",
+      "url": "https://www.scdn.co/i/_global/favicon.ico",
+      "bytes": 5430,
+      "sha256": "d2534e9fb333a6e277f1edf9b9843564e094027fb79979081e41fd778c339ae5"
+    },
+    {
+      "id": 1020,
+      "name": "Netflix",
+      "file": "1020.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e0/ae/ba/e0aebafc-ce8d-c03a-24e2-4170b869db28/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-0-85-220.png/100x100bb.jpg",
+      "bytes": 3729,
+      "sha256": "20eb496f08781ad805855b9f4470d72059bb310c97e7771acea4435afe262431"
+    },
+    {
+      "id": 1021,
+      "name": "YouTube",
+      "file": "1021.png",
+      "url": "https://www.youtube.com/s/desktop/10f48ce7/img/favicon_96x96.png",
+      "bytes": 4249,
+      "sha256": "0b7cb6a8dab37a640f7e3c52d1ce4840886ef43a3047d9b0936e3b6f86e2effd"
+    },
+    {
+      "id": 1022,
+      "name": "Discord",
+      "file": "1022.png",
+      "url": "https://cdn.prod.website-files.com/6257adef93867e50d84d30e2/62fddf0fde45a8baedcc7ee5_847541504914fd33810e70a0ea73177e%20(2)-1.png",
+      "bytes": 557,
+      "sha256": "11848b5f1c8a7f294c6211c2f0d0dc83a8a28bfe1ef0829a8dacfdf475c5e5a2"
+    },
+    {
+      "id": 1023,
+      "name": "Telegram",
+      "file": "1023.ico",
+      "url": "https://telegram.org/favicon.ico",
+      "bytes": 4286,
+      "sha256": "181349b08b8da309823b3b6a670ce13581ff82af7b03db71ba60c705d0620261"
+    },
+    {
+      "id": 1024,
+      "name": "Slack",
+      "file": "1024.ico",
+      "url": "https://a.slack-edge.com/cebaa/img/ico/favicon.ico",
+      "bytes": 24499,
+      "sha256": "4fd3cddc170cb38ff02baae1fb10f032b1c91c5f6ed02258e8d28a3f1bdd9054"
+    },
+    {
+      "id": 1025,
+      "name": "Zoom",
+      "file": "1025.ico",
+      "url": "https://zoom.us/favicon.ico",
+      "bytes": 4286,
+      "sha256": "58b6fee1a883d9b798dea9dbf8f262fb8875e035bfa571792b8967c4c0434d26"
+    },
+    {
+      "id": 1026,
+      "name": "Dropbox",
+      "file": "1026.ico",
+      "url": "https://cfl.dropboxstatic.com/static/metaserver/static/images/favicon.ico",
+      "bytes": 4286,
+      "sha256": "c0906d540d89dbe1f09b24f17b7f35b81350e8d381c1558b075c28ea913c450d"
+    },
+    {
+      "id": 1027,
+      "name": "OneDrive",
+      "file": "1027.ico",
+      "url": "https://onedrive.com/favicon.ico",
+      "bytes": 7886,
+      "sha256": "24638331466a52bb66f912090e7a9cc9e3df2236e39c187c9409104526b472b0"
+    },
+    {
+      "id": 1028,
+      "name": "AWS",
+      "file": "1028.png",
+      "url": "https://a0.awsstatic.com/libra-css/images/site/touch-icon-iphone-114-smile.png",
+      "bytes": 2352,
+      "sha256": "00c07620175369ea6cd90de865de38cc11901ce9f90293971999d4a478441b42"
+    },
+    {
+      "id": 1029,
+      "name": "Cloudflare",
+      "file": "1029.png",
+      "url": "https://www.cloudflare.com/favicon.ico",
+      "bytes": 908,
+      "sha256": "5414bc6e4b3f6e10f99b5d37abf4420da4dcaece66f8f2c08e090e87267adbc5"
+    },
+    {
+      "id": 1030,
+      "name": "DockerHub",
+      "file": "1030.ico",
+      "url": "https://hub.docker.com/favicon.ico",
+      "bytes": 2290,
+      "sha256": "5f0e2ea064bf07211fd34cfe5100d591ae24ded0baeb050b287a7aee709f8cb9"
+    },
+    {
+      "id": 1031,
+      "name": "npm",
+      "file": "1031.png",
+      "url": "https://docs.npmjs.com/icons/icon-96x96.png",
+      "bytes": 719,
+      "sha256": "cfe3478bbed36bfad505c232f5734c6c3170c6345cb69195ae6a717d00c08448"
+    },
+    {
+      "id": 1032,
+      "name": "PyPI",
+      "file": "1032.ico",
+      "url": "https://pypi.org/favicon.ico",
+      "bytes": 4022,
+      "sha256": "e1ac4fd303110a6002276947b833592cb9d390c3248cd87d9bcb9fe275b4a580"
+    },
+    {
+      "id": 1033,
+      "name": "HuggingFace",
+      "file": "1033.ico",
+      "url": "https://huggingface.co/favicon.ico",
+      "bytes": 205556,
+      "sha256": "7266292a5073388702cfca169d26766460cb90ba978bacc95c914ad7a5c611cb"
+    },
+    {
+      "id": 1034,
+      "name": "OpenAI",
+      "file": "1034.ico",
+      "url": "https://openai.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "9747c13cd87b36ebf2ab567b9d0bc2ff49b5a4f46f4f51e4d053024f579fb9a0"
+    },
+    {
+      "id": 1035,
+      "name": "Anthropic",
+      "file": "1035.ico",
+      "url": "https://www.anthropic.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "45fa55283b0671b71451d4e067932e3d4ae57eeb7b59582c4c3c1ab21558b0a4"
+    },
+    {
+      "id": 1036,
+      "name": "Notion",
+      "file": "1036.png",
+      "url": "https://www.notion.com/front-static/logo-ios-v2.png",
+      "bytes": 12842,
+      "sha256": "c5f36638af616579948b2255d14762cbf5d529f160db0710a791943da09d65a6"
+    },
+    {
+      "id": 1037,
+      "name": "Figma",
+      "file": "1037.ico",
+      "url": "https://www.figma.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "4d654c2215e4221dae039969441be0c739df6ec6f7ccf469b2580af54b5c7c2d"
+    },
+    {
+      "id": 1038,
+      "name": "Canva",
+      "file": "1038.ico",
+      "url": "https://static.canva.com/static/images/favicon.ico",
+      "bytes": 4414,
+      "sha256": "ec2fbad47e598fe06c7a2b825224b3b1b8d8221f3002e6370e627d459ff0634a"
+    },
+    {
+      "id": 1039,
+      "name": "Steam",
+      "file": "1039.ico",
+      "url": "https://steampowered.com/favicon.ico",
+      "bytes": 38554,
+      "sha256": "9f890a9debcdfccc339149a7943be9aff9e4c9203c2fa37d5671a5b2c88503ad"
+    },
+    {
+      "id": 1040,
+      "name": "Epic Games",
+      "file": "1040.ico",
+      "url": "https://static-assets-prod.epicgames.com/epic-store/static/favicon.ico",
+      "bytes": 15086,
+      "sha256": "d72592a16964d610ed4f8c4d65de2433f9082e364e6cefeb25a858677de01601"
+    },
+    {
+      "id": 1041,
+      "name": "暴雪战网",
+      "file": "1041.png",
+      "url": "https://d3ukkjpihy42k4.cloudfront.net/images/favicon.b50a2b7ffcd4631c52d2b61e5d6fec8757e5b81a.ico",
+      "bytes": 10278,
+      "sha256": "28b421f519d38bd65f4f91bc06669ccc1a09eb1ef982245bb2b6ed818f3892a4"
+    },
+    {
+      "id": 1042,
+      "name": "GitLab",
+      "file": "1042.png",
+      "url": "https://gitlab.com/assets/favicon-38c68182b75b4b49f32c22038504d6ca980eac32e6d2ddea1d0f828babfb98b5.png",
+      "bytes": 591,
+      "sha256": "72a2cad5025aa931d6ea56c3201d1f18e68a8cd39788c7c80d5b2b82aa5143ef"
+    },
+    {
+      "id": 1043,
+      "name": "Bitbucket",
+      "file": "1043.ico",
+      "url": "https://bitbucket.org/favicon.ico",
+      "bytes": 32038,
+      "sha256": "c2bc6f7626e525525a72fa778670d9d68c529a873ab2c564bf72d3fd007a82db"
+    },
+    {
+      "id": 1044,
+      "name": "高德地图",
+      "file": "1044.ico",
+      "url": "https://amap.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "d219abdca9f32fbe1b2bf870ee38860efc7307c35863f344e88c120ad54f53cd"
+    },
+    {
+      "id": 1045,
+      "name": "百度地图",
+      "file": "1045.ico",
+      "url": "https://map.baidu.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "b3b389733317d067a37252461c7fbd65c21a6955b6f4cbbf6b96c2d3487e7adb"
+    },
+    {
+      "id": 1046,
+      "name": "钉钉",
+      "file": "1046.png",
+      "url": "https://gw.alicdn.com/imgextra/i3/O1CN014ZbI6ZTEhdC0ttN2_!!6000000003783-2-tps-444-444.png",
+      "bytes": 11431,
+      "sha256": "b3fb0715857df5d23213b5265166fabcb7f7b4b290890d7b5682a027cf39c85d"
+    },
+    {
+      "id": 1047,
+      "name": "支付宝",
+      "file": "1047.ico",
+      "url": "https://i.alipayobjects.com/common/favicon/favicon.ico",
+      "bytes": 4286,
+      "sha256": "b662de58b15b34d1bf4d2a8bc546f7062a3faaa22acd2ecbbbad70f1e7f37a39"
+    },
+    {
+      "id": 1048,
+      "name": "携程",
+      "file": "1048.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/15/6a/23/156a235e-ee45-e4da-4c02-abaddfd11a8d/AppIcon-0-0-1x_U007emarketing-0-5-0-85-220.png/100x100bb.jpg",
+      "bytes": 4416,
+      "sha256": "e9a2a6a0ca08ba0830b91305df7210da883d1e4efd5b33a775093186457be916"
+    },
+    {
+      "id": 1049,
+      "name": "知乎",
+      "file": "1049.ico",
+      "url": "https://static.zhihu.com/heifetz/favicon.ico",
+      "bytes": 4286,
+      "sha256": "ca501e1d6c35f64b94d78bbabad986fe888d6aab08702a0083ba88076ad60f37"
+    },
+    {
+      "id": 1050,
+      "name": "微博",
+      "file": "1050.ico",
+      "url": "https://weibo.com/favicon.ico",
+      "bytes": 10134,
+      "sha256": "b86c00f90f8b742d1fb477034fb1916832857b8ac8a77f34a9c2904f3051194a"
+    },
+    {
+      "id": 1051,
+      "name": "Claude",
+      "file": "1051.ico",
+      "url": "https://claude.ai/favicon.ico",
+      "bytes": 2445,
+      "sha256": "525d5c063365f7656ba0fe8b9165742c4874e70852d9bed7153b6faca8663a02"
+    },
+    {
+      "id": 1052,
+      "name": "ChatGPT",
+      "file": "1052.png",
+      "url": "https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-48x48.7d42b2e65f.png",
+      "bytes": 3613,
+      "sha256": "b113a53f2188572f0b56eb6a923198426864d816c7deab16d1dcb3dc96da1771"
+    },
+    {
+      "id": 1053,
+      "name": "DeepSeek",
+      "file": "1053.png",
+      "url": "https://fe-static.deepseek.com/chat/icon-180.png",
+      "bytes": 7384,
+      "sha256": "547ead56dcb71424315ba53bf8f4c35e745efeaece106b9fb7e4dcdfa19c1a7a"
+    },
+    {
+      "id": 1054,
+      "name": "Kimi",
+      "file": "1054.ico",
+      "url": "https://www.kimi.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "df91c1ecf1d4894cf05845cdce44549ed3ccca3478b97a70972d1bc82ac4f2d1"
+    },
+    {
+      "id": 1055,
+      "name": "千问",
+      "file": "1055.ico",
+      "url": "https://qwen.ai/favicon.ico",
+      "bytes": 1680,
+      "sha256": "a4f6d6a61279420641a637ec7bf77769057fd0da4057e67e954650c4e337d452"
+    },
+    {
+      "id": 1056,
+      "name": "谷歌地图",
+      "file": "1056.png",
+      "url": "https://www.gstatic.com/images/branding/product/1x/maps_96dp.png",
+      "bytes": 2126,
+      "sha256": "f3e3469d4fb44972cffc414bf9aecc4c50a44a371013e6faf45283c94426c918"
+    },
+    {
+      "id": 1057,
+      "name": "Gmail",
+      "file": "1057.ico",
+      "url": "https://ssl.gstatic.com/ui/v1/icons/mail/images/favicon_gmail_2026_v2.ico",
+      "bytes": 27473,
+      "sha256": "5d1630612955e0924aac7746f94a8a83bd37d87d929c74c7a1e5e822a88a4bb6"
+    },
+    {
+      "id": 1058,
+      "name": "Google Drive",
+      "file": "1058.ico",
+      "url": "https://ssl.gstatic.com/images/branding/productlogos/drive_2026/v2/ico/drive_2026_32dp.ico",
+      "bytes": 4286,
+      "sha256": "16640c06f6249fdafd7828fd8425753abc360864dfd88f66704a32c38943c805"
+    },
+    {
+      "id": 1059,
+      "name": "Google Play",
+      "file": "1059.ico",
+      "url": "https://www.gstatic.com/android/market_images/web/favicon_v3.ico",
+      "bytes": 4286,
+      "sha256": "f343b3015d0545a7d5b719a434135bcae2ac766ed459aeea671e3688b79d1875"
+    },
+    {
+      "id": 1060,
+      "name": "Google Meet",
+      "file": "1060.png",
+      "url": "https://www.gstatic.com/meet/icons/favicon-2026-v2.png",
+      "bytes": 536,
+      "sha256": "18d9199a6886a7d931b51bfba6a16b7cdb2b696e16a5f86c0657955ed352090f"
+    },
+    {
+      "id": 1061,
+      "name": "腾讯会议",
+      "file": "1061.ico",
+      "url": "https://meeting.tencent.com/favicon.ico",
+      "bytes": 9662,
+      "sha256": "9fd53bcee529f2fca9a6e404cece0e6a9c85ec3e2ef56acbd5e615602d05711f"
+    },
+    {
+      "id": 1062,
+      "name": "腾讯文档",
+      "file": "1062.ico",
+      "url": "https://docs.gtimg.com/desktop/favicon2.ico",
+      "bytes": 4286,
+      "sha256": "a41f0618d62d19d7907e4976a96985c6dd459984545db5924524b4e2f1e5ff44"
+    },
+    {
+      "id": 1063,
+      "name": "QQ音乐",
+      "file": "1063.ico",
+      "url": "https://y.qq.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "4c47f906dbe8c1fb52f2128b91b563b5f3f05ed153ac267f062a5b66e566756b"
+    },
+    {
+      "id": 1064,
+      "name": "QQ邮箱",
+      "file": "1064.ico",
+      "url": "https://mail.qq.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "0f245981be19a707f4f0ef29d59b1d0b694d8d94ee3872d17e118766b1d4ab7f"
+    },
+    {
+      "id": 1065,
+      "name": "百度网盘",
+      "file": "1065.ico",
+      "url": "https://nd-static.bdstatic.com/m-static/wp-brand/favicon.ico",
+      "bytes": 4286,
+      "sha256": "7e352d358af25cacc5bf410c4a9de04056967b83e3fb8defec30d694129cefb3"
+    },
+    {
+      "id": 1066,
+      "name": "阿里云盘",
+      "file": "1066.ico",
+      "url": "https://img.alicdn.com/imgextra/i1/O1CN01JDQCi21Dc8EfbRwvF_!!6000000000236-73-tps-64-64.ico",
+      "bytes": 16958,
+      "sha256": "4dc55cef5a4f3ec85221b122df832a2698cd733f81712066c52319a77046a82e"
+    },
+    {
+      "id": 1067,
+      "name": "百度贴吧",
+      "file": "1067.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ad/fd/5f/adfd5fd0-3762-2b33-8af8-473684f8886a/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/100x100bb.jpg",
+      "bytes": 5940,
+      "sha256": "d3fc0453673b8ff1fb9f843ee0ab98b81ee1897b76b030adef0ee53815d441b4"
+    },
+    {
+      "id": 1068,
+      "name": "小红书",
+      "file": "1068.png",
+      "url": "https://picasso-static.xiaohongshu.com/fe-platform/f43dc4a8baf03678996c62d8db6ebc01a82256ff.png",
+      "bytes": 2482,
+      "sha256": "2912c4df1ab479d734ef132e9c45b4f17afa80b2aa3eaf4438acd54afc70b20a"
+    },
+    {
+      "id": 1069,
+      "name": "爱奇艺",
+      "file": "1069.ico",
+      "url": "https://www.iqiyi.com/favicon.ico",
+      "bytes": 32038,
+      "sha256": "4134a7da324ec4060a2b11843d3bd8d5545b266a27ff72b0b82bddbc3e6a8b39"
+    },
+    {
+      "id": 1070,
+      "name": "优酷",
+      "file": "1070.ico",
+      "url": "https://youku.com/favicon.ico",
+      "bytes": 9662,
+      "sha256": "4c42f39c6e0254900256e70bb876eceacd0f5f2434ec6502d4e9d81de686a3da"
+    },
+    {
+      "id": 1071,
+      "name": "斗鱼",
+      "file": "1071.ico",
+      "url": "https://www.douyu.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "b0f6ed478689f94269ab825a5af5f16ba50e7b6e2031686953b50f1ee81fa05e"
+    },
+    {
+      "id": 1072,
+      "name": "虎牙",
+      "file": "1072.png",
+      "url": "https://www.huya.com/favicon.ico",
+      "bytes": 1415,
+      "sha256": "24083005553e743a5f0c69991ad45928de3b9e89f97e67e78b4501c730e0bb6b"
+    },
+    {
+      "id": 1073,
+      "name": "WPS",
+      "file": "1073.png",
+      "url": "https://www.wps.com/apple-touch-icon.png",
+      "bytes": 6437,
+      "sha256": "5b46f662784210c710581ca04e16c903e13afe9dc5ef35d1261d3ae67d60eea3"
+    },
+    {
+      "id": 1074,
+      "name": "金山文档",
+      "file": "1074.png",
+      "url": "https://qn.cache.wpscdn.cn/kdocs/mobile/touch/apple-120.png",
+      "bytes": 3400,
+      "sha256": "c45f85e7d03738c32434ec538990e918401370b5cc8a9b310b65bee1a24cd92f"
+    },
+    {
+      "id": 1075,
+      "name": "Gitee",
+      "file": "1075.ico",
+      "url": "https://gitee.com/favicon.ico",
+      "bytes": 41566,
+      "sha256": "2d1a42d094476e3c893e430032d5371a40af1cc2a025e089383a94bf992c671e"
+    },
+    {
+      "id": 1076,
+      "name": "Rust Crates",
+      "file": "1076.ico",
+      "url": "https://crates.io/favicon.ico",
+      "bytes": 4210,
+      "sha256": "e00ddcf415c72814bbabf5cb4cad3350b160f6783a0e0e7114108bf16ec46f4c"
+    },
+    {
+      "id": 1077,
+      "name": "Go 模块代理",
+      "file": "1077.ico",
+      "url": "https://go.dev/favicon.ico",
+      "bytes": 5686,
+      "sha256": "cc1981269d7435d205eec16f531192cf12452f6b230f8c8a936236175777fc12"
+    },
+    {
+      "id": 1078,
+      "name": "Maven Central",
+      "file": "1078.ico",
+      "url": "https://central.sonatype.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "e28649c4f35079e672255366b8b2952c3f69a9ae2eb56916ecdc19a81efdd3cc"
+    },
+    {
+      "id": 1079,
+      "name": "NuGet",
+      "file": "1079.ico",
+      "url": "https://www.nuget.org/favicon.ico",
+      "bytes": 15086,
+      "sha256": "84e976e7462fe37db8665d742c160ebef049b1fa903dcbd24f05b10460a37712"
+    },
+    {
+      "id": 1080,
+      "name": "Stack Overflow",
+      "file": "1080.ico",
+      "url": "https://cdn.sstatic.net/Sites/stackoverflow/Img/favicon.ico",
+      "bytes": 7406,
+      "sha256": "1fb72fef0a0698fda92fafe9dd1e3dce35fb7eb7151dfaf6977fa5a3770b1bb8"
+    },
+    {
+      "id": 1081,
+      "name": "Debian",
+      "file": "1081.ico",
+      "url": "https://www.debian.org/favicon.ico",
+      "bytes": 5942,
+      "sha256": "b7f83e026ed2bd42c631036d34566baedcab0be3eed1f0f13106e46cb7933200"
+    },
+    {
+      "id": 1082,
+      "name": "Ubuntu",
+      "file": "1082.png",
+      "url": "https://assets.ubuntu.com/v1/f38b9c7e-COF%20apple-touch-icon.png",
+      "bytes": 7900,
+      "sha256": "2570d464cfa61f1b893ff8a5e91073be58cd34d88986adb7bc2ddfc4a2611f52"
+    },
+    {
+      "id": 1083,
+      "name": "OpenWrt",
+      "file": "1083.ico",
+      "url": "https://openwrt.org/favicon.ico",
+      "bytes": 5430,
+      "sha256": "aaba17aea6901f690a81f89c3e79cc199f4d4a983700a1243e859563a617eb13"
+    },
+    {
+      "id": 1084,
+      "name": "Arch Linux",
+      "file": "1084.png",
+      "url": "https://archlinux.org/static/archlinux_common_style/favicon.png",
+      "bytes": 7924,
+      "sha256": "97faeae182ba66de0eb0e22826ee833ca7970322c7821b8d0f3f819147151dc1"
+    },
+    {
+      "id": 1085,
+      "name": "维基百科",
+      "file": "1085.png",
+      "url": "https://www.wikipedia.org/static/apple-touch/wikipedia.png",
+      "bytes": 1313,
+      "sha256": "4c8bf96d667fa2e9f072bdd8e9f25c8ba6ba2ad55df1af7d9ea0dd575c12abee"
+    },
+    {
+      "id": 1086,
+      "name": "Reddit",
+      "file": "1086.png",
+      "url": "https://reddit.com/favicon.ico",
+      "bytes": 2441,
+      "sha256": "3fcb0febd3450b5edbd536a86dbfe6dd7bad6bd39d3976801b069e14d15da5d3"
+    },
+    {
+      "id": 1087,
+      "name": "Twitch",
+      "file": "1087.png",
+      "url": "https://assets.twitch.tv/assets/favicon-32-5c61aa63605bca4f740d.png",
+      "bytes": 382,
+      "sha256": "4d87b8e63982e6f22b71048d310922e0c23858d3df0f7f3f0b362e7db7b25abb"
+    },
+    {
+      "id": 1088,
+      "name": "Hulu",
+      "file": "1088.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a8/77/99/a87799ae-08bd-7e07-5fa8-9d85ee57a436/HuluAppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg",
+      "bytes": 3053,
+      "sha256": "b4e1b3237ab0f08ce7f980965c197afbc248a227a5a81b941c84ecf04ab1597b"
+    },
+    {
+      "id": 1089,
+      "name": "Disney+",
+      "file": "1089.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/0f/82/9c/0f829cae-8083-b346-c954-33ccde053237/AppIcon-0-0-1x_U007emarketing-0-8-0-0-0-85-220.png/100x100bb.jpg",
+      "bytes": 3995,
+      "sha256": "878816596e30e14058a689fbeaab7cecfdde38378224bce486b4e9009d9dca59"
+    },
+    {
+      "id": 1090,
+      "name": "Apple Music",
+      "file": "1090.png",
+      "url": "https://music.apple.com/assets/favicon/favicon-32.png?v=2",
+      "bytes": 1086,
+      "sha256": "54d2de20e70e7a62c6a3ed1db55f7f3c1f90517151eb8d7768b547f6e67c98a7"
+    },
+    {
+      "id": 1091,
+      "name": "App Store",
+      "file": "1091.png",
+      "url": "https://apps.apple.com/assets/favicon/favicon-32.png",
+      "bytes": 1454,
+      "sha256": "fb865d492577357475577ddee8227c34f198269fd163c5d3948894fab3c361a9"
+    },
+    {
+      "id": 1092,
+      "name": "Apple TV",
+      "file": "1092.png",
+      "url": "https://tv.apple.com/assets/favicon/favicon-32.png",
+      "bytes": 1657,
+      "sha256": "e9e14f501619a40f86c117ff1947f0215e531b06a55895f7eaa552d6a179aa8c"
+    },
+    {
+      "id": 1093,
+      "name": "iCloud",
+      "file": "1093.ico",
+      "url": "https://www.icloud.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "5abc82b050a4a03e9e7a2e7eed1806e79c04b46fe7c5791a02b7a3da788b50d0"
+    },
+    {
+      "id": 1094,
+      "name": "Microsoft Teams",
+      "file": "1094.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/66/3d/0b/663d0b8b-cb2c-927a-79c4-2881b6c06717/AppIcon-0-0-1x_U007epad-0-1-0-0-85-220.png/100x100bb.jpg",
+      "bytes": 2968,
+      "sha256": "50fdc2c7704758682a0de34568170bb6ad977f275f3afd58e996d43b04979660"
+    },
+    {
+      "id": 1095,
+      "name": "Outlook",
+      "file": "1095.ico",
+      "url": "https://outlook.live.com/mail/favicon.ico",
+      "bytes": 9622,
+      "sha256": "4296d6875e5fb2b893c6868244303c3c38d1423e85c41ab85dfc7e1834ea898c"
+    },
+    {
+      "id": 1096,
+      "name": "Bing",
+      "file": "1096.ico",
+      "url": "https://cn.bing.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "5b2c34b3c4e8dd898b664dba6c3786e2ff9869eff55d673aa48361f11325ed07"
+    },
+    {
+      "id": 1097,
+      "name": "DuckDuckGo",
+      "file": "1097.ico",
+      "url": "https://duckduckgo.com/static-assets/favicons/favicon.ico",
+      "bytes": 2799,
+      "sha256": "d994f806b1e4225b50be5ab681b2cecf845cc216a19a432d878cea3cb815bafd"
+    },
+    {
+      "id": 1098,
+      "name": "PlayStation",
+      "file": "1098.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/7e/c5/4a/7ec54aa3-af88-c255-4e5e-7d056e0b91e4/PlayStation-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/100x100bb.jpg",
+      "bytes": 4515,
+      "sha256": "b91a34efee63a4226ae4a1c4d5d88c84c93f1d12b622f8f967ae9856182f49be"
+    },
+    {
+      "id": 1099,
+      "name": "Xbox",
+      "file": "1099.png",
+      "url": "https://cms-assets.xboxservices.com/assets/5c/00/5c000795-0763-433f-9f5b-29a9c792d9e9.png?n=favicon-32x32.png",
+      "bytes": 2214,
+      "sha256": "c30d8ad69bb35013c884f900e793c27cbff43161c1f43dcfbb129d67c059b1d2"
+    },
+    {
+      "id": 1100,
+      "name": "任天堂",
+      "file": "1100.png",
+      "url": "https://assets.nintendo.com/image/upload/ncom/icons/fav-icons/favicon-32x32.png",
+      "bytes": 1853,
+      "sha256": "ae1430543eefb9816b8d4e176948e30beecf7b4d2741d5ae51ef94b50d85adc8"
+    },
+    {
+      "id": 1101,
+      "name": "地下城与勇士",
+      "file": "1101.ico",
+      "url": "https://dnf.qq.com/favicon.ico",
+      "bytes": 9662,
+      "sha256": "b2e03305485e5efca26f0e74a3cc3973ad66e689225e6d3eaae5619c50e89e07"
+    },
+    {
+      "id": 1102,
+      "name": "英雄联盟",
+      "file": "1102.png",
+      "url": "https://universe.leagueoflegends.com/icons/favicon-96x96.png",
+      "bytes": 12306,
+      "sha256": "a19154d78e6797f386d11e500b32f5753bc2c58d97f68416201ff5947ac4f77f"
+    },
+    {
+      "id": 1103,
+      "name": "三角洲行动",
+      "file": "1103.ico",
+      "url": "https://df.qq.com/favicon.ico",
+      "bytes": 67646,
+      "sha256": "dc61539f542ab173eb89079fdb804761f35086fd5ae044068cbf44255b4d0f12"
+    },
+    {
+      "id": 1104,
+      "name": "原神",
+      "file": "1104.ico",
+      "url": "https://ys.mihoyo.com/main/favicon.ico",
+      "bytes": 4286,
+      "sha256": "30eb21841db742fe0f62a70ce4be92b7905a4c484b7a4a46e2e676d4a0aed34a"
+    },
+    {
+      "id": 1105,
+      "name": "崩坏星穹铁道",
+      "file": "1105.ico",
+      "url": "https://sr.mihoyo.com/favicon-mi.ico",
+      "bytes": 29446,
+      "sha256": "4d3088bc515ed7f3860539e34af6baaad453d9a934aa586ea57e90bc1f2f47d0"
+    },
+    {
+      "id": 1106,
+      "name": "Minecraft",
+      "file": "1106.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/d6/db/8d/d6db8ddf-4c14-6966-97c8-8bca2e3fcb18/AppIcon-0-0-1x_U007emarketing-0-10-0-85-220.png/100x100bb.jpg",
+      "bytes": 4062,
+      "sha256": "6064a11266e30f6d79963e56ab931524dcc20d1a03eb82841b7597f03ee5ab4e"
+    },
+    {
+      "id": 1107,
+      "name": "王者荣耀",
+      "file": "1107.ico",
+      "url": "https://pvp.qq.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "9fdd7c5dbbb8ef18e78cff62969453ed86b7fceac852e418624ee120c345d3f6"
+    },
+    {
+      "id": 1108,
+      "name": "无畏契约",
+      "file": "1108.ico",
+      "url": "https://val.qq.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "9de7b333400f80504ff4845d97574d375d0a4c21c1acb6d9de3b26c57da85031"
+    },
+    {
+      "id": 1109,
+      "name": "阿里云",
+      "file": "1109.ico",
+      "url": "https://img.alicdn.com/tfs/TB1_ZXuNcfpK1RjSZFOXXa6nFXa-32-32.ico",
+      "bytes": 4286,
+      "sha256": "a79cc4c0c10ae94fb5d6a56daf3f187b869e32f20a5bba1eaddad36ac3e21328"
+    },
+    {
+      "id": 1110,
+      "name": "腾讯云",
+      "file": "1110.ico",
+      "url": "https://cloudcache.tencent-cloud.com/qcloud/favicon.ico?t=201902181234",
+      "bytes": 949,
+      "sha256": "5171df10b79863d76d591705e52b93b4c5295e64d874e41fca5ecac351f5f45e"
+    },
+    {
+      "id": 1111,
+      "name": "华为云",
+      "file": "1111.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/d8/71/5dd8715d-b21a-e5d7-6103-521941cc2242/AppIcon-1x_U007emarketing-0-3-0-85-220-0.png/100x100bb.jpg",
+      "bytes": 4054,
+      "sha256": "b37d6e55a5c359f7ec3d2c57f8fea54ef0ff62394ed17c6329a7a2ab13d4cf2b"
+    },
+    {
+      "id": 1112,
+      "name": "火山引擎",
+      "file": "1112.png",
+      "url": "https://portal.volccdn.com/obj/volcfe/misc/favicon.png",
+      "bytes": 3400,
+      "sha256": "187b85612796c9def2a0f328538bf249fd62d549379b44a68ed9fa949b531b9f"
+    },
+    {
+      "id": 1113,
+      "name": "百度智能云",
+      "file": "1113.ico",
+      "url": "https://bce.bdstatic.com/img/newfavicon.ico",
+      "bytes": 38078,
+      "sha256": "fe0756fc591ed4985144cd9f61784036b1ca2bc1ed3665ad08cd2f5d626d0e77"
+    },
+    {
+      "id": 1114,
+      "name": "阿里邮箱",
+      "file": "1114.ico",
+      "url": "https://mail.aliyun.com/static/0.2.8/images/favicon.ico",
+      "bytes": 4286,
+      "sha256": "bae7943aa5043a645ebee02ea409536571efd498a96ce2ae2d830ad8fd8b1968"
+    },
+    {
+      "id": 1115,
+      "name": "网易邮箱",
+      "file": "1115.png",
+      "url": "https://mail.163.com/favicon.ico",
+      "bytes": 1766,
+      "sha256": "aaa1bc04a6989c7bd8163fd163cfbdf986d9c04758b841d97d3081314a2fc50c"
+    },
+    {
+      "id": 1116,
+      "name": "天猫",
+      "file": "1116.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/93/ff/42/93ff42bd-a109-fab9-c037-a15dc1b9c57e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg",
+      "bytes": 6019,
+      "sha256": "e373882fc4479b9a67825ae235b603e04c1b8a4de296facfb8185e5691322d3b"
+    },
+    {
+      "id": 1117,
+      "name": "拼多多",
+      "file": "1117.png",
+      "url": "https://pinduoduo.com/favicon.png",
+      "bytes": 2741,
+      "sha256": "b4f29e73875ca7d6aa5d1bfcfdb2aa5893cd3602a4f3fd873c59acf1d49cbe53"
+    },
+    {
+      "id": 1118,
+      "name": "美团",
+      "file": "1118.ico",
+      "url": "https://www.meituan.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "a6f4dd99edf8c49563be4c90ed0b509adb6b890d1a3c35caaa6d799a21c022de"
+    },
+    {
+      "id": 1119,
+      "name": "饿了么",
+      "file": "1119.png",
+      "url": "https://h5.ele.me/logo-96x96.png",
+      "bytes": 2929,
+      "sha256": "7ab257931d45f8770b291bdbba168b46758eabe28312e54544dcfacee77ec374"
+    },
+    {
+      "id": 1120,
+      "name": "12306",
+      "file": "1120.ico",
+      "url": "https://www.12306.cn/index/images/favicon.ico",
+      "bytes": 25214,
+      "sha256": "fb8f0b4b3217544b3acbaa852a994383411c696e047af8e3be2461780d10029e"
+    },
+    {
+      "id": 1121,
+      "name": "Perplexity",
+      "file": "1121.ico",
+      "url": "https://www.perplexity.ai/favicon.ico",
+      "bytes": 15086,
+      "sha256": "df9a6478592660077e4e774d37bae6db1eb4d7d9d2cac31f0dcdab8804f76c06"
+    },
+    {
+      "id": 1122,
+      "name": "Gemini",
+      "file": "1122.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6b/0f/0c/6b0f0cc0-8996-e680-a9f7-f6dc48ff9f4a/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-0-0-85-220.png/100x100bb.jpg",
+      "bytes": 3267,
+      "sha256": "338e6cc39f045d9e9247921a0439db5b975a17c6e3e96493955c6c6ca67c48f2"
+    },
+    {
+      "id": 1123,
+      "name": "WhatsApp",
+      "file": "1123.webp",
+      "url": "https://whatsapp.com/favicon.ico",
+      "bytes": 3648,
+      "sha256": "48e94afeffb29c66f5e84dc8df4ee247f838c287f87cb8960cbf67f4e8d3dd37"
+    },
+    {
+      "id": 1124,
+      "name": "Signal",
+      "file": "1124.ico",
+      "url": "https://signal.org/favicon.ico",
+      "bytes": 15086,
+      "sha256": "1f6591a18849a0773a5ed078a8ca26a85e1b48638060d1f0e262156214ed13cf"
+    },
+    {
+      "id": 1125,
+      "name": "TikTok",
+      "file": "1125.png",
+      "url": "https://www.tiktok.com/favicon.ico",
+      "bytes": 842,
+      "sha256": "d0d48654b83875f95e62ef0744e31de50aa9913c031eeee4a20f407485be3595"
+    },
+    {
+      "id": 1126,
+      "name": "Grok",
+      "file": "1126.ico",
+      "url": "https://grok.com/images/favicon.ico",
+      "bytes": 15406,
+      "sha256": "948273de9d49e1f80dbab5a8784e4e6aad97583f2a5d8554e4841dd9073c1f79"
+    },
+    {
+      "id": 2001,
+      "name": "腾讯云 DNSPod",
+      "file": "2001.ico",
+      "url": "https://cloudcache.tencent-cloud.com/open_proj/proj_qcloud_v2/tc-console/dnspod/gateway/css/img/dnspod.ico",
+      "bytes": 67646,
+      "sha256": "49db64bc8b016df55b997989745a29595758f93fecae4c3c90449fb523ca8627"
+    },
+    {
+      "id": 2002,
+      "name": "阿里云公共 DNS",
+      "file": "2002.png",
+      "url": "https://alidns.com/assets/favicon-DX8NiUS9.png",
+      "bytes": 4407,
+      "sha256": "29bc214a374cdfb40419e5e49cb4ae91505665c1ea5ecf4686798e61e635677c"
+    },
+    {
+      "id": 2003,
+      "name": "Google Public DNS",
+      "file": "2003.png",
+      "url": "https://dns.google/static/93dd5954/favicon.png",
+      "bytes": 1142,
+      "sha256": "6eb6de385e2bde8472be2d52eee4e155e0d63b5ca9fbbd9c73410687a589eddf"
+    },
+    {
+      "id": 2004,
+      "name": "Cloudflare DNS",
+      "file": "2004.ico",
+      "url": "https://one.one.one.one/favicon.ico",
+      "bytes": 15086,
+      "sha256": "ddb3316592b68a1f691cd2bf751f405d82c48fd4d194f86ce40f125d70ccccf8"
+    }
+  ],
+  "devices": [
+    {
+      "name": "苹果",
+      "file": "1007.ico"
+    },
+    {
+      "name": "华为",
+      "file": "huawei.png",
+      "url": "https://consumer.huawei.com/content/dam/huawei-cbg-site/common/huawei-logo.png",
+      "bytes": 4827,
+      "sha256": "0cd39fe6844ae1dd1db39b5463ce77939863b29102f7c91e82eec49c01c35306"
+    },
+    {
+      "name": "三星",
+      "file": "samsung.png",
+      "url": "https://resources.samsung.com/etc.clientlibs/samsung/clientlibs/consumer/global/clientlib-common/resources/images/Favicon.png",
+      "bytes": 1952,
+      "sha256": "bd67e186bbb0e83748385c50d427911990e0956104a745b1933b9e6e9359e49a"
+    },
+    {
+      "name": "小米",
+      "file": "xiaomi.ico",
+      "url": "https://www.mi.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "e59b4a96433a0b039f223dd98100b9b0edcda6fe7d96f74808bc5fda41a44ca7"
+    },
+    {
+      "name": "荣耀",
+      "file": "honor.ico",
+      "url": "https://www.honor.com/etc/designs/honor-site/assets/favicon.ico?v=1",
+      "bytes": 38078,
+      "sha256": "3dbaad90600c7e17338ff4398137c3adf2ba2e2af5d86a632993859613f4db5d"
+    },
+    {
+      "name": "OPPO",
+      "file": "oppo.ico",
+      "url": "https://www.oppo.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "619fad8b67cd54f49d3c1424d16c278b28da8fe8d1811b2cf4174c00400f7cfb"
+    },
+    {
+      "name": "vivo",
+      "file": "vivo.png",
+      "url": "https://www.vivo.com/favicon.ico",
+      "bytes": 2081,
+      "sha256": "165a914ce6362e3c795a4dac39b5b4c5931846e402c692af00ce31af2882d95c"
+    },
+    {
+      "name": "一加",
+      "file": "oneplus.ico",
+      "url": "https://oasis.opstatics.com/content/dam/oasis/oneplus.ico",
+      "bytes": 4286,
+      "sha256": "6d63d757488b05e24f3489c2e8beda3963cb3df3e094213c9e2e0eacfca4a3c8"
+    },
+    {
+      "name": "真我",
+      "file": "realme.png",
+      "url": "https://www.realme.com/favicon.ico",
+      "bytes": 2129,
+      "sha256": "1291c1b0914dcb8c741e53450eb056db36e3d26340b478dc05c80446b7068ee2"
+    },
+    {
+      "name": "魅族",
+      "file": "meizu.ico",
+      "url": "https://www.meizu.com/static/global/images/xjmz.ico",
+      "bytes": 4286,
+      "sha256": "1a90998527d19847e9973168c04973dd66f51e1aee5f5b049ff681dcc3589565"
+    },
+    {
+      "name": "中兴",
+      "file": "zte.ico",
+      "url": "https://www.zte.com.cn/favicon.ico",
+      "bytes": 1150,
+      "sha256": "57df483688d9b8e65923574da21c83e1caa3175e5143433bb57c61250589afd8"
+    },
+    {
+      "name": "摩托罗拉",
+      "file": "motorola.ico",
+      "url": "https://www.motorola.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "a8b05d8aad1a24c4961d1f51fe6d1e494db6d4ad6462ceb62832e195bd771789"
+    },
+    {
+      "name": "谷歌",
+      "file": "1004.ico"
+    },
+    {
+      "name": "微软",
+      "file": "1006.ico"
+    },
+    {
+      "name": "联想",
+      "file": "lenovo.ico",
+      "url": "https://www.lenovo.com.cn/favicon.ico",
+      "bytes": 5430,
+      "sha256": "80c523a549f2122ef3094a4438fd0624a8747fcdf91e00609215f48e8ebc6dac"
+    },
+    {
+      "name": "惠普",
+      "file": "hp.png",
+      "url": "https://www.hp.com/favicon.ico",
+      "bytes": 696,
+      "sha256": "49680babe4f6f5f9f535f0b3aa0529f3fa953b68c6a08c05ac6b8cc15f42b5dd"
+    },
+    {
+      "name": "戴尔",
+      "file": "dell.ico",
+      "url": "https://www.dell.com/favicon.ico",
+      "bytes": 7406,
+      "sha256": "d6a3cf5f4447cf6abf044460855327e573584ba214690300c7ec656077dce3be"
+    },
+    {
+      "name": "宏碁",
+      "file": "acer.ico",
+      "url": "https://www.acer.com/favicon.ico",
+      "bytes": 1150,
+      "sha256": "4e7d0ab38044da178d242f36140f87949ec5d18b4c7d9f598268709b80738bf2"
+    },
+    {
+      "name": "华硕",
+      "file": "asus.png",
+      "url": "https://www.asus.com/favicon.ico",
+      "bytes": 5458,
+      "sha256": "5b6a6fe201f8f83109ebf040dd5182a2000f01b0fed65316ac63da58e5d5d7fe"
+    },
+    {
+      "name": "索尼",
+      "file": "sony.ico",
+      "url": "https://www.sony.com.cn/favicon.ico",
+      "bytes": 13382,
+      "sha256": "5de8e2e57dc7b8b6213b1925a670af2173f92ffd795fe7ddeecc88b156379bc1"
+    },
+    {
+      "name": "任天堂",
+      "file": "1100.png"
+    },
+    {
+      "name": "Valve",
+      "file": "valve.ico",
+      "url": "https://media.st.dl.eccdnx.com/valvesoftware/images/favicon.ico",
+      "bytes": 1150,
+      "sha256": "780a091572d85e3b75e6eb41e6222b3a58d9e0166a7fd357e48cb93aad36df68"
+    },
+    {
+      "name": "亚马逊",
+      "file": "amazon.ico",
+      "url": "https://www.amazon.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "5866636f18764cd66366ae6eb682e972b4eae1771512cd76b304b6dd3c0f1d2d"
+    },
+    {
+      "name": "LG",
+      "file": "lg.ico",
+      "url": "https://www.lg.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "3b48781d908b4b8677015c44030ebc3381a80b0d3389fe511a1475a15f6bc874"
+    },
+    {
+      "name": "海尔",
+      "file": "haier.ico",
+      "url": "https://www.haier.com/favicon.ico",
+      "bytes": 1150,
+      "sha256": "20ae70e3956e664fec99191deb7997c4f10ac2ec6950a2de41ddc4d6296a87a8"
+    },
+    {
+      "name": "美的",
+      "file": "midea.ico",
+      "url": "https://cn-res.midea.com/etc.clientlibs/mideacn-aem/clientlibs/clientlib-site/resources/img/common/favicon.ico",
+      "bytes": 4286,
+      "sha256": "d693cc0040951f01a02e8fae97cdd94a184974ee65ee279bf0bb281e246865a8"
+    },
+    {
+      "name": "格力",
+      "file": "gree.ico",
+      "url": "https://www.gree.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "5455bf12da31118fe814d71dc635e923495b79185cc34051e1e57e730033a79d"
+    },
+    {
+      "name": "TCL",
+      "file": "tcl.png",
+      "url": "https://us.tcl.com/cdn/shop/files/TCL-icon.png?crop=center&height=32&v=1762755522&width=32",
+      "bytes": 1413,
+      "sha256": "8521b964141664f2d22c3f712d2d007893dff6f42f36c35c93d7c027e15b0a39"
+    },
+    {
+      "name": "海信",
+      "file": "hisense.ico",
+      "url": "https://www.hisense.com/favicon.ico",
+      "bytes": 67646,
+      "sha256": "8aa5772d462c26f6b54c8bcf6c655e0924aa07c1a2fd20b40bb463a30455d484"
+    },
+    {
+      "name": "创维",
+      "file": "skyworth.ico",
+      "url": "https://www.skyworth.com/favicon.ico",
+      "bytes": 67646,
+      "sha256": "7042138112227e289c9ad27385267bea7312a2bf0696dcfd997db3d2f91f397f"
+    },
+    {
+      "name": "Yeelight",
+      "file": "yeelight.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/67/07/16/67071649-af66-dcc7-cfaf-1a217bd27d72/AppIcon-0-1x_U007emarketing-0-8-0-85-220-0.png/100x100bb.jpg",
+      "bytes": 4021,
+      "sha256": "e6de5dfdda3e22346666768f759b970ea7bf94e31e56400dc7ec8b2bd8d90246"
+    },
+    {
+      "name": "Aqara",
+      "file": "aqara.png",
+      "url": "https://www.aqara.com/wp-content/uploads/2023/05/icon-150x150.png",
+      "bytes": 996,
+      "sha256": "496ee325f5d78ecfe542f809d3101a6448194a661b53106c3cf7c7c0c7879409"
+    },
+    {
+      "name": "石头",
+      "file": "roborock.png",
+      "url": "https://global.roborock.com/cdn/shop/files/e96def41-d770-4aa2-a8a4-7b01bea18157_96x96.png?v=1614306723",
+      "bytes": 12426,
+      "sha256": "e147d6de54dd0978ecbb652704f9028c1e99d52fd3bf68a3dd6e61e9c9097c87"
+    },
+    {
+      "name": "萤石",
+      "file": "ezviz.ico",
+      "url": "https://www.ezviz.com/favicon.ico",
+      "bytes": 15086,
+      "sha256": "ae85345734ab8f61a746999b2ec1e2904477bc0ec77216827c7efc827a8029c5"
+    },
+    {
+      "name": "海康威视",
+      "file": "hikvision.ico",
+      "url": "https://open.hikvision.com/favicon.ico",
+      "bytes": 16958,
+      "sha256": "fac62d4b4ccde30f4cc7b54e7a94b1a16a25b46a2582bc5aec55c106da5e7736"
+    },
+    {
+      "name": "大华",
+      "file": "dahua.ico",
+      "url": "https://www.dahuatech.com/favicon.ico",
+      "bytes": 4286,
+      "sha256": "6e282cf7fd03b981a1cfa0fd1d8207ea8e02a62d975d951dd5bf23e53e698cea"
+    },
+    {
+      "name": "小度",
+      "file": "xiaodu.jpg",
+      "url": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/6f/d7/16/6fd71677-1495-3be0-3740-9d0b95c71b84/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg",
+      "bytes": 4337,
+      "sha256": "5e11231e7f9b56da806ec70f2578e86872053494549fa085e662012892c92862"
+    },
+    {
+      "name": "Bose",
+      "file": "bose.png",
+      "url": "https://www.bose.com/on/demandware.static/Sites-Bose_US-Site/-/default/dw79683a09/images/apple-touch-icon.png",
+      "bytes": 16696,
+      "sha256": "e10681cc7d8b18007c03a6daa6e7634f7440c1e87152c8d913cc4c8bfc2b2f1c"
+    },
+    {
+      "name": "Sonos",
+      "file": "sonos.png",
+      "url": "https://www.sonos.com/favicon.ico",
+      "bytes": 7452,
+      "sha256": "f1a0d0c976850ccf8e12e5cd512955d8c54bbd13f7e960bd67606d5f40c30719"
+    },
+    {
+      "name": "群晖",
+      "file": "synology.png",
+      "url": "https://fileres.synology.com/images/common/favicon/syno/icon-96x96.png",
+      "bytes": 1539,
+      "sha256": "3ea4e76b5a64f01470e5464b26c017aa1da574fc872cdc7ba267230fc8cf145c"
+    },
+    {
+      "name": "威联通",
+      "file": "qnap.png",
+      "url": "https://www.qnap.com/i/images/favicon/apple-touch-icon-ipad-1x.png",
+      "bytes": 1729,
+      "sha256": "e9b231bcacb739ed9ff3b453fc12f57ad8ef1b22093919b69ba6e97d548537d8"
+    },
+    {
+      "name": "佳能",
+      "file": "canon.ico",
+      "url": "https://global.canon/favicon.ico",
+      "bytes": 34358,
+      "sha256": "7ba745b636f727062daa60f1d44836364e8b4735654667fac1ec79d9a355c91b"
+    },
+    {
+      "name": "爱普生",
+      "file": "epson.ico",
+      "url": "https://epson.com/global/common/images/favicon.ico",
+      "bytes": 318,
+      "sha256": "5fcd9ebe96b769ebcd88395bb6dc7bc7c858600ec5718db95f7b7856fb876b41"
+    },
+    {
+      "name": "兄弟",
+      "file": "brother.ico",
+      "url": "https://www.brother.com/favicon.ico",
+      "bytes": 3638,
+      "sha256": "57e127cb61bfcd03d3647a01577571f7e8715d6a40d186d606a9693c9de024e1"
+    },
+    {
+      "name": "树莓派",
+      "file": "raspberry-pi.png",
+      "url": "https://www.raspberrypi.com/app/uploads/2021/10/cropped-Raspberry-Pi-Favicon-100x100-1-150x150.png",
+      "bytes": 5297,
+      "sha256": "26ebde71a3ebe630b0879778ac96cec1de42c4c14008afd25cf488e2fd752800"
+    },
+    {
+      "name": "TP-Link",
+      "file": "tp-link.ico",
+      "url": "https://www.tp-link.com/favicon.ico",
+      "bytes": 38078,
+      "sha256": "716e6ae4ae652e71ff183a178922e72ea737003d31c693d8aeb3a36b42397b88"
+    },
+    {
+      "name": "水星",
+      "file": "mercury.ico",
+      "url": "https://www.mercurycom.com.cn/favicon.ico",
+      "bytes": 5430,
+      "sha256": "b8496e833efb6c10ea5a80db04f44e36034e4815c8ff1c2269a8686c354a2e4d"
+    },
+    {
+      "name": "腾达",
+      "file": "tenda.ico",
+      "url": "https://www.tenda.com.cn/favicon.ico",
+      "bytes": 5430,
+      "sha256": "294773c89f47aa0123410c43b02bf17384c45a7a87769c941c224fdbbb17a6bd"
+    },
+    {
+      "name": "H3C",
+      "file": "h3c.ico",
+      "url": "https://www.h3c.com/favicon.ico",
+      "bytes": 3638,
+      "sha256": "821853b994273dca9cf35dfcf7851f8dea62fc467899ca4bb0cb4081cc317d9f"
+    },
+    {
+      "name": "锐捷",
+      "file": "ruijie.ico",
+      "url": "https://www.ruijie.com.cn/favicon.ico",
+      "bytes": 1406,
+      "sha256": "4b2aaa3a883c7eb279fa71c96da6965eb5500f395a014a03f8205a331d85f2e4"
+    },
+    {
+      "name": "NRadio",
+      "file": "nradio.png",
+      "url": "https://www.nradiowifi.com/favicon.ico",
+      "bytes": 4260,
+      "sha256": "c58bf9471f823876cef2501e0709a3eab3aea8a45f3442fe0cb3087fd1c10a30"
+    },
+    {
+      "name": "Ubiquiti",
+      "file": "ubiquiti.ico",
+      "url": "https://content-cdn.svc.ui.com/static/favicon.ico",
+      "bytes": 15406,
+      "sha256": "6c4dcd6b0d8fd5f6ec1c96f0639eb6829408fe8c4b053b66de787466044ae672"
+    },
+    {
+      "name": "NETGEAR",
+      "file": "netgear.ico",
+      "url": "https://www.netgear.com/favicon.ico",
+      "bytes": 15406,
+      "sha256": "30d96355ba144aafe32e3969d27488e97f37ef1695f8fd9725954c1b4b8aa2b9"
+    },
+    {
+      "name": "D-Link",
+      "file": "d-link.png",
+      "url": "https://www.dlink.com/_include/redesign/images/apple-touch-icon-114x114.png",
+      "bytes": 5727,
+      "sha256": "d976778707537f20e8d9b43b4ef314e4c57623de9184ef4e5a7847aa652fdd59"
+    },
+    {
+      "name": "Zyxel",
+      "file": "zyxel.png",
+      "url": "https://www.zyxel.com/sites/zyxel/files/favicon/favicon.png",
+      "bytes": 2971,
+      "sha256": "1457e95bbe434e58d54b7ce68fa5e3db5e55443596e2ca53d20ca6adf2426793"
+    },
+    {
+      "name": "eero",
+      "file": "eero.jpg",
+      "url": "https://eero.com/favicon.ico",
+      "bytes": 47866,
+      "sha256": "10b2d77fab54009868e2dc5181655cec0a86b1d95dfa8bbcba293d4132b6a4f2"
+    }
+  ]
+}
