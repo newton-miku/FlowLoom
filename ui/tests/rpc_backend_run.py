@@ -140,6 +140,13 @@ esac
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
     assert schema["route"] == {"action": "", "config": ""}
     assert schema["rule_update"] == {"action": ""} and schema["rule_status"] == {}
+    wan = t / "mock wan"
+    run["FLOWLOOM_WAN_BIN"] = shell_path(wan)
+    assert schema["wan_status"] == {} and call("wan_status") == {"supported": False}
+    wan.write_bytes(b'#!/bin/sh\n[ "$1" = --status ] && [ "$2" = "$FLOWLOOM_RUNDIR" ] || exit 1\n'
+                    b'echo \'{"supported":true,"available":false}\'\n')
+    wan.chmod(0o755)
+    assert call("wan_status") == {"supported": True, "available": False}
     assert call("rule_status") == {"supported": False}
     assert not call("rule_update", {"action": "check"}, expect_ok=False)["ok"]
     updater = t / "mock updater"

@@ -48,7 +48,7 @@ procd_running() {
     echo 13 >"$T/net/br-iot/ifindex"
     : >"$TRACE"
     : >"$OBJECT"
-    for name in flowloomd flowloom-observer; do
+    for name in flowloomd flowloom-observer flowloom-wan; do
         echo '#!/bin/sh' >"$SBIN/$name"
         chmod +x "$SBIN/$name"
     done
@@ -68,6 +68,8 @@ procd_running() {
     start_service
     expect "instance=daemon"
     expect "$SBIN/flowloomd|--interface|br-lan|--profile|small|--mode|observe|--rules|$RULES|--state-dir|$RUNDIR"
+    expect "instance=wan"
+    expect "$SBIN/flowloom-wan|--run|$RUNDIR"
     expect "instance=observer"
     expect "$SBIN/flowloom-observer|--object|$OBJECT|--interface|br-lan|--socket|$RUNDIR/events.sock|--profile|small|--mode|observe"
     case "$(uname -s)" in Linux) [ "$(stat -c %a "$RUNDIR")" = 700 ] || fail permissions ;; esac

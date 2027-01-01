@@ -123,6 +123,8 @@ jobs:
           python3 -B ui/tests/rpc_backend_check.py
           python3 -B ui/tests/rpc_backend_run.py
           sh tests/openwrt/init.sh
+          cc -std=c11 -Wall -Wextra -Wpedantic -Werror -O2 tests/openwrt/wan.c -o "$RUNNER_TEMP/test-wan"
+          "$RUNNER_TEMP/test-wan"
       - name: Repeat rpcd tests with the OpenWrt jsonfilter binary
         run: |
           sudo -n apt-get -o Acquire::Retries=3 update

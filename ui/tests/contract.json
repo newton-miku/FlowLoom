@@ -1,6 +1,6 @@
 {
   "rpc_object": "flowloom",
-  "read": ["status", "catalog", "rule_status"],
+  "read": ["status", "catalog", "rule_status", "wan_status"],
   "write": ["devices", "interfaces", "records", "records_page", "settings", "policy", "configure", "detail", "route", "rule_update"],
   "rule_actions": ["check", "apply", "auto_on", "auto_off", "restore"],
   "max_interfaces": 4,

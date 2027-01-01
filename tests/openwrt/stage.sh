@@ -61,7 +61,7 @@ sh "$ROOT/tests/openwrt/install.sh" "$T/preinst" "$T/postinst" "$T/luci-postinst
 stage big y ''
 [ ! -e "$T/big/flowloom-policy" ]
 cd "$T/little"
-for exe in core/usr/sbin/flowloomd core/usr/sbin/flowloom-observer core/etc/init.d/flowloom \
+for exe in core/usr/sbin/flowloomd core/usr/sbin/flowloom-observer core/usr/sbin/flowloom-wan core/etc/init.d/flowloom \
         core/usr/libexec/flowloom/interfaces core/usr/libexec/flowloom/rules core/etc/init.d/flowloom-rules \
         policy/usr/sbin/flowloom-policy policy/etc/init.d/flowloom-policy \
         policy/usr/libexec/flowloom/monitor ui/usr/libexec/rpcd/flowloom ui/usr/libexec/flowloom/devices; do
@@ -91,6 +91,7 @@ cmp core/usr/share/flowloom/services.flr "$ROOT/engine/build/services.flr"
 core/usr/sbin/flowloomd --input "$ROOT/app/tests/final.ndjson" --state-dir "$T/state" \
     --rules core/usr/share/flowloom/services.flr
 grep -q '"count":[1-9]' "$T/state/status.json"
+core/usr/sbin/flowloom-wan --status "$T/state" | grep -q '"running":false'
 policy/usr/sbin/flowloom-policy check policy/etc/config/flowloom.policy
 ui/usr/libexec/rpcd/flowloom list | python3 -c 'import sys,json; assert "configure" in json.load(sys.stdin)'
 echo 'Package staging passed for both BPF byte orders with optional policy on and off'

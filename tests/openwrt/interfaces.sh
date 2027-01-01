@@ -119,6 +119,45 @@ if command -v jsonfilter >/dev/null 2>&1; then
     reject odd
 fi
 echo 'Interface discovery, default routes, LAN recommendations and conflicts passed'
+(
+    export FLOWLOOM_NET="$T/net-wan" FLOWLOOM_PROC_NET="$T/proc-wan"
+    mkdir "$FLOWLOOM_NET" "$FLOWLOOM_PROC_NET"
+    : >"$T/dump"
+    for entry in br-lan:11 lan1:12 eth0:13 eth1:14 lan4:15 pppoe-wan:16 eth2:17 eth2.10:18; do
+        port=$FLOWLOOM_NET/${entry%:*}
+        mkdir -p "$port"
+        echo 1 >"$port/type"
+        echo "${entry#*:}" >"$port/ifindex"
+    done
+    cd "$FLOWLOOM_NET"
+    mkdir br-lan/bridge br-lan/lower_lan1 lan1/lower_eth0 lan4/lower_eth0 \
+          lan1/device lan4/device eth0/device eth1/device eth2/device
+    echo 512 >pppoe-wan/type
+    cat >"$T/network" <<'EOF'
+network.lan.device='br-lan'
+network.cell.device='eth1'
+network.cellv6.device='eth1'
+network.wan.device='lan4'
+network.wan6.device='pppoe-wan'
+network.secondary.device='eth2.10'
+EOF
+    cat >"$T/firewall" <<'EOF'
+firewall.@zone[0].name='lan'
+firewall.@zone[0].network='lan'
+firewall.@zone[1].name='wan'
+firewall.@zone[1].network='wan' 'wan6' 'cell' 'cellv6' 'secondary'
+EOF
+    printf 'port eth1 14\nport eth2 17\nport lan4 15\nend 0\n' >"$T/ports"
+    discover wan >"$T/actual"; cmp "$T/actual" "$T/ports"
+    mkdir eth2.20; echo 19 >eth2.20/ifindex; echo 1 >eth2.20/type
+    echo "network.lan2.device='eth2.20'" >>"$T/network"
+    printf 'port eth1 14\nport lan4 15\nend 1\n' >"$T/ports"
+    discover wan >"$T/actual"; cmp "$T/actual" "$T/ports"
+    echo "network.lan3.device='eth1'" >>"$T/network"
+    printf 'port lan4 15\nend 1\n' >"$T/ports"
+    discover wan >"$T/actual"; cmp "$T/actual" "$T/ports"
+    echo 'WAN dedicated, PPP, DSA, dual-stack and mixed VLAN checks passed'
+)
 cat >"$T/clients.tsv" <<'EOF'
 run	900-1	br-lan,br-iot
 device-001	192.0.2.1	11

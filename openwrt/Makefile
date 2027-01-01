@@ -8,7 +8,7 @@ PKG_NAME:=flowloom
 PKG_VERSION:=0.1.0
 PKG_RELEASE:=12
 PKG_LICENSE:=GPL-2.0-only
-PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(wildcard $(FLOWLOOM_ROOT)/app/*.h) \
+PKG_FILE_DEPENDS:=$(FLOWLOOM_ROOT)/app/flowloomd.c $(FLOWLOOM_ROOT)/app/flowloom_wan.c $(wildcard $(FLOWLOOM_ROOT)/app/*.h) \
 	$(FLOWLOOM_ROOT)/engine/src $(FLOWLOOM_ROOT)/engine/include \
 	$(FLOWLOOM_ROOT)/engine/build/services.flr \
 	$(wildcard $(FLOWLOOM_ROOT)/observer/*.[ch] $(FLOWLOOM_ROOT)/policy/*.[ch]) \
@@ -131,6 +131,8 @@ define Build/Compile
 		$(TARGET_AR) rcs $(PKG_BUILD_DIR)/libflowloom-engine.a $(foreach unit,didx didx_file flowloom_engine flowloom_fl,$(PKG_BUILD_DIR)/$(unit).o)
 	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/app/flowloomd.c \
 		$(PKG_BUILD_DIR)/libflowloom-engine.a $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloomd
+	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/app/flowloom_wan.c \
+		$(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/flowloom-wan
 	$(TARGET_CC) $(FLOWLOOM_CFLAGS) $(FLOWLOOM_ROOT)/observer/flowloom_observer.c \
 		$(TARGET_LDFLAGS) -lbpf -o $(PKG_BUILD_DIR)/flowloom-observer
 	$(BPF_CLANG) -O2 -g -target $(FLOWLOOM_BPF_TARGET) -ffreestanding -fno-stack-protector \
@@ -154,7 +156,7 @@ define Package/flowloom-core/install
 	$(INSTALL_DIR) $(1)/usr/libexec/flowloom
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/interfaces $(1)/usr/libexec/flowloom/
 	$(INSTALL_BIN) $(FLOWLOOM_PACKAGE_DIR)/root/usr/libexec/flowloom/rules $(1)/usr/libexec/flowloom/
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(PKG_BUILD_DIR)/flowloom-observer $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/flowloomd $(PKG_BUILD_DIR)/flowloom-observer $(PKG_BUILD_DIR)/flowloom-wan $(1)/usr/sbin/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/observe.bpf.o $(1)/usr/lib/flowloom/
 	$(INSTALL_DATA) $(FLOWLOOM_ROOT)/engine/build/services.flr $(1)/usr/share/flowloom/
 	$(INSTALL_DATA) $(FLOWLOOM_PACKAGE_DIR)/root/usr/share/flowloom/rules.pub $(1)/usr/share/flowloom/

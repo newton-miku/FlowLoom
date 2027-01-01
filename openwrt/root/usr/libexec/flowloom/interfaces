@@ -11,7 +11,7 @@ selected=${2:-}
 maximum=${3:-4}
 case "$maximum" in 1|4) ;; *) exit 1 ;; esac
 case "$action" in
-    list|recommend) ;;
+    list|recommend|wan) ;;
     validate)
         case "$selected" in ''|,*|*,|*,,*|*[!A-Za-z0-9_.,-]*) exit 1 ;; esac
         [ "${#selected}" -le 63 ] || exit 1 ;;
@@ -38,6 +38,10 @@ links() {
         elif [ -e "$path/master" ]; then kind=port
         fi
         printf 'dev %s %s %s %s %s\n' "$name" "$idx" "$type" "$state" "$kind"
+        if [ "$action" = wan ] && [ "$type" = 1 ] && [ -e "$path/device" ] &&
+           [ ! -d "$path/wireless" ] && [ ! -d "$path/phy80211" ]; then
+            printf 'physical %s\n' "$name"
+        fi
         for target in "$path"/lower_* "$path"/upper_* "$path"/brif/*; do
             [ -e "$target" ] || continue
             case "$target" in
@@ -119,7 +123,7 @@ function classify(d,net) {
         mapped[d,net]=1
         networks[d]=append(networks[d],quoted(net))
     }
-    if (external(net)) wan[d]=1
+    if (external(net)) { wan[d]=1; direct[d]=1 }
     if (net ~ /^lan([0-9_-]|$)/ || inside[net]) { lan[d]=1; assigned[d]=1 }
 }
 $1=="dev" && NF==6 && valid($2) && $3~/^[1-9][0-9]*$/ {
@@ -132,7 +136,8 @@ $1=="dev" && NF==6 && valid($2) && $3~/^[1-9][0-9]*$/ {
 }
 $1=="edge" && NF==3 { edge($2,$3) }
 $1=="master" && NF==3 { master[$2]=$3 }
-$1=="wan" && valid($2) { wan[$2]=1 }
+$1=="physical" && valid($2) { physical[$2]=1 }
+$1=="wan" && valid($2) { wan[$2]=1; direct[$2]=1 }
 $1=="logical" && NF==3 && $2~/^[a-zA-Z0-9_-]+$/ && valid($3) {
     if (!(($2,$3) in seen)) { logical[++count]=$2; name[count]=$3; seen[$2,$3]=1 }
 }
@@ -149,7 +154,8 @@ END {
     }
     for (pair in zoneDev) {
         split(pair,a,SUBSEP)
-        if (zone[a[1]]=="wan") wan[a[2]]=1
+        if (zone[a[1]]=="wan") { wan[a[2]]=1; direct[a[2]]=1 }
+        if (zone[a[1]]=="lan") lan[a[2]]=1
     }
     for (i=1;i<=count;i++) if (wan[name[i]]) outside[logical[i]]=1
     for (i=1;i<=count;i++) classify(name[i],logical[i])
@@ -183,6 +189,29 @@ END {
             if (wan[d]) wan[all[j]]=1
             if (visible[all[j]]) members[d]=append(members[d],quoted(all[j]))
         }
+    }
+    if (action=="wan") {
+        # A switch front-panel port may have an Ethernet parent. Never add
+        # that CPU link, a shared VLAN trunk, a bridge or a logical PPP link.
+        for (i=1;i<=total;i++) {
+            d=all[i]
+            if (!physical[d] || !wan[d] || kind[d]!="ethernet" || lan[d] || ((d,d) in path)) continue
+            eligible=direct[d]; shared=0
+            for (j=1;j<=total;j++) if ((all[j],d) in path) {
+                upper=all[j]
+                if (physical[upper] || kind[upper]!="vlan" || !wan[upper] || lan[upper]) shared=1
+                if (direct[upper]) eligible=1
+            }
+            if (eligible && !shared) {
+                print "port",d,idx[d]; measured[d]=1
+                for (j=1;j<=total;j++) if ((all[j],d) in path) measured[all[j]]=1
+            }
+        }
+        missing=0
+        for (d in direct) if (visible[d] && !measured[d] && (physical[d] || kind[d]=="vlan" ||
+            kind[d]=="bridge" || kind[d]=="bond")) missing=1
+        print "end",missing
+        exit 0
     }
     for (i=1;i<=total;i++) {
         d=all[i]

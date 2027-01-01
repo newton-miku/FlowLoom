@@ -15,6 +15,7 @@ POLICY_BIN=${FLOWLOOM_POLICY_BIN:-/usr/sbin/flowloom-policy}
 POLICY_INIT=${FLOWLOOM_POLICY_INIT:-/etc/init.d/flowloom-policy}
 CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
 CORE_BIN=${FLOWLOOM_CORE_BIN:-/usr/sbin/flowloomd}
+WAN_BIN=${FLOWLOOM_WAN_BIN:-/usr/sbin/flowloom-wan}
 UPDATER=${FLOWLOOM_RULES_BIN:-/usr/libexec/flowloom/rules}
 NL='
 '
@@ -51,7 +52,7 @@ fail() {
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""},"rule_status":{},"rule_update":{"action":""}}'
+    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""},"wan_status":{},"rule_status":{},"rule_update":{"action":""}}'
 }
 
 read_request() {
@@ -428,6 +429,8 @@ call() {
         records_page) records_page ;;
         devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
         interfaces) interfaces ;;
+        wan_status)
+            [ -x "$WAN_BIN" ] && "$WAN_BIN" --status "$RUNDIR" || printf '{"supported":false}\n' ;;
         rule_status)
             [ -x "$UPDATER" ] && "$UPDATER" status || printf '{"supported":false}\n' ;;
         rule_update)

@@ -76,6 +76,9 @@ start_service() {
     fi
     if [ -x "$SBIN/flowloom-policy" ]; then set -- "$@" --policy; fi
     flowloom_instance daemon "$@"
+    if [ -x "$SBIN/flowloom-wan" ]; then
+        flowloom_instance wan "$SBIN/flowloom-wan" --run "$RUNDIR"
+    fi
 
     if [ -x "$SBIN/flowloom-observer" ] && [ -r "$OBJECT" ]; then
         set -- "$SBIN/flowloom-observer" --object "$OBJECT" --interface "$iface" \

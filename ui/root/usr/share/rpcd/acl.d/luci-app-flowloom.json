@@ -3,7 +3,7 @@
     "description": "FlowLoom local application recognition and multi-WAN UI",
     "read": {
       "ubus": {
-        "flowloom": [ "status", "catalog", "rule_status" ]
+        "flowloom": [ "status", "catalog", "rule_status", "wan_status" ]
       }
     },
     "write": {

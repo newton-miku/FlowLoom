@@ -19,7 +19,7 @@ PACKAGES = {
     "luci-app-flowloom": {"libc", "flowloom-core", "luci-base", "rpcd", "jsonfilter"},
 }
 EXECUTABLES = {
-    "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "etc/init.d/flowloom",
+    "usr/sbin/flowloomd", "usr/sbin/flowloom-observer", "usr/sbin/flowloom-wan", "etc/init.d/flowloom",
     "usr/libexec/flowloom/interfaces",
     "usr/libexec/flowloom/rules", "etc/init.d/flowloom-rules",
     "usr/sbin/flowloom-policy", "etc/init.d/flowloom-policy",
@@ -32,7 +32,7 @@ POLICY_CONFIG = "etc/config/flowloom.policy"
 FILES = {
     "flowloom-core": {BPF, FLR, CORE_CONFIG, "usr/sbin/flowloomd",
                       "usr/libexec/flowloom/rules", "etc/init.d/flowloom-rules", "usr/share/flowloom/rules.pub",
-                      "usr/sbin/flowloom-observer", "etc/init.d/flowloom", "usr/libexec/flowloom/interfaces"},
+                      "usr/sbin/flowloom-observer", "usr/sbin/flowloom-wan", "etc/init.d/flowloom", "usr/libexec/flowloom/interfaces"},
     "flowloom-policy": {POLICY_CONFIG, "usr/sbin/flowloom-policy", "usr/share/luci/menu.d/flowloom-policy.json",
                         "etc/init.d/flowloom-policy", "usr/libexec/flowloom/monitor"},
     "luci-app-flowloom": {"usr/libexec/rpcd/flowloom", "usr/libexec/flowloom/devices"},
@@ -148,6 +148,7 @@ def execute(sdk, root):
     check_reassembly(rows)
     assert {"GitHub", "飞书", "豆包", "腾讯云 DNSPod", "阿里云公共 DNS"} <= {r["name"] for r in rows}
     replay_catalog(lambda *args, **opts: run("flowloomd", *args, **opts), root / FLR)
+    assert json.loads(run("flowloom-wan", "--status", state, capture_output=True).stdout)["running"] is False
     run("flowloom-observer", "--help")
     run("flowloom-policy", "check", root / POLICY_CONFIG)
     print("ARM64/musl: packaged daemon replay, observer startup and policy check passed")
