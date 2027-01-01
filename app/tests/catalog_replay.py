@@ -153,7 +153,7 @@ def replay_catalog(run, rules):
             run("--input", "-", "--state-dir", state, "--rules", rules, "--http",
                 "--detail-seconds", "60", "--profile", "tiny", input="\n".join(events) + "\n")
             status = json.loads((state / "status.json").read_bytes())
-            assert status["rules"] == {"version": data["version"],
+            assert status["rules"] == {"version": data["version"], "generation": 1, "reload_error": "",
                                        "count": sum(len(s["rules"]) for s in data["services"]) +
                                                 len(data["endpoints"])}
             stats = status["stats"]
