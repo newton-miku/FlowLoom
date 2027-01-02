@@ -34,19 +34,23 @@ python3 -B -S tests/catalog_test.py
 Revision **v10** contains 322 services, 906 distinct hostnames, 1,218
 host clauses and 66 public DNS endpoints (1,284 conditions). Revision **v11**
 adds 126 exact TLS/443 names to 83 services, for 1,032 distinct hostnames,
-1,344 host clauses and 1,410 total conditions. The catalogue revision is
-independent of the FLR1 container format.
+1,344 host clauses and 1,410 total conditions. Revision **v12** adds 33 more
+exact TLS/443 names across 13 services, for 1,065 distinct hostnames, 1,377
+host clauses and 1,443 total conditions. The catalogue revision is independent
+of the FLR1 container format. `workspace.turns.goog` is intentionally absent
+because its ownership was not sufficiently verified.
 
-From `engine/`, expand the additive JSON into a full v11 image and check the
-staged bytes against the reviewed revisions.
+From `engine/`, expand the additive JSON into the complete v12 image and check
+the staged bytes against the reviewed revisions. The update file is cumulative,
+so a v10 router can apply v12 directly.
 
 ```sh
 mkdir -p ../.local
-python3 -B -S tools/update_rules.py --json ../.local/services-v11.json --flr ../.local/services-v11.flr
+python3 -B -S tools/update_rules.py --json ../.local/services-v12.json --flr ../.local/services-v12.flr
 python3 -B -S tests/update_test.py --stable ../rulesets/stable
 ```
 
-The [replay guide](../docs/RULE_SOURCES.md#reproduce-v10-and-v11) includes
+The [replay guide](../docs/RULE_SOURCES.md#reproduce-v10-through-v12) includes
 compatibility and authentication checks. The [TCP signature experiment](../docs/SIGNATURES.md)
 runs only in tests. The runtime library exports the parser and rule reader.
 The router maps the validated archive read-only. It needs no Python runtime.

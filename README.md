@@ -87,17 +87,20 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 The built-in **v10** catalogue covers **322 services in 27 categories**.
 It has 906 distinct hostnames, 1,218 host conditions and 66 public DNS endpoint
-conditions (1,284 total). The optional **v11** update adds 126 exact TLS/443
-names for 83 services, bringing the totals to 1,032 distinct hostnames,
-1,344 host conditions and 1,410 total conditions. Upgrade the core to r18 (v10) before applying the signed
-v11 image. Restoring the built-in image selects v10 again.
+conditions (1,284 total). The historical **v11** update added 126 exact TLS/443
+names for 83 services. The current signed **v12** update adds 33 more exact
+TLS/443 names across 13 services. It contains 1,065 distinct hostnames,
+1,377 host conditions and 1,443 total conditions, with the same 66 DNS endpoint
+conditions. Upgrade the core to r18 (v10) before applying the signed v12 image.
+Restoring the built-in image selects v10 again.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
 hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
-[coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v10-and-v11).
+[coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
+[offline coverage report](docs/COVERAGE_REPORT.md) and
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v10-through-v12).
 
 ## Repository layout
 

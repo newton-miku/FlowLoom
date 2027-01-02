@@ -1,4 +1,5 @@
 CC ?= cc
+PYTHON ?= python3
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror
 
 all: core policy
@@ -17,7 +18,10 @@ app:
 observer:
 	$(MAKE) -C observer check
 
-test: test-core test-policy
+test: test-core test-policy test-coverage
+
+test-coverage:
+	$(PYTHON) -I -B tests/coverage_report_test.py -v
 
 test-core: engine app observer
 	$(MAKE) -C engine test
@@ -35,4 +39,4 @@ clean:
 	$(MAKE) -C app clean
 	$(MAKE) -C observer clean
 
-.PHONY: all core engine policy app observer test test-core test-policy clean
+.PHONY: all core engine policy app observer test test-core test-policy test-coverage clean

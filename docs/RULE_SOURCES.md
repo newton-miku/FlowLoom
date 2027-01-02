@@ -33,8 +33,12 @@ conditions or feature files from OAF or iKuai were imported.
 | Historical update v9 | 189 | 1,084 | 772 | 66 | 1,150 | 77,014 |
 | Built-in v10 | 322 | 1,218 | 906 | 66 | 1,284 | 96,612 |
 | Signed update v11 | 322 | 1,344 | 1,032 | 66 | 1,410 | 102,204 |
+| Signed update v12 | 322 | 1,377 | 1,065 | 66 | 1,443 | 103,875 |
 
-### Evidence for v10 and v11
+One hostname can have separate clauses for TLS SNI, HTTP Host, exact
+matches and strict subdomains. Total clauses include the 66 DNS endpoints.
+
+### Evidence for v10, v11 and v12
 
 v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
 v9, including the 131 names previously offered as a separate update.
@@ -43,14 +47,20 @@ It adds 133 services (IDs 1186–1318) with learning disabled. These include
 exact TLS/443 hostname. The 134th new name, `www.yuanshen.com`, belongs to
 the existing Genshin Impact service (1104). No v9 conditions were removed.
 
-v11 keeps all v10 service metadata and endpoints. The [build-time additions](../engine/rules/update.json)
-supply 126 more exact TLS/443 names for 83 of those services. The
+v11 keeps all v10 service metadata and endpoints. The first 126 entries in
+the [cumulative update](../engine/rules/update.json) supply exact TLS/443
+names for 83 of those services. The
 [host review table](RULE_SOURCES_V10_V11.md) records all 260 additions
 relative to v9 and their first-party references. Rule IDs 150336–150595
-span both revisions. See the version column for the first image containing
-each name.
+span both revisions.
 
-Upgrade to the core with v10 before applying the complete, signed v11 image.
+v12 is cumulative and adds 33 exact TLS/443 names across 13 existing services.
+The additions use rule IDs 160001–160034, with 160020 deliberately omitted
+because `workspace.turns.goog` did not have sufficient ownership evidence.
+The [v12 review table](RULE_SOURCES_V12.md) records each addition and
+its source. All service metadata, endpoints and earlier rules stay unchanged.
+
+Upgrade to the core with v10 before applying the complete, signed v12 image.
 The [upgrade and restore guide](OPENWRT.md#optional-rule-updates) explains
 how to return to v10 without network access.
 
@@ -154,33 +164,39 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v10 and v11
+## Reproduce v10 through v12
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
 The checked-in service catalogue rebuilds the v10 built-in image. The update
-checker reconstructs v11 from its additive JSON, verifies the historical v9
-baseline, and checks the staged signed image when `--stable` is supplied.
+checker reconstructs the cumulative v11 and v12 images from the additive JSON,
+verifies the historical v9 baseline, and checks the staged signed v12 image
+when `--stable` is supplied.
 
 ```sh
 mkdir -p .local
+make -C engine build/services.flr PYTHON=python3
 make -C app all
 python3 -B -S engine/tests/catalog_test.py
 python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v10.flr
 cmp engine/build/services.flr .local/services-v10.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v11.json --flr .local/services-v11.flr
-python3 -B -S engine/tests/update_test.py --stable rulesets/stable
-./app/flowloomd --check-rules .local/services-v11.flr --compatible-with engine/build/services.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v12.json --flr .local/services-v12.flr
+python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
+./app/flowloomd --check-rules .local/services-v12.flr --compatible-with engine/build/services.flr
+./app/flowloomd --check-rules .local/services-v12.flr --compatible-with .local/v11.flr
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v11.flr .local/services-v11.json
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v11.flr .local/v11.json
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v12.flr .local/services-v12.json
 ```
 
-The first two digests are historical references. The last two check the files built above.
+The first two SHA-256 digests are historical references. The last three
+correspond to the files built above.
 
 ```text
 54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  historical-v8.flr
 c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  historical-v9.flr
 1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8  services-v10.flr
-52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  services-v11.flr
+52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  v11.flr
+637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92  services-v12.flr
 ```
 
 For publisher authentication, install `usign` and run
@@ -188,6 +204,59 @@ For publisher authentication, install `usign` and run
 pinned public key. The router receives a complete FLR image. The additive JSON
 stays on the build host. Replay checks expected decisions for synthetic
 examples. Measuring accuracy requires independently labelled traffic.
+
+### Measure coverage on a single export
+
+After building the two full catalogues above, compare them on the same
+LuCI export. Keep the export and report outside the public tree. The
+[offline reporting guide](COVERAGE_REPORT.md) explains the denominators,
+anonymous UDP grouping and opt-in private hostname list.
+
+```sh
+python3 -I -B tools/coverage_report.py --input .local/flowloom-records.ndjson \
+  --baseline .local/v11.json --candidate .local/services-v12.json \
+  --output .local/coverage-comparison.md
+```
+
+Only TCP records with usable hostname evidence can change ownership in
+this replay. Other records keep their observed results. The cumulative
+`engine/rules/update.json` needs expansion with `update_rules.py` before use.
+
+### v11 to v12 performance check
+
+The FLR image grew by 1,671 bytes (1.635%). On Windows x86-64, one
+[benchmark binary](../engine/benchmarks/bench_engine.c) ran against both
+images on one logical CPU. It used MinGW GCC 16.1.0, two warm-up pairs
+and 20 measured pairs, alternating which image ran first. To run a pair
+from the repository root, use the same options and the files built above.
+
+```sh
+gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iengine/include \
+  engine/src/flowloom_engine.c engine/src/flowloom_fl.c engine/src/didx.c \
+  engine/src/didx_file.c engine/benchmarks/bench_engine.c -o .local/bench
+.local/bench .local/v11.flr 1000000
+.local/bench .local/services-v12.flr 1000000
+```
+
+The table gives per-call medians across runs and the distribution of
+`(v12 time / v11 time − 1) × 100` computed **within each pair**. Negative
+values mean lower latency. P10 and P90 describe variation across pairs.
+The same synthetic cases produced identical hit counts and checksums.
+
+| Workload | v11 median (ns) | v12 median (ns) | Median paired change | P10 to P90 |
+| --- | ---: | ---: | ---: | ---: |
+| DIDX lookup | 35.93 | 30.51 | −2.09% | −21.28% to +3.30% |
+| Host classification | 53.79 | 60.92 | −0.82% | −9.04% to +24.86% |
+| Endpoint | 28.63 | 28.60 | +0.49% | −10.65% to +30.17% |
+| HTTP Host | 159.46 | 160.65 | −0.16% | −17.36% to +13.29% |
+| TLS SNI | 125.22 | 115.69 | +1.54% | −20.99% to +23.87% |
+| 4 KiB TLS | 198.84 | 195.12 | +0.57% | −10.71% to +7.97% |
+
+Variation across pairs exceeds the typical differences here. The test
+uses fixed cases shared by both images. It cannot establish a speedup,
+forwarding throughput, accuracy or memory use on a router. A separate
+load test timed 160 calls to `fl_rules_open` per run. Median load time
+went from 379 to 396 µs, with a paired median increase of 4.04%.
 
 ## Earlier additions
 

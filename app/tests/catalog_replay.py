@@ -224,7 +224,7 @@ def attribution_cases(version):
         ("xiaoheihe.cn", 1317), ("ymzx.qq.com", 1318), ("ld1.gdl.netease.com", 0),
         ("ld2.gdl.netease.com", 0), ("passportapi.115.com", 0), ("gdl.netease.com", 0),
         ("other.gdl.netease.com", 0), ("nsh.gdl.netease.com.invalid", 0), ("notxiaoheihe.cn", 0),
-        ("other.xiaoheihe.cn", 0), ("miyoushe.com", 0), ("other.yuanshen.com", 0),
+        ("other.xiaoheihe.cn", 0), ("other.miyoushe.com", 0), ("other.yuanshen.com", 0),
         ("ymzx.qq.com.invalid", 0), ("qq.com", 0), ("oray.com", 0), ("other.chsi.com.cn", 0),
         ("tenant.vercel.app", 0), ("tenant.netlify.app", 0), ("api.github.com.invalid", 0),
         ("notweixin.qq.com", 0), ("weixin.qq.com.invalid", 0),
@@ -276,14 +276,50 @@ def attribution_cases(version):
         ("pclive.huajiao.com", 1306), ("tv.le.com", 1308), ("www.le.com", 1308),
         ("www.fun.tv", 1310), ("www.missevan.com", 1311), ("m.ac.qq.com", 1314),
     )
+    # Pin all 33 v12 hosts to independently reviewed owners. In particular
+    # miyoushe.com is still a negative for v10/v11, unlike www.miyoushe.com.
+    reviewed_v12 = (
+        ("conn.wemeet.tencent.com", 1061), ("updatecdn.meeting.qq.com", 1061),
+        ("updatecdnv6.meeting.qq.com", 1061), ("recordvideo.meeting.tencent.com", 1061),
+        ("ws-mercury.meeting.tencent.com", 1061), ("api.meeting.qq.com", 1061),
+        ("source.meeting.qq.com", 1061), ("recordimg.meeting.tencent.com", 1061),
+        ("wsactivity.meeting.tencent.com", 1061), ("offlineproc.meeting.tencent.com", 1061),
+        ("imimage.meeting.tencent.com", 1061), ("mcp.meeting.tencent.com", 1061),
+        ("cgi.corp.meeting.tencent.com", 1061), ("access-3d.meeting.tencent.com", 1061),
+        ("bizsetting.meeting.tencent.com", 1061), ("ws.wemeet.tencent.com", 1061),
+        ("liveplay.wemeet.tencent.com", 1061), ("wx.api.wemeet.tencent.com", 1061),
+        ("api.corp.wemeet.tencent.com", 1061), ("workspace.turns.goog", 0),
+        ("meet.turns.goog", 1060), ("oneclient.sfx.ms", 1027), ("dldir.y.qq.com", 1063),
+        ("piston-meta.mojang.com", 1106), ("piston-data.mojang.com", 1106),
+        ("libraries.minecraft.net", 1106), ("d.douyuba.cn", 1071),
+        ("d90.gdl.netease.com", 1169), ("ma79.gdl.netease.com", 1280),
+        ("valorant.secure.dyn.riotcdn.net", 1108), ("wuxia.cdn.qq.com", 1295),
+        ("miyoushe.com", 1316), ("yuanshen.com", 1104), ("juequling.com", 1165),
+        ("notconn.wemeet.tencent.com", 0), ("other.meeting.tencent.com", 0),
+        ("other.meeting.qq.com", 0), ("conn.corp.wemeet.tencent.com", 0),
+        ("other.turns.goog", 0), ("other.sfx.ms", 0), ("g.live.com", 0),
+        ("other.mojang.com", 0), ("other.minecraft.net", 0), ("other.douyuba.cn", 0),
+        ("other.secure.dyn.riotcdn.net", 0), ("other.cdn.qq.com", 0),
+        ("d90.gdl.netease.com.invalid", 0), ("notma79.gdl.netease.com", 0),
+        ("other.juequling.com", 0), ("miyoushe.com.invalid", 0),
+    )
     for minimum, cases in ((8, reviewed_v8), (9, reviewed_v9),
-                           (10, reviewed_v10), (11, reviewed_v11)):
+                           (10, reviewed_v10), (11, reviewed_v11), (12, reviewed_v12)):
         for host, sid in cases:
             yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
             yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
             request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
             http_sid = 1130 if version >= 8 and host == "ctldl.windowsupdate.com" else 0
             yield (dst, "tcp", 80, request, host, http_sid, "http_host")
+    # This was an intentional v11 negative. The registered root is only
+    # attributed after v12 adds its exact rule. Keep the older expectation so
+    # a regression cannot silently widen the v11 catalogue.
+    if version < 12:
+        host = "miyoushe.com"
+        yield (dst, "tcp", 443, client_hello(host), host, 0, "tls_sni")
+        yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
+        request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
+        yield (dst, "tcp", 80, request, host, 0, "http_host")
     for host, sid in (
         ("file2.wx.qq.com", 1012), ("res.wx.qq.com", 1012), ("szextshort.weixin.qq.com", 1012),
         ("xtshort.weixin.qq.com", 1012), ("extshort.weixin.qq.com", 1012),

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Verify the retained v9 baseline, the v10 built-in image and the v11 TLS update."""
+"""Reproduce v9 through v11 and verify the cumulative v12 TLS update."""
 import argparse
 import hashlib
+import json
 import struct
 import sys
 from pathlib import Path
@@ -15,8 +16,10 @@ from update_rules import RULES, merge, read  # noqa: E402
 V9_SHA256 = "c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c"
 V10_SHA256 = "1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8"
 V11_SHA256 = "52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a"
+V12_SHA256 = "637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92"
 NEW_SERVICES = set(range(1186, 1319))
 NEW_RULES = set(range(150336, 150596))
+V12_RULES = set(range(160001, 160035)) - {160020}  # Unconfirmed Workspace TURN ownership.
 
 
 def check_image(catalog, image, version, hosts, size, digest):
@@ -64,41 +67,59 @@ def check_rejected(base, patch, reason):
         raise AssertionError(f"update was accepted despite {reason}")
 
 
+def check_additions(previous, current, hosts):
+    """Preserve service order, metadata, endpoints and every earlier clause."""
+    assert current["endpoints"] == previous["endpoints"]
+    assert len(current["services"]) == len(previous["services"])
+    added = {}
+    for before, after in zip(previous["services"], current["services"]):
+        prefix = len(before["rules"])
+        assert dict(after, rules=after["rules"][:prefix]) == before
+        for rule in after["rules"][prefix:]:
+            assert (rule["match"], rule["evidence"], rule["port"]) == ("exact", "tls", 443)
+            assert not after["learnable"] and rule["id"] not in added
+            added[rule["id"]] = (after["id"], rule["domain"])
+    assert len(added) == len(hosts)
+    assert added == {r["id"]: (r["service"], r["domain"]) for r in hosts}
+    return added
+
+
 def main():
     if not __debug__:
         raise SystemExit("update checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, help="compare against a staged release directory")
+    parser.add_argument("--previous-dir", type=Path, help="write the reproduced v11 files for replay")
     args = parser.parse_args()
     base = read(RULES / "services.json")
     patch = read(RULES / "update.json")
-    assert patch["base"] == 10 and patch["version"] == 11
+    assert patch["base"] == 10 and patch["version"] == 12
     builtin = build(base)
     check_image(base, builtin, 10, 1218, 96612, V10_SHA256)
     built_in_hosts = check_baseline(base)
     assert (RULES.parent / "build" / "services.flr").read_bytes() == builtin, "stale built-in FLR"
 
-    # A v11 update must preserve the catalogue and every pre-existing clause.
-    current, image = merge(base, patch)
-    check_image(current, image, 11, 1344, 102204, V11_SHA256)
-    assert current["endpoints"] == base["endpoints"]
-    added = {}
-    for before, after in zip(base["services"], current["services"]):
-        prefix = len(before["rules"])
-        assert dict(after, rules=after["rules"][:prefix]) == before
-        for rule in after["rules"][prefix:]:
-            assert (rule["match"], rule["evidence"], rule["port"]) == ("exact", "tls", 443)
-            assert rule["id"] not in added
-            added[rule["id"]] = (after["id"], rule["domain"])
-    assert len(added) == len(patch["hosts"]) == 126
-    assert added == {r["id"]: (r["service"], r["domain"]) for r in patch["hosts"]}
+    # The cumulative file starts with the original v11 update, byte for byte
+    # when compiled. No previous download is needed to update a v10 router.
+    v11_hosts, v12_hosts = patch["hosts"][:126], patch["hosts"][126:]
+    v11, previous = merge(base, dict(patch, version=11, hosts=v11_hosts))
+    check_image(v11, previous, 11, 1344, 102204, V11_SHA256)
+    added = check_additions(base, v11, v11_hosts)
+    assert len(added) == 126
     assert len({sid for sid, _ in added.values()}) == 83
     assert set(added) | set(built_in_hosts) == NEW_RULES
     assert {host for sid, host in added.values() if sid == 1298} == {
         "nsh.gdl.netease.com", "nsh.gph.netease.com",
         "nshlite.gdl.netease.com", "nshlite.gph.netease.com"}
-    assert not {"ld1.gdl.netease.com", "ld2.gdl.netease.com", "passportapi.115.com"}.intersection(
-        host for _, host in [*built_in_hosts.values(), *added.values()])
+    current, image = merge(base, patch)
+    check_image(current, image, 12, 1377, 103875, V12_SHA256)
+    latest = check_additions(v11, current, v12_hosts)
+    assert set(latest) == V12_RULES
+    assert len({sid for sid, _ in latest.values()}) == 13
+    assert merge(v11, dict(patch, base=11, hosts=v12_hosts)) == (current, image)
+    assert not {"ld1.gdl.netease.com", "ld2.gdl.netease.com",
+                "passportapi.115.com", "workspace.turns.goog"}.intersection(
+        host for _, host in [*built_in_hosts.values(), *added.values(), *latest.values()])
 
     # A new exact host cannot take ownership from a different suffix owner.
     conflict = dict(patch["hosts"][0], service=1185, domain="test.child.weixin.qq.com")
@@ -107,10 +128,14 @@ def main():
     check_rejected(base, dict(patch, version=10), "revision must increase")
 
     if args.stable:
-        expected = f"FLOWLOOM-FLR1 11 102204 322 1410 {V11_SHA256}\n".encode("ascii")
+        expected = f"FLOWLOOM-FLR1 12 103875 322 1443 {V12_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
-        assert (args.stable / f"{V11_SHA256}.flr").read_bytes() == image, "FLR mismatch"
-    print(f"v11 checks passed, v9 and v10 reproduced, {len(added)} new TLS hosts, {len(image)} bytes")
+        assert (args.stable / f"{V12_SHA256}.flr").read_bytes() == image, "FLR mismatch"
+    if args.previous_dir:
+        args.previous_dir.mkdir(parents=True, exist_ok=True)
+        (args.previous_dir / "v11.flr").write_bytes(previous)
+        (args.previous_dir / "v11.json").write_bytes(json.dumps(v11, ensure_ascii=False).encode())
+    print(f"v12 checks passed, v9-v11 reproduced, {len(latest)} new TLS hosts, {len(image)} bytes")
 
 
 if __name__ == "__main__":

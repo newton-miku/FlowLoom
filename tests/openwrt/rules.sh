@@ -236,7 +236,40 @@ cp "$t/v9-state" "$t/store/state"
 task apply success
 version 11
 [ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
+
+# A v12 update over an active v11 catalogue must roll back both the daemon
+# and the persisted slot if either activation or the state commit fails.
+cp "$t/store/state" "$t/v11-state"
+offer 12 3
+task check success
+[ "$(field remote_version)" = 12 ] && [ "$(field available)" = true ] || exit 1
+touch "$t/fail-signal"
+task apply error
+version 11
+cmp "$t/v11-state" "$t/store/state"
+touch "$t/fail-write"
+task apply error
+rm "$t/fail-write"
+version 11
+cmp "$t/v11-state" "$t/store/state"
+task apply success
+version 12
+[ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
+rules prepare
+version 12
 task restore success
 version 10
-[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "11 $digest" ]
+[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "12 $digest" ]
+
+# Restoring the built-in v10 must preserve the high-water mark. A direct
+# v10-to-v12 installation is allowed, but a stale v11 offer must fail.
+offer 11 3
+task apply error
+[ "$(field message)" = '拒绝旧版规则' ]
+version 10
+offer 12 3
+task apply success
+version 12
+task restore success
+version 10
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

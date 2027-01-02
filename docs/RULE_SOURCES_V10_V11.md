@@ -6,10 +6,10 @@
 
 - [内置 v10](../engine/rules/services.json) 保留 v9 全部条件，增加 134 个主机。
   其中 133 个分属新增服务，另一个沿用原神的服务 ID 1104。
-- [v11 的构建输入](../engine/rules/update.json) 为其中 83 个服务补充 126 个主机。
+- [累计构建输入](../engine/rules/update.json)的前 126 项来自 v11，覆盖其中 83 个服务。
   路由器下载的是[签名清单](../rulesets/stable/manifest)指定的完整 FLR 镜像。
   v11 同时包含表中的 v10 和 v11 条目。
-- [镜像大小、校验值与复现命令](RULE_SOURCES.md#reproduce-v10-and-v11)和
+- [镜像大小、校验值与复现命令](RULE_SOURCES.md#reproduce-v10-through-v12)和
   [升级与恢复内置说明](OPENWRT.md#optional-rule-updates)可用于复核。
 
 ## 逐项来源

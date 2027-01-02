@@ -1,6 +1,6 @@
 {
   "base": 10,
-  "version": 11,
+  "version": 12,
   "hosts": [
     {
       "id": 150337,
@@ -631,6 +631,171 @@
       "id": 150590,
       "service": 1314,
       "domain": "m.ac.qq.com"
+    },
+    {
+      "id": 160001,
+      "service": 1061,
+      "domain": "conn.wemeet.tencent.com"
+    },
+    {
+      "id": 160002,
+      "service": 1061,
+      "domain": "updatecdn.meeting.qq.com"
+    },
+    {
+      "id": 160003,
+      "service": 1061,
+      "domain": "updatecdnv6.meeting.qq.com"
+    },
+    {
+      "id": 160004,
+      "service": 1061,
+      "domain": "recordvideo.meeting.tencent.com"
+    },
+    {
+      "id": 160005,
+      "service": 1061,
+      "domain": "ws-mercury.meeting.tencent.com"
+    },
+    {
+      "id": 160006,
+      "service": 1061,
+      "domain": "api.meeting.qq.com"
+    },
+    {
+      "id": 160007,
+      "service": 1061,
+      "domain": "source.meeting.qq.com"
+    },
+    {
+      "id": 160008,
+      "service": 1061,
+      "domain": "recordimg.meeting.tencent.com"
+    },
+    {
+      "id": 160009,
+      "service": 1061,
+      "domain": "wsactivity.meeting.tencent.com"
+    },
+    {
+      "id": 160010,
+      "service": 1061,
+      "domain": "offlineproc.meeting.tencent.com"
+    },
+    {
+      "id": 160011,
+      "service": 1061,
+      "domain": "imimage.meeting.tencent.com"
+    },
+    {
+      "id": 160012,
+      "service": 1061,
+      "domain": "mcp.meeting.tencent.com"
+    },
+    {
+      "id": 160013,
+      "service": 1061,
+      "domain": "cgi.corp.meeting.tencent.com"
+    },
+    {
+      "id": 160014,
+      "service": 1061,
+      "domain": "access-3d.meeting.tencent.com"
+    },
+    {
+      "id": 160015,
+      "service": 1061,
+      "domain": "bizsetting.meeting.tencent.com"
+    },
+    {
+      "id": 160016,
+      "service": 1061,
+      "domain": "ws.wemeet.tencent.com"
+    },
+    {
+      "id": 160017,
+      "service": 1061,
+      "domain": "liveplay.wemeet.tencent.com"
+    },
+    {
+      "id": 160018,
+      "service": 1061,
+      "domain": "wx.api.wemeet.tencent.com"
+    },
+    {
+      "id": 160019,
+      "service": 1061,
+      "domain": "api.corp.wemeet.tencent.com"
+    },
+    {
+      "id": 160021,
+      "service": 1060,
+      "domain": "meet.turns.goog"
+    },
+    {
+      "id": 160022,
+      "service": 1027,
+      "domain": "oneclient.sfx.ms"
+    },
+    {
+      "id": 160023,
+      "service": 1063,
+      "domain": "dldir.y.qq.com"
+    },
+    {
+      "id": 160024,
+      "service": 1106,
+      "domain": "piston-meta.mojang.com"
+    },
+    {
+      "id": 160025,
+      "service": 1106,
+      "domain": "piston-data.mojang.com"
+    },
+    {
+      "id": 160026,
+      "service": 1106,
+      "domain": "libraries.minecraft.net"
+    },
+    {
+      "id": 160027,
+      "service": 1071,
+      "domain": "d.douyuba.cn"
+    },
+    {
+      "id": 160028,
+      "service": 1169,
+      "domain": "d90.gdl.netease.com"
+    },
+    {
+      "id": 160029,
+      "service": 1280,
+      "domain": "ma79.gdl.netease.com"
+    },
+    {
+      "id": 160030,
+      "service": 1108,
+      "domain": "valorant.secure.dyn.riotcdn.net"
+    },
+    {
+      "id": 160031,
+      "service": 1295,
+      "domain": "wuxia.cdn.qq.com"
+    },
+    {
+      "id": 160032,
+      "service": 1316,
+      "domain": "miyoushe.com"
+    },
+    {
+      "id": 160033,
+      "service": 1104,
+      "domain": "yuanshen.com"
+    },
+    {
+      "id": 160034,
+      "service": 1165,
+      "domain": "juequling.com"
     }
   ]
 }

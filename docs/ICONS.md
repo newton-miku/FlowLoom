@@ -2,8 +2,8 @@
 
 FlowLoom r18 maps 322 applications and 56 device brands to 374 distinct
 original images. Apple, Google, Microsoft and Nintendo each reuse their
-application icon for the device brand. The built-in v10 and signed v11
-rules share this catalogue and the same icon map. A rule update leaves
+application icon for the device brand. The built-in v10 and signed updates
+v11 and v12 share this catalogue and the same icon map. A rule update leaves
 the installed artwork unchanged.
 
 The public
