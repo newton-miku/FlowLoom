@@ -95,6 +95,7 @@ v11 image. Restoring the built-in image selects v10 again.
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
 hardware forwarding can leave no usable evidence at the observer. See the
+[OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md) and
 [rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v10-and-v11).
 
