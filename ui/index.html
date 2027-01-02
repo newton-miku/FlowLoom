@@ -316,9 +316,27 @@
     };
   }
   function detailLeft() { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
+  var httpUntil = 0;
+  function httpStatus() {
+    var left = Math.max(0, Math.ceil((httpUntil - Date.now()) / 1000));
+    return { available: !!(data.settings.enabled && data.settings.mode === 'observe' && data.settings.http),
+      left: left, count: left ? 1 : 0, epoch: left ? String(httpUntil) : '', capacity: 64 };
+  }
+  api.http_diag = function (seconds) {
+    if (seconds && !httpStatus().available) return { ok: false, error: 'unavailable' };
+    httpUntil = seconds ? Date.now() + 300000 : 0;
+    return { ok: true };
+  };
+  api.http_samples = function () {
+    var d = httpStatus();
+    if (!d.left) return { ok: false, error: 'expired' };
+    return { ok: true, epoch: d.epoch, capacity: 64, left: d.left,
+      rows: [{ client: '192.0.2.18', sport: 41234, dst: '198.51.100.6', port: 80, id: 0, name: '',
+        host: 'mirror.example.test', method: 'GET', last: Math.floor(httpUntil / 1000) - 300, depth: 2, ext: 'gz' }] };
+  };
   Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
   api.status = function () {
-    var status = Object.assign({}, data.status, { detail_left: detailLeft() });
+    var status = Object.assign({}, data.status, { detail_left: detailLeft(), http_diag: httpStatus() });
     if (paged) Object.assign(status, { detail_epoch: detailLeft() ? 'demo-1' : '',
       detail_count: detailLeft() ? samples.length : 0 });
     if (status.mode === 'count') {
@@ -372,6 +390,7 @@
     Object.assign(data.status, { online: enabled, interface: iface, profile: profile,
       mode: mode, learning: enabled && mode === 'observe' && learning });
     until = 0;
+    httpUntil = 0;
     return Promise.resolve({ ok: true, message: enabled ? '已应用演示设置' : '已停止演示采集' });
   };
   api.route = function (action, config) {

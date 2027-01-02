@@ -81,7 +81,8 @@ for (const [id, file, host] of [
   [1264, '1264.ico', 'ow.blizzard.cn'], [1281, '1281.png', 'cmsassets.rgpub.io'],
   [1299, '1299.png', 'pns.kurogames.com'], [1318, '1318.ico', 'ymzx.qq.com'],
   [2001, '2001.ico', 'cloudcache.tencent-cloud.com'], [2002, '2002.png', 'alidns.com'],
-  [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one']
+  [2003, '2003.png', 'dns.google'], [2004, '2004.ico', 'one.one.one.one'],
+  [2100, '2100.png', 'help.mirrors.cernet.edu.cn']
 ]) {
   const row = apps.find(item => item.id === id);
   assert.equal(src(app({ id }, official)), resource('flowloom/logos/' + file));

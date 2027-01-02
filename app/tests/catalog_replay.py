@@ -162,7 +162,8 @@ def attribution_cases(version):
         ("cdn.deepseek.com", 1053), ("tx.hls.huya.com", 1072), ("news.xbox.com", 1099),
         ("my.nintendo.com", 1100), ("lpl.qq.com", 1102), ("mc.163.com", 1106),
         ("valorantesports.com", 1108), ("docs.syncthing.net", 1129),
-        ("mirrors4.tuna.tsinghua.edu.cn", 1131), ("m.kugou.com", 1133),
+        ("mirrors4.tuna.tsinghua.edu.cn", 1131), ("mirrors6.tuna.tsinghua.edu.cn", 1131),
+        ("m.kugou.com", 1133),
         ("m.kuwo.cn", 1134), ("m.ximalaya.com", 1135), ("lf-luna.qishui.com", 1136),
         ("m.qtfm.cn", 1137), ("player.mgtv.com", 1138), ("live.acfun.cn", 1139),
         ("news.cctv.com", 1141), ("sapi.yangshipin.cn", 1142), ("movie.douban.com", 1144),
@@ -321,14 +322,55 @@ def attribution_cases(version):
         ("api.youku.com.invalid", 0), ("other.live.cntv.cn", 0),
         ("webapi.miguvideo.com.invalid", 0),
     )
+    # Service 2100 groups named mirror sites. Other campus applications,
+    # unrelated mirror lookalikes, rsync and closed services stay unknown.
+    reviewed_v14 = (
+        ("ftp.sjtu.edu.cn", 2100), ("mirror.bjtu.edu.cn", 2100),
+        ("mirror.lzu.edu.cn", 2100), ("mirror.neu.edu.cn", 2100),
+        ("mirror.nju.edu.cn", 2100), ("mirror.nyist.edu.cn", 2100),
+        ("mirror.sjtu.edu.cn", 2100), ("mirror.sysu.edu.cn", 2100),
+        ("mirrors.bfsu.edu.cn", 2100), ("mirrors.bupt.edu.cn", 2100),
+        ("mirrors.cernet.edu.cn", 2100), ("mirrors.cqu.edu.cn", 2100),
+        ("mirrors.cqupt.edu.cn", 2100), ("mirrors.ha.edu.cn", 2100),
+        ("mirrors.hit.edu.cn", 2100), ("mirrors.hust.edu.cn", 2100),
+        ("mirrors.jcut.edu.cn", 2100), ("mirrors.jlu.edu.cn", 2100),
+        ("mirrors.lzu.edu.cn", 2100), ("mirrors.neusoft.edu.cn", 2100),
+        ("mirrors.njtech.edu.cn", 2100), ("mirrors.nju.edu.cn", 2100),
+        ("mirrors.njupt.edu.cn", 2100), ("mirrors.nwafu.edu.cn", 2100),
+        ("mirrors.pku.edu.cn", 2100), ("mirrors.qlu.edu.cn", 2100),
+        ("mirrors.sau.edu.cn", 2100), ("mirrors.sdu.edu.cn", 2100),
+        ("mirrors.shanghaitech.edu.cn", 2100), ("mirrors.sjtug.sjtu.edu.cn", 2100),
+        ("mirrors.sustech.edu.cn", 2100), ("mirrors.wsyu.edu.cn", 2100),
+        ("mirrors.xjtu.edu.cn", 2100), ("mirrors.ynu.edu.cn", 2100),
+        ("mirrors.zju.edu.cn", 2100), ("mirrors.example.edu.cn", 0),
+        ("mirrors.ustc.edu.cn.invalid", 0), ("www.ustc.edu.cn", 0),
+        ("rsync.mirrors.ustc.edu.cn", 0), ("docker.mirrors.ustc.edu.cn", 0),
+        ("foo.mirrors.nju.edu.cn", 0), ("mirrors4.ustc.edu.cn", 0),
+        ("notmirrors.sjtug.sjtu.edu.cn", 0), ("tuna.tsinghua.edu.cn", 0),
+    )
+    reviewed_v15 = (
+        ("aosp.tuna.tsinghua.edu.cn", 1131), ("arch-archive.tuna.tsinghua.edu.cn", 1131),
+        ("pypi.tuna.tsinghua.edu.cn", 1131), ("cernet.mirrors.ustc.edu.cn", 1132),
+        ("chinanet.mirrors.ustc.edu.cn", 1132), ("cmcc.mirrors.ustc.edu.cn", 1132),
+        ("ipv4.mirrors.ustc.edu.cn", 1132), ("ipv6.mirrors.ustc.edu.cn", 1132),
+        ("unicom.mirrors.ustc.edu.cn", 1132), ("help.mirrors.cernet.edu.cn", 2100),
+        ("mirror4.nyist.edu.cn", 2100), ("mirror6.nyist.edu.cn", 2100),
+        ("mirrors4.bfsu.edu.cn", 2100), ("mirrors6.bfsu.edu.cn", 2100),
+        ("mirrors4.ha.edu.cn", 2100), ("mirrors6.ha.edu.cn", 2100),
+        ("mirrors4.hit.edu.cn", 2100), ("mirrors6.hit.edu.cn", 2100),
+        ("mirrors4.sau.edu.cn", 2100), ("mirrors6.sau.edu.cn", 2100),
+    )
     for minimum, cases in ((8, reviewed_v8), (9, reviewed_v9),
                            (10, reviewed_v10), (11, reviewed_v11),
-                           (12, reviewed_v12), (13, reviewed_v13)):
+                           (12, reviewed_v12), (13, reviewed_v13),
+                           (14, reviewed_v14), (15, reviewed_v15)):
         for host, sid in cases:
             yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
             yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
             request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
             http_sid = 1130 if version >= 8 and host == "ctldl.windowsupdate.com" else 0
+            if version >= max(14, minimum) and sid in (1131, 1132, 2100):
+                http_sid = sid
             yield (dst, "tcp", 80, request, host, http_sid, "http_host")
     # This was an intentional v11 negative. The registered root is only
     # attributed after v12 adds its exact rule. Keep the older expectation so

@@ -2787,6 +2787,15 @@
       "url": "https://one.one.one.one/favicon.ico",
       "bytes": 15086,
       "sha256": "ddb3316592b68a1f691cd2bf751f405d82c48fd4d194f86ce40f125d70ccccf8"
+    },
+    {
+      "id": 2100,
+      "name": "教育网开源镜像站",
+      "file": "2100.png",
+      "url": "https://help.mirrors.cernet.edu.cn/favicon/favicon-96x96.png",
+      "bytes": 5164,
+      "sha256": "1e2f1190eefb494f8bd13238f0bd7230572afc0a78ce6081fa784b11b9d2b9c2",
+      "added": true
     }
   ],
   "devices": [

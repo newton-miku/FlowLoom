@@ -12,7 +12,7 @@ endif
 
 all: flowloomd$(EXE)
 
-flowloomd$(EXE): flowloomd.c events.h l0.h records_page.h ../observer/event_abi.h ../observer/abi.h ../observer/interfaces.h $(ENGINE_SRC) $(wildcard ../engine/include/*.h)
+flowloomd$(EXE): flowloomd.c events.h l0.h records_page.h http_diag.h ../observer/event_abi.h ../observer/abi.h ../observer/interfaces.h $(ENGINE_SRC) $(wildcard ../engine/include/*.h)
 	$(CC) $(CPPFLAGS) $(CFLAGS) flowloomd.c $(ENGINE_SRC) $(LDFLAGS) -o $@ $(LDLIBS)
 
 test: all
@@ -22,6 +22,7 @@ test: all
 	$(PYTHON) -B tests/rules_reload.py ./flowloomd$(EXE)
 	$(if $(IS_MINGW),@echo "Linux AF_UNIX socket test skipped on MinGW",@$(PYTHON) -B tests/socket_integration.py ./flowloomd)
 	$(if $(IS_MINGW),@echo "Linux paging test skipped on MinGW",@$(PYTHON) -B tests/pages.py ./flowloomd)
+	$(if $(IS_MINGW),@echo "Linux HTTP diagnostics test skipped on MinGW",@$(PYTHON) -B tests/http_diag.py ./flowloomd)
 
 test-socket: all
 	$(if $(IS_MINGW),@echo "Linux AF_UNIX socket test skipped on MinGW",@$(PYTHON) -B tests/socket_integration.py ./flowloomd)

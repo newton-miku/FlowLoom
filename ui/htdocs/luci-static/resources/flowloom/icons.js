@@ -327,7 +327,8 @@
     [2001,"腾讯云 DNSPod","ico"],
     [2002,"阿里云公共 DNS","png"],
     [2003,"Google Public DNS","png"],
-    [2004,"Cloudflare DNS","ico"]
+    [2004,"Cloudflare DNS","ico"],
+    [2100,"教育网开源镜像站","png"]
   ];
   const brands = [
     ["苹果","1007.ico"],

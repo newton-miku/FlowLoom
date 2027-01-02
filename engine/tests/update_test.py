@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Reproduce v9 through v12 and verify the cumulative v13 TLS update."""
+"""Reproduce v9 through v14 and verify the v15 TLS/HTTP update."""
 import argparse
 import hashlib
 import json
@@ -18,6 +18,8 @@ V10_SHA256 = "1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8"
 V11_SHA256 = "52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a"
 V12_SHA256 = "637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92"
 V13_SHA256 = "1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161"
+V14_SHA256 = "d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08"
+V15_SHA256 = "a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46"
 NEW_SERVICES = set(range(1186, 1319))
 NEW_RULES = set(range(150336, 150596))
 V12_RULES = set(range(160001, 160035)) - {160020}  # Unconfirmed Workspace TURN ownership.
@@ -26,13 +28,71 @@ V13_RULES = set(range(170001, 170019))
 
 def check_image(catalog, image, version, hosts, size, digest):
     assert catalog["version"] == version
-    assert len(catalog["services"]) == 322 and len(catalog["endpoints"]) == 66
+    count = 323 if version >= 14 else 322
+    assert len(catalog["services"]) == count and len(catalog["endpoints"]) == 66
     assert sum(len(s["rules"]) for s in catalog["services"]) == hosts
     header = struct.unpack_from("<4s15I", image)
-    assert header[:7] == (b"FLR1", 1, size, 4, 322, 66, hosts)
+    assert header[:7] == (b"FLR1", 1, size, 4, count, 66, hosts)
     assert header[13] == version
     assert len(image) == size <= 1 << 20
     assert hashlib.sha256(image).hexdigest() == digest, f"v{version} image changed"
+
+
+def split_v14(base):
+    """Extract the v10 base and cumulative v13 patch without duplicating JSON."""
+    services, hosts = [], []
+    for service in base["services"]:
+        sid = service["id"]
+        if sid == 2100:
+            continue
+        rules = []
+        for i, rule in enumerate(service["rules"]):
+            rid = rule["id"]
+            if rid in range(180001, 180075):
+                continue
+            # v10 introduced each new service with one exact host. Its
+            # secondary names arrived in v11. v12/v13 use separate ID ranges.
+            if (sid in NEW_SERVICES and i > 0) or rid in V12_RULES or rid in V13_RULES:
+                hosts.append(dict(id=rid, service=sid, domain=rule["domain"]))
+            else:
+                rules.append(rule)
+        services.append(dict(service, rules=rules))
+    return (dict(base, version=10, services=services),
+            dict(base=10, version=13, hosts=sorted(hosts, key=lambda r: r["id"])))
+
+
+def check_mirrors(previous, current, version, counts):
+    """Pin owners and protocol pairs independently of the binary hashes."""
+    assert current["endpoints"] == previous["endpoints"]
+    assert [s["id"] for s in current["services"]] == (
+        [s["id"] for s in previous["services"]] + ([2100] if version == 14 else []))
+    before = {s["id"]: s for s in previous["services"]}
+    added = set()
+    for service in current["services"]:
+        sid = service["id"]
+        old = before.get(sid)
+        if old:
+            n = len(old["rules"])
+            assert dict(service, rules=service["rules"][:n]) == old
+        else:
+            n = 0
+            assert sid == 2100 and service["name"] == "教育网开源镜像站"
+            assert service["category"] == "开发者"
+        if sid not in counts:
+            assert service == old
+            continue
+        assert not service["learnable"]
+        new = service["rules"][n:]
+        added.update(r["id"] for r in new)
+        names = set()
+        for rule in service["rules"]:
+            assert rule["domain"].endswith(".edu.cn")
+            assert rule["match"] == "exact"
+            names.add(rule["domain"])
+        assert len(names) == counts[sid]
+        assert {(r["domain"], r["evidence"], r["port"]) for r in service["rules"]} == {
+            (host, ev, port) for host in names for ev, port in (("tls", 443), ("http", 80))}
+    assert added == (set(range(180001, 180075)) if version == 14 else set(range(190001, 190041)))
 
 
 def check_baseline(base):
@@ -92,18 +152,22 @@ def main():
         raise SystemExit("update checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, help="compare against a staged release directory")
-    parser.add_argument("--previous-dir", type=Path, help="write v9, v11 and v12 files for replay")
+    parser.add_argument("--previous-dir", type=Path, help="write v9 through v13 files for replay")
     args = parser.parse_args()
-    base = read(RULES / "services.json")
-    patch = read(RULES / "update.json")
+    v14 = read(RULES / "services.json")
+    update = read(RULES / "update.json")
+    assert update["base"] == 14 and update["version"] == 15
+    image14 = build(v14)
+    check_image(v14, image14, 14, 1469, 107071, V14_SHA256)
+    base, patch = split_v14(v14)
     assert patch["base"] == 10 and patch["version"] == 13
     builtin = build(base)
     check_image(base, builtin, 10, 1218, 96612, V10_SHA256)
     built_in_hosts, v9, image9 = check_baseline(base)
-    assert (RULES.parent / "build" / "services.flr").read_bytes() == builtin, "stale built-in FLR"
+    assert (RULES.parent / "build" / "services.flr").read_bytes() == image14, "stale built-in FLR"
 
-    # The cumulative file starts with the original v11 update, byte for byte
-    # when compiled. No previous download is needed to update a v10 router.
+    # The reconstructed historical patch starts with the v11 update.
+    # Compile each revision and compare it with its published digest.
     hosts = patch["hosts"]
     v11_hosts, v12_hosts, v13_hosts = hosts[:126], hosts[126:159], hosts[159:]
     v11, image11 = merge(base, dict(patch, version=11, hosts=v11_hosts))
@@ -147,17 +211,37 @@ def main():
     check_rejected(base, dict(patch, base=9), "wrong base revision")
     check_rejected(base, dict(patch, version=10), "revision must increase")
 
+    check_mirrors(current, v14, 14, {1131: 3, 1132: 1, 2100: 35})
+    v15, image15 = merge(v14, update)
+    check_image(v15, image15, 15, 1509, 108404, V15_SHA256)
+    check_mirrors(v14, v15, 15, {1131: 6, 1132: 7, 2100: 46})
+    check_rejected(current, update, "wrong base revision")
+    check_rejected(v14, patch, "wrong base revision")
+    tls, http = update["hosts"][:2]
+    assert (merge(v14, dict(update, hosts=[http, tls]))[1] ==
+            merge(v14, dict(update, hosts=[tls, http]))[1])
+    for rows, reason in (
+            ([http, http], "non-canonical or duplicate host"),
+            ([tls, dict(tls, evidence="tls")], "non-canonical or duplicate host"),
+            ([dict(http, domain="Mirrors.USTC.edu.cn")], "non-canonical or duplicate host"),
+            ([dict(http, evidence="udp")], "invalid update evidence"),
+            ([dict(http, port=443)], "expected exactly these fields: id service domain evidence"),
+            ([tls, dict(http, service=2100)], "host belongs to another service"),
+            ([dict(http, domain="foo.weixin.qq.com")], "host belongs to another service"),
+            ([dict(http, domain="www.soulapp.cn")], "host belongs to another service")):
+        check_rejected(v14, dict(update, hosts=rows), reason)
     if args.stable:
-        expected = f"FLOWLOOM-FLR1 13 104697 322 1461 {V13_SHA256}\n".encode("ascii")
+        expected = f"FLOWLOOM-FLR1 15 108404 323 1575 {V15_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
-        assert (args.stable / f"{V13_SHA256}.flr").read_bytes() == image, "FLR mismatch"
+        assert (args.stable / f"{V15_SHA256}.flr").read_bytes() == image15, "FLR mismatch"
     if args.previous_dir:
         args.previous_dir.mkdir(parents=True, exist_ok=True)
-        for catalog, data in ((v9, image9), (v11, image11), (v12, image12)):
+        for catalog, data in ((v9, image9), (base, builtin), (v11, image11),
+                              (v12, image12), (current, image)):
             path = args.previous_dir / f"v{catalog['version']}"
             path.with_suffix(".flr").write_bytes(data)
             path.with_suffix(".json").write_bytes(json.dumps(catalog, ensure_ascii=False).encode())
-    print(f"v13 checks passed, v9-v12 reproduced, {len(latest)} new TLS hosts, {len(image)} bytes")
+    print(f"v9-v14 reproduced, v15 verified, 59 mirror hosts with TLS and HTTP, {len(image15)} bytes")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,8 @@ TLS SNI. HTTP Host inspection on TCP 80 requires `--http` on both processes.
 HTTP prefixes may include private headers and content. A listed endpoint
 can identify a service such as a public DNS provider by exact address,
 transport and port. DNS health counters do not supply hostnames.
+The optional [five-minute HTTP diagnostics](../docs/HTTP_DIAGNOSTICS.md)
+can show up to 64 first-request summaries in memory.
 
 For TCP/53 and TCP/853 a listed DNS endpoint can identify the provider
 when the observer reports `FL_MIDSTREAM` without a sample. This flag

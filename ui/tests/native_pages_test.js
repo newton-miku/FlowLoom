@@ -60,7 +60,9 @@ for (const name of names) {
 
 assert.deepEqual(calls.map(x => x.method),
   ['status', 'interfaces', 'getNetworkDevices', 'devices', 'catalog', 'rule_status', 'rule_update', 'wan_status',
-    'records', 'records_page', 'settings', 'policy', 'configure', 'detail', 'route']);
+    'records', 'records_page', 'settings', 'policy', 'configure', 'detail', 'http_diag', 'http_samples', 'route']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'http_diag').params), ['seconds']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'http_samples').params), []);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'rule_update').params), ['action']);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'records_page').params),
   ['cursor', 'limit', 'scope', 'ids', 'clients', 'query']);

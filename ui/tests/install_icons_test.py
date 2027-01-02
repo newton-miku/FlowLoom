@@ -31,6 +31,7 @@ manifest = json.loads(installer.build_icons.MANIFEST.read_text(encoding="utf-8")
 catalogue = installer.build_icons.sources(manifest)
 previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previous" in row}
 added = [row["file"] for row in manifest["apps"] if row.get("added")]
+assert "2100.png" in added
 full_command = installer.remote_command(archive, len(catalogue), previous, added)
 assert len(subprocess.list2cmdline(installer.ssh_command("root@router", full_command))) < 32767
 for unsafe in ("-oProxyCommand=bad", "root@-o", "root@example -p22", "", "user@router\n"):

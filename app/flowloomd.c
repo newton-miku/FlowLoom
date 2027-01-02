@@ -186,6 +186,9 @@ struct state {
     struct hour_bucket hours[HOUR_BUCKETS];
     u64 hour_last;
     struct lease leases[MAX_LEASES];
+#ifndef _WIN32
+    struct http_diag *diag;
+#endif
     char path[9][PATH_MAX];
 };
 static volatile sig_atomic_t stopping;
@@ -575,13 +578,18 @@ static unsigned service_index(const struct state *s, unsigned id)
     }
     return 0;
 }
+#ifndef _WIN32
+static void clear_http_diag(struct state *s);
+static void http_diag_status(FILE *out, const struct state *s);
+static void capture_http(struct state *s, const struct flow *f, const struct fl_result *r);
+#endif
+
 static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
 {
     struct fl_result result = {0};
     enum gap gap = GAP_COUNT;
     const char *reason = classify(s, f, e, &result, &gap);
     if (gap < GAP_COUNT) ++s->gaps[gap].flows;
-    release_sample(s, f);
     if (!reason && result.status == FL_HIT)
         f->service = service_index(s, result.service_id);
     if (f->service) {
@@ -604,6 +612,11 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
             f->reason_index = (unsigned char)(i + 1u);
         }
     }
+#ifndef _WIN32
+    if (s->diag && f->key.port == 80 && f->slot && result.host[0] &&
+        !strcmp(result.evidence, "http_host")) capture_http(s, f, &result);
+#endif
+    release_sample(s, f);
     f->gap_index = gap < GAP_COUNT ? (unsigned char)(gap + 1u) : 0;
     if (s->observe) {
         f->protocol_index = protocol_for(&f->key, e->udp_kind);
@@ -662,6 +675,9 @@ static void ingest(struct state *s, const char *buf, size_t len)
     if (e.kind == E_HEALTH) {
         if (!s->input) record_rates(s, e.value, now_ms());
         if (s->healthy && s->health[E_PID] != e.value[E_PID]) {
+#ifndef _WIN32
+            clear_http_diag(s);
+#endif
             memset(s->leases, 0, sizeof(s->leases));
             for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
                 unsigned owner = s->samples[i].owner;
@@ -767,9 +783,6 @@ static void records(FILE *out, const struct state *s)
     /* The compatibility window can hide rows still available via paging. */
     fprintf(out, "],\"evicted\":%llu}\n", add(s->overwritten, n - count));
 }
-#ifndef _WIN32
-#include "records_page.h"
-#endif
 static void catalog(FILE *out, const struct state *s)
 {
     fprintf(out, "{\"services\":[");
@@ -829,6 +842,9 @@ static void status(FILE *out, const struct state *s)
             remaining(s), BOOL(s->learning && s->observe), BOOL(s->policy),
             s->rules.version, s->rules.rule_count, s->rules_generation, s->reload_error);
     rates(out, s);
+#ifndef _WIN32
+    http_diag_status(out, s);
+#endif
     fprintf(out, "\"detail_capacity\":%u,\"detail_count\":%u,\"detail_paging\":%s,"
                  "\"detail_epoch\":\"%s\",\"detail_error\":\"%s\",",
             s->detail_capacity, detail_count(s), BOOL(s->detail_paging),
@@ -1011,6 +1027,9 @@ static void reload_rules(struct state *s)
     fl_rules_close(&previous);
 }
 
+#include "http_diag.h"
+#include "records_page.h"
+
 static void clients(FILE *out, const struct state *s)
 {
     fprintf(out, "run\t%s\t%s\n", s->device_epoch, s->iface);
@@ -1060,6 +1079,7 @@ static int tick(struct state *s)
     }
     if (s->detail_end && !remaining(s)) clear_detail(s);
     request(s);
+    if (s->diag && !online(s)) clear_http_diag(s);
     check_detail_memory(s);
     if (s->rows) {
         time_t wall = time(NULL);
@@ -1136,7 +1156,8 @@ static int serve(struct state *s)
         if (rc < 0 || ((wait[0].revents | wait[1].revents) & (POLLERR | POLLNVAL | POLLHUP))) {
             ok = 0; break;
         }
-        u64 now = now_sec();
+        u64 ns = monotonic_ns(), now = ns / FL_SECOND_NS;
+        if (s->diag && !http_diag_left(s->diag, ns)) clear_http_diag(s);
         if (s->now != now) {
             s->now = now;
             if (!tick(s)) { ok = 0; break; }
@@ -1172,6 +1193,7 @@ static int serve(struct state *s)
     }
     stopping = 1;
     s->detail_paging = 0;
+    clear_http_diag(s);
     for (unsigned i = 2; i < SLOTS; ++i) if (wait[i].fd >= 0) close(wait[i].fd);
     clear_detail(s);
     unlink(s->path[6]);
@@ -1268,7 +1290,9 @@ int main(int argc, char **argv)
     }
 #ifndef _WIN32
     if (argc == 4 && !strcmp(argv[1], "--records-page") &&
-        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3]);
+        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3], NULL);
+    if (argc == 5 && !strcmp(argv[1], "--http-diag") &&
+        !strcmp(argv[3], "--state-dir") && argv[4][0]) return page_client(argv[4], argv[2]);
 #endif
     struct state *s = calloc(1, sizeof(*s));
     if (!s) return 1;
@@ -1279,6 +1303,7 @@ int main(int argc, char **argv)
                 "[--learning] [--policy] [--http] [--detail-rows auto|256|512|1024|2048|4096|8192|16384]\n"
                 "read only: --l0-info | --records-page --state-dir DIR\n"
                 "           --check-rules FILE [--compatible-with FILE]\n"
+                "Linux only: --http-diag start|stop|read --state-dir DIR\n"
                 "replay only: [--detail-seconds 0..604800] [--output FILE] [--status FILE]\n", argv[0]);
         free(s);
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;

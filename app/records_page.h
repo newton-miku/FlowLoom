@@ -350,18 +350,21 @@ static void page_serve(int fd, struct state *s)
 {
     struct page_buffers *b = calloc(1, sizeof(*b));
     const char *reply = PAGE_UNAVAILABLE;
-    if (b) {
-        ssize_t n = recv(fd, b->request, sizeof(b->request), MSG_DONTWAIT | MSG_TRUNC);
-        if (n > 0) {
-            reply = page_authorized(s) ? page_render(b, (size_t)n, s) : PAGE_EXPIRED;
-            if (!page_authorized(s)) reply = PAGE_EXPIRED;
-        }
+    /* A two-byte binary command cannot be submitted via --records-page.
+     * Keep stop usable even if the full page buffer cannot be allocated. */
+    char small[2], *request = b ? b->request : small;
+    ssize_t n = recv(fd, request, b ? sizeof(b->request) : sizeof(small), MSG_DONTWAIT | MSG_TRUNC);
+    if (n == 2 && !request[0]) {
+        reply = http_diag_request(s, request[1], b ? b->reply : NULL, b ? sizeof(b->reply) : 0);
+    } else if (b && n > 0) {
+        reply = page_authorized(s) ? page_render(b, (size_t)n, s) : PAGE_EXPIRED;
+        if (!page_authorized(s)) reply = PAGE_EXPIRED;
     }
     (void)send(fd, reply, strlen(reply), MSG_DONTWAIT | MSG_NOSIGNAL);
     if (b) { wipe(b, sizeof(*b)); free(b); }
 }
 
-static int page_client(const char *dir)
+static int page_client(const char *dir, const char *action)
 {
     struct stat st;
     struct sockaddr_un addr = {0};
@@ -373,10 +376,20 @@ static int page_client(const char *dir)
         st.st_uid != geteuid() || (st.st_mode & 0077)) return 1;
 
     char request[PAGE_REQUEST + 1];
-    size_t len = fread(request, 1, sizeof(request), stdin);
-    if (ferror(stdin) || !len || len > PAGE_REQUEST) {
-        fputs(PAGE_INVALID, stdout);
-        return 0;
+    size_t len;
+    if (action) {
+        request[0] = 0;
+        if (!strcmp(action, "start")) request[1] = 'S';
+        else if (!strcmp(action, "stop")) request[1] = 'X';
+        else if (!strcmp(action, "read")) request[1] = 'R';
+        else { fputs(PAGE_INVALID, stdout); return 0; }
+        len = 2;
+    } else {
+        len = fread(request, 1, sizeof(request), stdin);
+        if (ferror(stdin) || !len || len > PAGE_REQUEST || memchr(request, 0, len)) {
+            fputs(PAGE_INVALID, stdout);
+            return 0;
+        }
     }
     int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) return 1;

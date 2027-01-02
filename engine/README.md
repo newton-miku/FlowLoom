@@ -31,28 +31,28 @@ python3 -B -S tools/rulec.py rules/services.json build/services.flr
 python3 -B -S tests/catalog_test.py
 ```
 
-Revision **v10** contains 322 services, 906 distinct hostnames, 1,218
-host clauses and 66 public DNS endpoints (1,284 conditions). Revision **v11**
-adds 126 exact TLS/443 names to 83 services, for 1,032 distinct hostnames,
-1,344 host clauses and 1,410 total conditions. Revision **v12** adds 33 more
-exact TLS/443 names across 13 services, for 1,065 distinct hostnames, 1,377
-host clauses and 1,443 total conditions. Revision **v13** adds 18 exact TLS/443
-names for six video services, for 1,083 distinct hostnames, 1,395 host clauses
-and 1,461 total conditions. The catalogue revision is independent
-of the FLR1 container format. `workspace.turns.goog` is intentionally absent
-because its ownership was not sufficiently verified.
+The built-in **v14** covers 323 services, 1,118 distinct hostnames,
+1,469 host clauses and 66 DNS endpoints (1,535 total conditions). It includes
+all v13 conditions and the [reviewed mirror hosts](../docs/RULE_SOURCES_V14_V15.md).
+Signed **v15** adds 20 exact hosts over TLS/443 and HTTP/80, giving 1,138
+distinct hostnames, 1,509 host clauses and 1,575 total conditions. The catalogue
+revision is independent of the FLR1 container format.
 
-From `engine/`, expand the additive JSON into the complete v13 image and check
-the staged bytes against the reviewed revisions. Routers on v10, v11 or v12
-can apply v13 directly.
+In `rules/update.json`, each three-field row (`id`, `service`, `domain`)
+adds an exact TLS/443 condition. An explicit `"evidence": "http"` selects
+HTTP/80 instead. A pair must agree on the owner. Duplicate clauses, unknown
+services and reassigning a different service's suffix are rejected. Updates
+cannot add services. Upgrade the core to the v14 catalogue before using v15.
+
+From `engine/`, expand the additive JSON and compare the staged v15 image.
 
 ```sh
 mkdir -p ../.local
-python3 -B -S tools/update_rules.py --json ../.local/services-v13.json --flr ../.local/services-v13.flr
+python3 -B -S tools/update_rules.py --json ../.local/services-v15.json --flr ../.local/services-v15.flr
 python3 -B -S tests/update_test.py --stable ../rulesets/stable
 ```
 
-The [replay guide](../docs/RULE_SOURCES.md#reproduce-v9-through-v13) includes
+The [replay guide](../docs/RULE_SOURCES.md#reproduce-v9-through-v15) includes
 compatibility and authentication checks. The [TCP signature experiment](../docs/SIGNATURES.md)
 runs only in tests. The runtime library exports the parser and rule reader.
 The router maps the validated archive read-only. It needs no Python runtime.

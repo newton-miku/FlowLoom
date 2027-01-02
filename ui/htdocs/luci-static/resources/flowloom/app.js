@@ -6,13 +6,32 @@
 // without LuCI, so load its ordinary scripts as local resources.
 var pending;
 
+// MWRT's Aurora menu keeps the resolved LuCI tree in sessionStorage.  After
+// upgrading the FlowLoom menu file, an existing browser session can therefore
+// keep the pre-upgrade alias names (dashboard/services/unknown/capture).  The
+// host theme exposes a safe rerender hook.  Refresh it when available, while
+// leaving stock LuCI themes and a temporarily unavailable menu untouched.
+function refreshHostMenu() {
+  if (typeof window === 'undefined' || !window.mwrtMenu ||
+      typeof window.mwrtMenu.rerender !== 'function')
+    return Promise.resolve();
+
+  try {
+    var result = window.mwrtMenu.rerender();
+    return result && typeof result.then === 'function' ?
+      result.catch(function () {}) : Promise.resolve();
+  } catch (error) {
+    return Promise.resolve();
+  }
+}
+
 function resource(name) {
   var style = name.endsWith('.css');
   return new Promise(function (resolve, reject) {
     var element = document.createElement(style ? 'link' : 'script');
     var url = L.resource('flowloom/' + name);
     // LuCI's firmware version can stay unchanged across package upgrades.
-    url += '?v=' + encodeURIComponent(L.env.resource_version || '') + '&flowloom=18';
+    url += '?v=' + encodeURIComponent(L.env.resource_version || '') + '&flowloom=19';
     if (style) {
       element.rel = 'stylesheet';
       element.href = url;
@@ -37,7 +56,9 @@ return baseclass.extend({
           return Promise.all([resource('icons.js'), resource('identity.js')]);
         })
           .then(function () { return resource('render.js'); })
-      ]).catch(function (error) {
+      ]).then(function () {
+        return refreshHostMenu();
+      }).catch(function (error) {
         pending = null;
         throw error;
       });

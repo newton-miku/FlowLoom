@@ -52,7 +52,7 @@ fail() {
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"route":{"action":"","config":""},"wan_status":{},"rule_status":{},"rule_update":{"action":""}}'
+    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"http_diag":{"seconds":0},"http_samples":{},"route":{"action":"","config":""},"wan_status":{},"rule_status":{},"rule_update":{"action":""}}'
 }
 
 read_request() {
@@ -385,6 +385,64 @@ detail_call() {
     fi
 }
 
+# The five-minute HTTP window is independent of ordinary connection records.
+# No request text or sample data is written to a temporary file or argv.
+http_ready() {
+    detail_ready && [ "$saved_mode" = observe ] || return 1
+    case "$saved_http" in 1|true) return 0 ;; *) return 1 ;; esac
+}
+
+http_diag() {
+    local op reply
+    read_request
+    param seconds int
+    case "$value" in
+        0) op=stop ;;
+        300) http_ready || page_error unavailable; op=start ;;
+        *) fail "仅允许开启 300 秒或停止 HTTP 诊断" ;;
+    esac
+    reply=$("$CORE_BIN" --http-diag "$op" --state-dir "$RUNDIR" </dev/null 2>/dev/null) ||
+        page_error unavailable
+    # Control replies may never carry a snapshot.
+    case "$reply" in
+        '{"ok":true}'|'{"ok":false,"error":"active"}'|'{"ok":false,"error":"memory"}'|'{"ok":false,"error":"invalid"}')
+            printf '%s\n' "$reply" ;;
+        *) page_error unavailable ;;
+    esac
+}
+
+http_window() {
+    local fields prefix left
+    http_ready && [ -r "$STATE" ] || return 1
+    fields=$(jsonfilter -t '@.online' -t '@.http_diag.available' -t '@.http_diag.left' -t '@.http_diag.epoch' \
+        -e '@.online' -e '@.http_diag.available' -e '@.http_diag.left' -e '@.http_diag.epoch' \
+        <"$STATE" 2>/dev/null && printf .) || return 1
+    prefix="boolean${NL}boolean${NL}int${NL}string${NL}true${NL}true${NL}"
+    case "$fields" in "$prefix"*"$NL".) fields=${fields#"$prefix"} ;; *) return 1 ;; esac
+    left=${fields%%"$NL"*}
+    case "$left" in ''|0|*[!0-9]*) return 1 ;; esac
+    [ "${#left}" -le 3 ] && [ "$left" -le 300 ] || return 1
+    epoch=${fields#*"$NL"}
+    epoch=${epoch%"$NL".}
+    case "$epoch" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
+    [ "${#epoch}" -le 64 ]
+}
+
+http_samples() {
+    local epoch before reply fields
+    [ "$(command -v printf)" = printf ] || page_error unavailable
+    http_window || page_error expired
+    before=$epoch
+    reply=$("$CORE_BIN" --http-diag read --state-dir "$RUNDIR" </dev/null 2>/dev/null) ||
+        page_error unavailable
+    [ -n "$reply" ] && [ "${#reply}" -le 65536 ] || page_error unavailable
+    fields=$(printf '%s' "$reply" | jsonfilter -t '@.ok' -t '@.epoch' -t '@.rows' \
+        -e '@.ok' -e '@.epoch' 2>/dev/null && printf .) || page_error expired
+    [ "$fields" = "boolean${NL}string${NL}array${NL}true${NL}$before${NL}." ] || page_error expired
+    http_window && [ "$epoch" = "$before" ] || page_error expired
+    printf '%s\n' "$reply"
+}
+
 records_available() {
     local fields left prefix
     [ -r "$STATE" ] || return 1
@@ -488,6 +546,8 @@ call() {
         policy) policy_status ;;
         configure) read_request; write_settings ;;
         detail) read_request; detail_call ;;
+        http_diag) http_diag ;;
+        http_samples) http_samples ;;
         route) read_request; route_call ;;
         *) fail "unknown method" ;;
     esac

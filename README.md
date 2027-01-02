@@ -85,18 +85,16 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 ## Rule coverage
 
-The built-in **v10** catalogue covers **322 services in 27 categories**.
-It has 906 distinct hostnames, 1,218 host conditions and 66 public DNS endpoint
-conditions (1,284 total). The historical **v11** update added 126 exact TLS/443
-names for 83 services. **v12** added 33 names across 13 services. The signed
-**v13** update adds [18 video service hosts](docs/RULE_SOURCES_V13.md)
-for six services, bringing the total to 1,083 distinct hostnames, 1,395
-host conditions and 1,461 total conditions with the same 66 DNS endpoints.
-The new hosts identify service traffic. A match alone cannot establish
-whether someone watched a video.
+The built-in **v14** catalogue covers **323 services in 27 categories**.
+It contains 1,118 distinct hostnames, 1,469 host conditions and 66 public DNS
+endpoint conditions (1,535 total). It retains all v13 rules and covers 39
+[education-network mirror hosts](docs/RULE_SOURCES_V14_V15.md) over TLS/443
+and HTTP/80. HTTP sampling is optional. The signed **v15** update adds 20
+mirror hosts for a total of 1,138 distinct hostnames and 1,575 conditions.
 
-With core r18, upgrade directly from v10 (+177 names), v11 (+51) or v12
-(+18). Restoring the built-in image selects v10 again.
+Upgrade the core package to r19 before applying v15. The new catalogue
+introduces a service for education-network mirrors. USTC and Tsinghua keep
+their existing service IDs. Restoring the built-in rules selects v14 offline.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
@@ -104,7 +102,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v13).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v15).
 
 ## Repository layout
 

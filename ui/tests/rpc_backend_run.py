@@ -53,6 +53,12 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
 set -eu
 case "$1" in
     --l0-info) [ "$#" = 1 ] || exit 1; cat "$MOCK_INFO" ;;
+    --http-diag)
+        [ "$#" = 4 ] && [ "$3" = --state-dir ] && [ "$4" = "$FLOWLOOM_RUNDIR" ] || exit 1
+        [ -z "$(cat)" ] || exit 1
+        echo "$2" >"$MOCK_PAGE_INPUT"
+        if [ -s "$MOCK_AFTER" ]; then cp "$MOCK_AFTER" "$4/status.json"; fi
+        cat "$MOCK_REPLY" ;;
     --records-page)
         [ "$#" = 3 ] && [ "$2" = --state-dir ] && [ "$3" = "$FLOWLOOM_RUNDIR" ] || exit 1
         cat >"$MOCK_PAGE_INPUT"
@@ -138,6 +144,8 @@ esac
     assert all(type(v) is str for k, v in schema["records_page"].items() if k != "limit")
     assert all(type(schema["configure"][key]) is bool for key in ["enabled", "learning", "http"])
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
+    assert schema["http_diag"] == {"seconds": 0} and type(schema["http_diag"]["seconds"]) is int
+    assert schema["http_samples"] == {}
     assert schema["route"] == {"action": "", "config": ""}
     assert schema["rule_update"] == {"action": ""} and schema["rule_status"] == {}
     wan = t / "mock wan"
@@ -338,6 +346,55 @@ esac
     params = {"cursor": "", "limit": 64, "scope": "all", "ids": "", "clients": "", "query": ""}
     expired = {"ok": False, "error": "expired"}
     denied = {"ok": False, "error": "invalid"}
+    assert call("http_samples") == expired  # old daemon
+    for seconds in (True, None, 1.5, "300", -1, 1, 299, 301, 604800):
+        assert not call("http_diag", {"seconds": seconds}, expect_ok=False)["ok"]
+    assert not call("http_diag", {}, expect_ok=False)["ok"]
+    assert not page_input.exists()
+    reply.write_bytes(b'{"ok":true}\n')
+    for seconds, operation in ((300, "start"), (0, "stop")):
+        assert call("http_diag", {"seconds": seconds}) == {"ok": True}
+        assert page_input.read_text().strip() == operation
+    page_input.unlink()
+    for reason in ("memory", "active", "unavailable"):
+        error = {"ok": False, "error": reason}
+        reply.write_bytes(json.dumps(error, separators=(",", ":")).encode())
+        assert call("http_diag", {"seconds": 300}) == error
+    page_input.unlink()
+    window = dict(available=True, epoch="123456-7", left=60, count=1, capacity=64)
+    live = dict(online=True, detail_left=0, http_diag=window)
+    for overrides in (dict(left=0), dict(left=301), dict(left=True), dict(left="5"), dict(epoch=""),
+                      dict(epoch=1), dict(epoch="a\nb"), dict(available=False), dict(available="true")):
+        state.write_bytes(json.dumps(dict(live, http_diag=dict(window, **overrides))).encode())
+        assert call("http_samples") == expired
+    state.write_bytes(json.dumps(dict(live, online=False)).encode())
+    assert call("http_samples") == expired
+    state.write_bytes(json.dumps(live).encode())
+    for change in (dict(http=False), dict(mode="count"), dict(enabled=False)):
+        assert call("configure", dict(config, **change))["ok"]
+        assert call("http_samples") == expired
+        assert call("http_diag", {"seconds": 300}) == {"ok": False, "error": "unavailable"}
+    assert not page_input.exists()
+    reply.write_bytes(b'{"ok":true}\n')
+    assert call("http_diag", {"seconds": 0})["ok"]  # An invalid setting cannot prevent clearing.
+    assert call("configure", config)["ok"]
+    http_snapshot = dict(ok=True, epoch=window["epoch"], left=59, capacity=64,
+                    rows=[dict(host="example.test", client="192.0.2.2", method="HEAD", depth=1, ext="")])
+    for invalid in (dict(http_snapshot, epoch="987-6"), dict(http_snapshot, rows={}), expired):
+        reply.write_bytes(json.dumps(invalid).encode())
+        assert call("http_samples") == expired
+    reply.write_bytes(b"x" * 65537)
+    assert call("http_samples") == {"ok": False, "error": "unavailable"}
+    reply.write_bytes(json.dumps(http_snapshot).encode())
+    assert call("http_samples") == http_snapshot
+    assert page_input.read_text().strip() == "read"
+    for change in (dict(epoch="987-6"), dict(left=0), dict(available=False)):
+        state.write_bytes(json.dumps(live).encode())
+        after.write_bytes(json.dumps(dict(live, http_diag=dict(window, **change))).encode())
+        assert call("http_samples") == expired
+    after.unlink()
+    page_input.unlink()
+    assert not (runtime / "detail.request").exists()
     assert call("records_page", params) == expired  # no epoch on old daemon
     current = {"online": True, "detail_left": 60, "detail_paging": True, "detail_epoch": "test-1"}
     for paging in (False, 1, "true", None):

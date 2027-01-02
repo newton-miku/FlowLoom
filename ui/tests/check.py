@@ -24,6 +24,7 @@ for path in required:
 contract = json.loads((ROOT / "tests/contract.json").read_text(encoding="utf-8"))
 assert contract["rpc_object"] == "flowloom"
 assert contract["detail_seconds"] == {"min": 0, "max": 604800}
+assert contract["http_diag_seconds"] == [0, 300] and contract["http_samples_max_rows"] == 64
 assert contract["records_page_max_rows"] == 64 and contract["records_max_rows"] == 256
 assert contract["detail_rows"] == ["auto"] + [str(2 ** n) for n in range(8, 15)]
 
@@ -50,9 +51,10 @@ write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]
 assert set(read) == set(contract["read"]), (read, contract["read"])
 assert set(write) == set(contract["write"]), (write, contract["write"])
 assert set(read) == {"status", "catalog", "rule_status", "wan_status"} and set(read).isdisjoint(write)
+assert {"http_diag", "http_samples"} <= set(write)
 
 for file_name, texts in {
-    "app.js": ["require baseclass", "baseclass.extend", "render.js"],
+    "app.js": ["require baseclass", "baseclass.extend", "render.js", "mwrtMenu", "rerender"],
     "model.js": ["serialize", "buildPolicy"],
     "render.js": ["FlowLoomUI", "route-plan", "data-fl-p"],
     "index.js": ["require flowloom.app as app", "L.hasViewPermission"],

@@ -243,6 +243,8 @@
     this.recordError = false; this.detailNotice = '';
     this.privateRevoked = false; this.permissionId = 0;
     this.capturePoll = null; this.lastResume = null;
+    this.httpId = 0;
+    this.http = {};
     this.deviceInfoAt = 0;
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
@@ -271,12 +273,18 @@
     if (this.page && this.page !== 'capture') return;
     var self = this, doc = scope.document;
     this.onResume = function (event) {
-      if (doc && doc.hidden) { self.lastResume = null; return; }
+      if (event.type === 'pagehide' || (doc && doc.hidden)) {
+        self.lastResume = null;
+        self.resetHttp();
+        self.paintHttp();
+        return;
+      }
       if (event.type === 'pageshow' && !event.persisted) return;
       self.pollCapture(true);
     };
     if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', this.onResume);
     if (scope.addEventListener) scope.addEventListener('pageshow', this.onResume);
+    if (scope.addEventListener) scope.addEventListener('pagehide', this.onResume);
   };
   App.prototype._bind = function () {
     var self = this;
@@ -293,6 +301,7 @@
       var t = e.target.closest && e.target.closest('[data-fl-tab]');
       if (t && !self.page) {
         self.discardAccess();
+        self.resetHttp();
         if (self.state.tab === 'rules') self.cancelRuleWatch();
         if (self.state.tab === 'unknown' && !self.detailPending) {
           ++self.detailId;
@@ -445,11 +454,13 @@
   };
   App.prototype.destroy = function () {
     this.active = false;
+    this.resetHttp();
     this.cancelRuleWatch();
     this.discardAccess();
     var doc = scope.document;
     if (this.onResume && doc && doc.removeEventListener) doc.removeEventListener('visibilitychange', this.onResume);
     if (this.onResume && scope.removeEventListener) scope.removeEventListener('pageshow', this.onResume);
+    if (this.onResume && scope.removeEventListener) scope.removeEventListener('pagehide', this.onResume);
     if (this.dismissPicker && doc && doc.removeEventListener) {
       doc.removeEventListener('pointerdown', this.dismissPicker, true);
       doc.removeEventListener('focusin', this.dismissPicker, true);
@@ -603,6 +614,7 @@
   };
   App.prototype.revokePrivate = function () {
     this.privateRevoked = true;
+    this.resetHttp();
     this.cancelRuleWatch();
     this.discardAccess();
     ++this.permissionId;
@@ -889,7 +901,7 @@
       if (progress) progress.textContent = '正在刷新';
       if (this.state.tab === 'capture') this.paintSettings();
     }
-    var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab;
+    var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab, httpId = this.httpId;
     var started = Date.now(), status, inventoryChanged;
     var epoch = this.ruleEpoch;
     var needsRules = tab === 'rules' && !this.rulePending && !this.rulePoll &&
@@ -980,13 +992,14 @@
       // manual refresh can paint a stale warning or a misleading "closed".
       var reading;
       if (detail === self.detailId && (self.state.tab === 'unknown' || self.state.tab === 'capture'))
-        reading = self.readDetails(false, null, { status: status, started: started });
+        reading = self.readDetails(false, null, { status: status, started: started, httpId: httpId });
       if (first || self.state.tab === tab) self.render(!inventoryChanged);
       self.startPolling();
       return reading;
     }).catch(function (e) {
       if (!self.active || id !== self.refreshId) return;
       self.failed = true;
+      self.resetHttp();
       self.refreshing = false;
       self.state.loading = false;
       self.refreshNotice = self.state.notice = '读取失败：' + (e.message || e);
@@ -1021,6 +1034,7 @@
       if (s.tab === 'rules') this.ruleError = '';
       return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh(true);
     }
+    if (name.indexOf('http-') === 0) return this.httpAction(name.slice(5));
     if (!this.canWrite || (this.failed && !(name === 'capture-stop' && this.stopRequested))) return;
     if (name.indexOf('rule-') === 0) return this.updateRules(name.slice(5));
     if (name === 'access-refresh') return this.readAccess();
@@ -1145,6 +1159,7 @@
     this.cancelPages();
     this.readingDetails = true;
     var self = this, id = ++this.detailId, started = initial ? initial.started : Date.now();
+    var httpId = initial ? initial.httpId : this.httpId;
     var current = function () {
       if (!self.active || self.detailId !== id) return false;
       if (!self.canWrite) {
@@ -1157,6 +1172,10 @@
     };
     var accept = function (status) {
       if (!current()) return;
+      if (self.state.tab === 'capture' && httpId === self.httpId && !self.http.op) {
+        self.syncHttp(status, started);
+        if (!initial) self.paintHttp();
+      }
       var left = lease(status);
       if (status) {
         self.state.status.detail_error = status.detail_error;
@@ -1250,6 +1269,10 @@
     };
     var snapshot = initial ? Promise.resolve(accept(initial.status)) : this.call('status').then(accept);
     return snapshot.catch(function (e) {
+      if (current() && self.state.tab === 'capture' && httpId === self.httpId) {
+        self.resetHttp('无法确认诊断状态，请刷新');
+        self.paintHttp();
+      }
       if (current()) self.detailFailure('无法确认明细状态：' + (e.message || e), true);
     }).finally(function () {
       if (current()) self.readingDetails = false;
@@ -1350,7 +1373,7 @@
     var windowHint = this.root.querySelector('[data-fl-retention]');
     if (windowHint) windowHint.innerHTML = this.retentionSummary(budget);
     var save = this.root.querySelector('[data-fl-action="configure"]');
-    if (save) save.disabled = !!(busy || !dirty || !budget.allowed || this.detailPending || !this.validInterfaces(settings.interface, settings.enabled));
+    if (save) save.disabled = !!(busy || !dirty || !budget.allowed || this.detailPending || this.http.op || !this.validInterfaces(settings.interface, settings.enabled));
     var reset = this.root.querySelector('[data-fl-action="reset-settings"]');
     if (reset) reset.disabled = !!(busy || !dirty);
     this.root.querySelectorAll('[data-fl-setting]').forEach(function (el) {
@@ -1362,7 +1385,7 @@
   };
   App.prototype.saveSettings = function () {
     if (!this.active || this.state.tab !== 'capture' || !this.canWrite || this.failed || this.saving ||
-        this.refreshing || this.state.loading || this.detailPending || !Object.keys(this.captureDraft).length) return;
+        this.refreshing || this.state.loading || this.detailPending || this.http.op || !Object.keys(this.captureDraft).length) return;
     var self = this, v = this.captureValues(), permission = this.permissionId;
     var budget = M.detailBudget(this.state.settings, this.state.status, v.detail_rows);
     if (!budget.allowed) {
@@ -1375,6 +1398,8 @@
       this.paintDetails(); return;
     }
     this.saving = true;
+    this.resetHttp();
+    this.paintHttp();
     ++this.detailId;
     this.clearRecords(true);
     this.state.notice = '';
@@ -2479,6 +2504,177 @@
         toolbar + '<div data-fl-rule-catalog tabindex="0" aria-label="服务列表">' + this.ruleCatalogRows(rows) + '</div>',
         'fl-rule-catalog-card') + this.dnsDiagnostics(s);
   };
+  // HTTP samples are private and never part of the normal status poll.
+  // Drop the whole view and invalidate outstanding RPCs on any loss of access.
+  App.prototype.resetHttp = function (error) {
+    ++this.httpId;
+    if (this.http.tick) clearTimeout(this.http.tick);
+    if (this.http.retry) clearTimeout(this.http.retry);
+    this.http = { error: error };
+  };
+  App.prototype.httpVisible = function () {
+    return this.active && this.canWrite && this.state.tab === 'capture' &&
+      !(scope.document && scope.document.hidden);
+  };
+  function httpWindow(status) {
+    var d = status && status.http_diag;
+    if (!d || status.online !== true || d.available !== true || d.capacity !== 64 ||
+        !Number.isInteger(d.count) || d.count < 0 || d.count > 64 ||
+        !Number.isInteger(d.left) || d.left < 0 || d.left > 300 || typeof d.epoch !== 'string' ||
+        (d.left ? !/^[\w.:-]{1,64}$/.test(d.epoch) : d.epoch !== '' || d.count !== 0)) return null;
+    return d;
+  }
+  function httpRemaining(h) {
+    return Math.max(0, Math.ceil(((h.until || 0) - Date.now()) / 1000));
+  }
+  function httpCount(h) {
+    var left = httpRemaining(h);
+    return '剩余 ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') +
+      ' · ' + h.count + ' / 64 条';
+  }
+  App.prototype.syncHttp = function (status, started) {
+    var self = this, d = httpWindow(status), h = this.http;
+    if (!this.httpVisible() || !d) return this.resetHttp();
+    var until = started + 1000 * d.left;
+    if (h.epoch !== d.epoch) this.resetHttp();
+    else if (h.until) until = Math.min(until, h.until);
+    h = this.http;
+    if (d.left && until <= Date.now()) return this.resetHttp('诊断已到期，样本已清空');
+    h.available = true;
+    h.epoch = d.epoch;
+    h.until = d.left ? until : 0;
+    h.count = d.count;
+    if (!d.left || h.tick) return;
+    function tick() {
+      if (self.http !== h) return;
+      if (!self.httpVisible() || Date.now() >= h.until) {
+        self.resetHttp('诊断已到期，样本已清空');
+        self.paintHttp();
+        return;
+      }
+      var clock = self.root.querySelector && self.root.querySelector('[data-fl-http-clock]');
+      if (clock) clock.textContent = httpCount(h);
+      h.tick = setTimeout(tick, Math.min(1000, h.until - Date.now()));
+    }
+    tick();
+  };
+  App.prototype.httpAction = async function (op) {
+    if (!this.httpVisible() || this.state.loading || this.saving) return;
+    var h = this.http, reading = op === 'read', start = op === 'start';
+    if (op === 'hide') {
+      ++this.httpId;
+      h.rows = null;
+      h.reading = false;
+      return this.paintHttp();
+    }
+    if (h.op || (!reading && !start && op !== 'stop')) return;
+    if (reading) {
+      if (this.failed || h.reading || !httpRemaining(h) || typeof this.api.http_samples !== 'function') return;
+      var id = ++this.httpId, started = Date.now();
+      h.reading = true;
+      h.rows = null;
+      h.error = '';
+      this.paintHttp();
+      try {
+        var result = await this.call('http_samples');
+        if (this.httpId !== id || !this.httpVisible()) return;
+        if (!result || result.ok !== true || !Array.isArray(result.rows) || result.rows.length > 64 ||
+            result.capacity !== 64 || result.epoch !== h.epoch || !Number.isInteger(result.left) ||
+            result.left <= 0 || result.left > 300) throw Error();
+        var checked = Date.now(), status = await this.call('status');
+        if (this.httpId !== id || !this.httpVisible()) return;
+        var d = httpWindow(status);
+        if (!d || d.epoch !== h.epoch || !d.left) throw Error();
+        h.until = Math.min(h.until, started + result.left * 1000, checked + d.left * 1000);
+        if (Date.now() >= h.until) throw Error();
+        h.reading = false;
+        h.count = d.count;
+        h.rows = result.rows;
+      } catch (error) {
+        if (id !== this.httpId) return;
+        this.resetHttp('无法确认本次样本，请刷新');
+      }
+      return this.paintHttp();
+    }
+    if (typeof this.api.http_diag !== 'function' ||
+        (start && (this.failed || !h.available || h.epoch))) return;
+    this.resetHttp();
+    var request = this.httpId, self = this;
+    this.http.op = op;
+    this.paintHttp();
+    this.paintSettings();
+    function fail(message) {
+      self.resetHttp(message);
+      self.paintHttp();
+      self.paintSettings();
+    }
+    function current() { return self.httpId === request && self.httpVisible(); }
+    async function confirm(retries) {
+      if (!current()) return;
+      var time = Date.now(), status;
+      try { status = await self.call('status'); } catch (error) { /* retry briefly */ }
+      if (!current()) return;
+      var d = httpWindow(status);
+      if (!d || !!d.left !== start) {
+        if (!retries) return fail(start ? '开启尚未确认，请刷新' : '停止尚未确认，请刷新');
+        self.http.retry = setTimeout(function () { confirm(retries - 1); }, 700);
+        return;
+      }
+      self.syncHttp(status, time);
+      self.paintHttp();
+      self.paintSettings();
+    }
+    try {
+      var reply = await this.call('http_diag', [start ? 300 : 0]);
+      if (!current()) return;
+      if (reply && reply.ok === true) return confirm(3);
+      if (reply && reply.error === 'memory') return fail('内存不足，未开启诊断');
+    } catch (error) { if (!current()) return; }
+    fail(start ? '无法确认开启，请刷新' : '无法确认停止，请重试');
+  };
+  App.prototype.paintHttp = function () {
+    if (!this.active || this.state.tab !== 'capture' || !this.root.querySelector) return;
+    var panel = this.root.querySelector('[data-fl-http-panel]');
+    if (!panel) return;
+    var focus = scope.document && scope.document.activeElement;
+    var action = focus && panel.contains && panel.contains(focus) && focus.getAttribute('data-fl-action');
+    var list = panel.querySelector && panel.querySelector('.fl-http-list');
+    panel.innerHTML = this.httpPanel();
+    if (action) {
+      var button = panel.querySelector('[data-fl-action="' + action + '"]');
+      if (button && !button.disabled) button.focus({ preventScroll: true });
+    }
+    var renewed = list && panel.querySelector('.fl-http-list');
+    if (renewed) renewed.scrollTop = list.scrollTop;
+  };
+  App.prototype.httpPanel = function () {
+    var h = this.http, active = this.httpVisible() && httpRemaining(h) > 0;
+    var busy = this.state.loading || this.saving || h.op || !this.httpVisible();
+    var title = h.op ? '等待核心确认' : this.saving ? '正在应用设置' : h.error || this.failed ? '状态待确认' :
+      active ? '诊断中' : h.available ? '已关闭' : '暂不可用';
+    var hint = h.op ? (h.op === 'start' ? '正在开启' : '正在停止并清空') :
+      h.error || (active ? httpCount(h) : h.available ? '每次开启 5 分钟' :
+        !this.state.settings.http ? '请先开启明文 HTTP Host 并保存' : '请检查识别模式与核心状态');
+    function button(name, text, disabled, primary) {
+      return '<button type="button" class="fl-button' + (primary ? ' primary' : '') +
+        '" data-fl-action="http-' + name + '"' + (disabled ? ' disabled' : '') + '>' + text + '</button>';
+    }
+    var controls = active ? button('read', h.reading ? '读取中…' : h.rows ? '刷新样本' : '查看样本', busy || h.reading, true) :
+      button('start', '开启 5 分钟', busy || !h.available || this.failed, true);
+    controls += button('stop', '停止并清空', busy || (!active && !h.error && !this.failed));
+    var rows = active && h.rows ? '<div class="fl-http-list" role="region" tabindex="0" aria-label="HTTP 请求摘要">' +
+      (h.rows.length ? h.rows.map(function (x) {
+        var meta = ['路径 ' + num(x.depth) + (x.depth === 32 ? '+' : '') + ' 层', x.ext && '.' + x.ext,
+          x.name || '未识别', x.ifindex && '接口 #' + x.ifindex].filter(Boolean).join(' · ');
+        return '<div><b>' + esc(x.method) + ' ' + esc(x.host) + '</b><small>' + esc(recordTime(x.last)) +
+          '</small><span>' + esc(x.client) + ' (' + esc(x.sport) + ') → ' + esc(x.dst) + ' (80)</span>' +
+          '<small>' + esc(meta) + '</small></div>';
+      }).join('') : empty('尚未观察到明文请求')) + '</div>' + button('hide', '收起样本', false) : '';
+    return '<div class="fl-capture"><div class="fl-capture-status' + (active ? ' active' : '') + '">' +
+      (this.state.loading ? skeleton() : '<b aria-live="polite">' + title + '</b><span' +
+        (active ? ' data-fl-http-clock' : '') + '>' + esc(hint) + '</span>') +
+      '</div><div class="fl-actions">' + controls + '</div>' + rows + '</div>';
+  };
   App.prototype.budgetSummary = function (budget) {
     if (this.state.loading) return skeleton('75%') + '<br>' + skeleton('62%');
     if (!budget.supported) return '当前版本保留最近 256 条。升级核心和管理组件后可调整容量。';
@@ -2561,7 +2757,7 @@
       '<div class="fl-actions"><button type="button" class="fl-button" data-fl-action="reset-settings"' +
       (busy || !dirty ? ' disabled' : '') + '>撤销修改</button>' +
       '<button type="button" class="fl-button primary" data-fl-action="configure"' +
-      (busy || !dirty || !budget.allowed || this.detailPending || !this.validInterfaces(set.interface, set.enabled) ? ' disabled' : '') + '>保存并应用</button></div></div>';
+      (busy || !dirty || !budget.allowed || this.detailPending || this.http.op || !this.validInterfaces(set.interface, set.enabled) ? ' disabled' : '') + '>保存并应用</button></div></div>';
     var detail = '<div data-fl-detail>' + this.detailPanel() + '</div>' +
       '<div class="fl-retention" data-fl-retention>' + this.retentionSummary(budget) + '</div>' +
       '<div class="fl-privacy-note"><b>记录范围</b><p>可能包含客户端、目标 IP、端口和识别证据。识别模式下还可能包含域名。</p>' +
@@ -2572,7 +2768,12 @@
     return '<div class="fl-settings-page">' +
       this.heading('采集与隐私', '观察设置需保存，明细开关独立。') +
       '<div class="fl-grid fl-settings-layout"><div class="fl-card fl-settings-card">' + contents + actions + '</div>' +
-      card('明细留存 <small>独立开关</small>', detail, 'fl-privacy-card') + '</div></div>';
+      '<div class="fl-privacy-stack">' + card('明细留存 <small>独立开关</small>', detail, 'fl-privacy-card') +
+      card('HTTP 诊断 <small>仅限明文 · TCP/80</small>',
+        '<div data-fl-http-panel>' + this.httpPanel() + '</div>' +
+        '<p>默认关闭。仅在内存中保留最近 64 个新连接的首个请求摘要，含两端 IP 和端口、域名、方法、路径层数和常见扩展名。</p>' +
+        '<p>不保留路径原文、参数、Cookie、凭据或正文，不解密 HTTPS。停止、到期或重启即清空。</p>',
+        'fl-privacy-card fl-http-card') + '</div></div></div>';
   };
   App.prototype.detailPanel = function () {
     var busy = this.detailPending;

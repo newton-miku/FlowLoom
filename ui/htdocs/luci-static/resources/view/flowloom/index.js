@@ -24,7 +24,9 @@ var api = {
   records_page: method('records_page', [ 'cursor', 'limit', 'scope', 'ids', 'clients', 'query' ]),
   settings: method('settings'), policy: method('policy'),
   configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http', 'detail_rows' ]),
-  detail: method('detail', [ 'seconds' ]), route: method('route', [ 'action', 'config' ])
+  detail: method('detail', [ 'seconds' ]),
+  http_diag: method('http_diag', [ 'seconds' ]), http_samples: method('http_samples'),
+  route: method('route', [ 'action', 'config' ])
 };
 
 return view.extend({

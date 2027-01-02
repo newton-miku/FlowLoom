@@ -25,11 +25,15 @@ cat >"$t/bin/core" <<'EOF'
 #!/bin/sh
 [ "$1" = --check-rules ] || exit 1
 read -r version <"$2"
-services=2
-if [ "$version" -ge 10 ]; then
-    services=3
-elif [ "${3:-}" = --compatible-with ] && [ "$(cat "$4")" -ge 10 ]; then
-    exit 1
+catalogue_size() {
+    if [ "$1" -ge 14 ]; then echo 4
+    elif [ "$1" -ge 10 ]; then echo 3
+    else echo 2
+    fi
+}
+services=$(catalogue_size "$version")
+if [ "${3:-}" = --compatible-with ]; then
+    [ "$services" = "$(catalogue_size "$(cat "$4")")" ] || exit 1
 fi
 printf '{"valid":true,"version":%s,"bytes":128,"services":%s,"count":5}\n' "$version" "$services"
 EOF
@@ -50,6 +54,7 @@ case "$previous" in
     *) exit 1 ;;
 esac
 touch "$TEST/contacted"
+case "$previous" in *.flr) touch "$TEST/downloaded" ;; esac
 cp "$TEST/input/${previous##*/}" "$out"
 echo 200
 EOF
@@ -286,6 +291,41 @@ rules prepare
 echo '{"rules":{"version":11,"generation":1,"reload_error":""}}' >"$t/run/status.json"
 version 11
 upgrade 11 13
+
+# A v10 core using v13 must not even fetch a v15 FLR with a new service.
+offer 15 4
+rm "$t/downloaded"
+cp "$t/store/state" "$t/v13-state"
+task check error
+task apply error
+[ "$(field message)" = '应用目录不同，请先升级识别核心' ]
+[ ! -e "$t/downloaded" ]
+cmp "$t/store/state" "$t/v13-state"
+version 13
+# The package upgrade installs v14 and supersedes the signed v13 slot.
+echo 14 >"$t/base/services.flr"
+rules prepare
+echo '{"rules":{"version":14,"generation":1,"reload_error":""}}' >"$t/run/status.json"
+version 14
+[ "$(field source)" = builtin ] && [ "$(field updated_at)" = 0 ] || exit 1
+[ ! -e "$t/downloaded" ]
+task check success
+[ "$(field available)" = true ] && [ "$(field remote_version)" = 15 ] || exit 1
+task apply success
+version 15
+rules prepare
+version 15
+[ "$(field source)" = external ]
+rm "$t/contacted"
 task restore success
-version 10
+version 14
+[ ! -e "$t/contacted" ] && [ "$(field auto)" = false ] || exit 1
+[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "15 $digest" ]
+offer 13 3
+task apply error
+[ "$(field message)" = '拒绝旧版规则' ]
+version 14
+offer 15 4
+task apply success
+version 15
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

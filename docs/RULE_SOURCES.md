@@ -31,15 +31,17 @@ conditions or feature files from OAF or iKuai were imported.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Historical built-in v8 | 189 | 953 | 641 | 66 | 1,019 | 62,934 |
 | Historical update v9 | 189 | 1,084 | 772 | 66 | 1,150 | 77,014 |
-| Built-in v10 | 322 | 1,218 | 906 | 66 | 1,284 | 96,612 |
+| Historical built-in v10 | 322 | 1,218 | 906 | 66 | 1,284 | 96,612 |
 | Signed update v11 | 322 | 1,344 | 1,032 | 66 | 1,410 | 102,204 |
 | Signed update v12 | 322 | 1,377 | 1,065 | 66 | 1,443 | 103,875 |
 | Signed update v13 | 322 | 1,395 | 1,083 | 66 | 1,461 | 104,697 |
+| Built-in v14 | 323 | 1,469 | 1,118 | 66 | 1,535 | 107,071 |
+| Signed update v15 | 323 | 1,509 | 1,138 | 66 | 1,575 | 108,404 |
 
 One hostname can have separate clauses for TLS SNI, HTTP Host, exact
 matches and strict subdomains. Total clauses include the 66 DNS endpoints.
 
-### Evidence for v10 through v13
+### Evidence for v10 through v15
 
 v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
 v9, including the 131 names previously offered as a separate update.
@@ -48,8 +50,7 @@ It adds 133 services (IDs 1186–1318) with learning disabled. These include
 exact TLS/443 hostname. The 134th new name, `www.yuanshen.com`, belongs to
 the existing Genshin Impact service (1104). No v9 conditions were removed.
 
-v11 keeps all v10 service metadata and endpoints. The first 126 entries in
-the [cumulative update](../engine/rules/update.json) supply exact TLS/443
+v11 keeps all v10 service metadata and endpoints. It adds 126 exact TLS/443
 names for 83 of those services. The
 [host review table](RULE_SOURCES_V10_V11.md) records all 260 additions
 relative to v9 and their first-party references. Rule IDs 150336–150595
@@ -67,10 +68,12 @@ first-party live streams, playback APIs, comments and channel configuration.
 These requests identify a service. They cannot establish that someone watched
 a video. Service metadata, endpoints and address learning remain unchanged.
 
-The signed v13 image adds 51 names relative to v11 and 177 relative to v10.
-Routers with core r18 can apply it directly from v10, v11 or v12.
-The [upgrade and restore guide](OPENWRT.md#optional-rule-updates) explains
-how to return to v10 without network access.
+The built-in v14 image retains all v13 conditions, adds HTTP/80 counterparts
+for the Tsinghua and USTC mirror hosts, and introduces 35 verified education
+network mirror hosts. Signed v15 adds 20 more exact mirror hostnames, each
+with TLS/443 and HTTP/80 conditions. The new service requires core r19 with
+the v14 catalogue. See the [mirror host review
+table](RULE_SOURCES_V14_V15.md) and the [upgrade and restore guide](OPENWRT.md#optional-rule-updates).
 
 ### Evidence for v8 and v9
 
@@ -172,43 +175,46 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v9 through v13
+## Reproduce v9 through v15
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
-The checked-in service catalogue rebuilds the v10 built-in image. The update
-checker reconstructs v9, v11 and v12. It checks that upgrades from v10, v11
-and v12 produce identical v13 bytes. With `--stable`, it also compares those
-bytes and the manifest to the staged release.
+The checked-in service catalogue rebuilds the v14 built-in image. The update
+checker reconstructs v9 through v13 from release ID ranges, then builds v15
+from the [reviewed update](../engine/rules/update.json). It checks historical
+hashes, preserves earlier conditions and compares the staged v15 image and
+manifest with `--stable`. The daemon checks catalogue compatibility separately.
 
 ```sh
 mkdir -p .local
 make -C engine build/services.flr PYTHON=python3
 make -C app all
 python3 -B -S engine/tests/catalog_test.py
-python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v10.flr
-cmp engine/build/services.flr .local/services-v10.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v13.json --flr .local/services-v13.flr
+python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v14.flr
+cmp engine/build/services.flr .local/services-v14.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v15.json --flr .local/services-v15.flr
 python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
-./app/flowloomd --check-rules .local/services-v13.flr --compatible-with engine/build/services.flr
-./app/flowloomd --check-rules .local/services-v13.flr --compatible-with .local/v11.flr
-./app/flowloomd --check-rules .local/services-v13.flr --compatible-with .local/v12.flr
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v9.flr .local/v9.json
+./app/flowloomd --check-rules .local/services-v15.flr --compatible-with engine/build/services.flr
+for before in 10 11 12; do
+  ./app/flowloomd --check-rules .local/v13.flr --compatible-with ".local/v$before.flr"
+done
+for v in v9 v10 v11 v12 v13 services-v15; do
+  python3 -B -S app/tests/catalog_replay.py ./app/flowloomd ".local/$v.flr" ".local/$v.json"
+done
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v11.flr .local/v11.json
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v12.flr .local/v12.json
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v13.flr .local/services-v13.json
 ```
 
-The first SHA-256 digest is a historical reference. The remaining five
-correspond to the files built above. Replay without file arguments uses v10.
+The first SHA-256 digest is a historical reference. The remaining seven
+correspond to the files built above. Replay without file arguments uses v14.
 
 ```text
 54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  historical-v8.flr
 c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  v9.flr
-1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8  services-v10.flr
+1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8  v10.flr
 52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  v11.flr
 637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92  v12.flr
-1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161  services-v13.flr
+1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161  v13.flr
+d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08  services-v14.flr
+a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46  services-v15.flr
 ```
 
 For publisher authentication, install `usign` and run
@@ -219,14 +225,14 @@ examples. Measuring accuracy requires independently labelled traffic.
 
 ### Measure coverage on a single export
 
-After building the full catalogues above, compare v12 and v13 on the same
+After building the full catalogues above, compare v13 and v15 on the same
 LuCI export. Keep the export and report outside the public tree. The
 [offline reporting guide](COVERAGE_REPORT.md) explains the denominators,
 anonymous UDP grouping and opt-in private hostname list.
 
 ```sh
 python3 -I -B tools/coverage_report.py --input .local/flowloom-records.ndjson \
-  --baseline .local/v12.json --candidate .local/services-v13.json \
+  --baseline .local/v13.json --candidate .local/services-v15.json \
   --output .local/coverage-comparison.md
 ```
 
@@ -274,7 +280,7 @@ went from 379 to 396 µs, with a paired median increase of 4.04%.
 
 A fresh run on Windows 11 x86-64 measured both images with the same
 MinGW GCC 16.1.0 binary and flags shown above. To repeat the comparison,
-use `.local/services-v13.flr` for the second image. Pin both processes
+use `.local/v13.flr` for the second image. Pin both processes
 to one logical CPU and alternate which image runs first. We discarded two
 warm-up pairs and measured 20 pairs. Each workload below ran 1,000,000
 iterations per image per pair. The host tests cycled through 20 fixed
@@ -307,6 +313,14 @@ v12 and v13 each span 26. During a v11 to v13 update the
 [daemon](../app/flowloomd.c) briefly holds both mappings, an estimated
 204 KiB of virtual address space for the two images combined. We did
 not measure resident memory on a router.
+
+### v14 and v15 image sizes
+
+The v14 image adds 2,374 bytes over v13. The v15 image adds 1,333 bytes
+over v14. On a Linux target with 4 KiB pages, each new image spans 27
+read-only pages (108 KiB). The v14 to v15 hot reload briefly maps both
+images (216 KiB of virtual address space). This estimate covers the FLR
+mappings alone. It cannot predict daemon RSS or hardware forwarding throughput.
 
 ## Earlier additions
 

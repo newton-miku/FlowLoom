@@ -239,12 +239,13 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [signed v13 update](RULE_SOURCES.md#reviewed-revisions) is a complete
-FLR image. Routers on `flowloom-core` r18 can update directly from the
-built-in v10 or from v11 or v12. These catalogues have matching metadata for
-all 322 services. Upgrade the core first on routers with an older catalogue,
-including v8 and v9. Choose **恢复内置** to return to
-v10 offline. A valid older external image superseded by the new built-in
+The [signed v15 update](RULE_SOURCES.md#reviewed-revisions) is a complete
+FLR image. Upgrade `flowloom-core` to r19 first. Its built-in v14 includes
+all v13 rules and adds the education-network mirror service. A v10–v13
+installation has 322 services and keeps its current rules when offered
+the 323-service v15 catalogue. Once the core has upgraded, v14 can hot-load
+v15 without losing counters. Choose **恢复内置** to return to v14 offline.
+A valid older external image superseded by the new built-in
 image remains stored but inactive. The status page shows the built-in
 selection and retains the last job result. Damaged or invalid slots still
 report an error.
