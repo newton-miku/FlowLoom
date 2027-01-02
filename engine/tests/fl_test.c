@@ -54,6 +54,44 @@ static void test_rules(const struct fl_rules *rules)
     assert(fl_service_at(rules, 0u, &service) == 1 && service.service_id == 1001u);
 }
 
+static void test_dns_https_endpoints(const struct fl_rules *rules)
+{
+    static const struct {
+        uint8_t family;
+        uint8_t address[16];
+        unsigned service;
+    } cases[] = {
+        {4, {223, 5, 5, 5}, 2002},
+        {4, {223, 6, 6, 6}, 2002},
+        {6, {0x24, 0, 0x32, 0, [15] = 1}, 2002},
+        {6, {0x24, 0, 0x32, 0, 0xba, 0xba, [15] = 1}, 2002},
+        {4, {8, 8, 8, 8}, 2003},
+        {4, {8, 8, 4, 4}, 2003},
+        {6, {0x20, 1, 0x48, 0x60, 0x48, 0x60, [14] = 0x88, 0x88}, 2003},
+        {6, {0x20, 1, 0x48, 0x60, 0x48, 0x60, [14] = 0x88, 0x44}, 2003},
+        {4, {223, 5, 5, 6}, 0},
+        {6, {0x24, 0, 0x32, 0, [15] = 2}, 0},
+        {4, {119, 29, 29, 29}, 0},
+        {4, {1, 1, 1, 1}, 0},
+    };
+    if (rules->version < 14u || rules->version > 17u) return;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        struct fl_result out = {0};
+        const uint8_t *ip = cases[i].address;
+        uint8_t family = cases[i].family;
+        int match = fl_endpoint(rules, family, ip, 6, 443, &out);
+        if (rules->version == 17u && cases[i].service) {
+            assert(match == FL_HIT && out.service_id == cases[i].service);
+            assert(out.rule_id == 210001u + i && !out.learnable);
+            assert(!strcmp(out.evidence, "endpoint") && !out.host[0]);
+        } else {
+            assert(match == FL_UNKNOWN && !out.service_id);
+        }
+        assert(fl_endpoint(rules, family, ip, 17, 443, &out) == FL_UNKNOWN);
+        assert(fl_endpoint(rules, family, ip, 6, 8443, &out) == FL_UNKNOWN);
+    }
+}
+
 static void test_resolve_fast_path(const struct fl_rules *rules)
 {
     static const struct {
@@ -180,6 +218,7 @@ int main(int argc, char **argv)
     if (argc != 2) { fprintf(stderr, "usage: %s /services.flr\n", argv[0]); return 2; }
     assert(fl_rules_open(&rules, argv[1], 1u << 20));
     test_rules(&rules);
+    test_dns_https_endpoints(&rules);
     test_resolve_fast_path(&rules);
     test_fragmented(&rules);
     test_bad_inputs(&rules);

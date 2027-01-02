@@ -39,7 +39,12 @@ printf '{"valid":true,"version":%s,"bytes":128,"services":%s,"count":5}\n' "$ver
 EOF
 cat >"$t/bin/usign" <<'EOF'
 #!/bin/sh
-[ "$1 $2 $3 $5 $7" = "-V -q -p -m -x" ] && cmp -s "$6" "$8"
+[ "$1 $2 $3 $5 $7" = "-V -q -p -m -x" ] || exit 1
+# Existing network fixtures copy the manifest. Offline bundles have a
+# separate two-line signature fixture, also bound to the manifest.
+cmp -s "$6" "$8" && exit 0
+sha=$(sha256sum <"$6") || exit 1
+printf 'untrusted comment: %s\n%099d=\n' "${sha%% *}" 0 | cmp -s - "$8"
 EOF
 cat >"$t/bin/curl" <<'EOF'
 #!/bin/sh
@@ -90,7 +95,9 @@ EOF
 chmod +x "$t"/bin/*
 field() { rules status | jsonfilter -e "@.$1"; }
 task() {
-    [ "$(rules "$1" | jsonfilter -e '@.ok')" = true ]
+    local command=$1 expected=$2
+    shift 2
+    [ "$(rules "$command" "$@" | jsonfilter -e '@.ok')" = true ]
     # BusyBox flock lacks -w. Wait for the worker without holding its lock.
     wait_left=12
     until flock -n "$t/run/rules.lock" true; do
@@ -98,7 +105,7 @@ task() {
         wait_left=$((wait_left - 1))
         sleep 1
     done
-    [ "$(field result)" = "$2" ] || { rules status; exit 1; }
+    [ "$(field result)" = "$expected" ] || { rules status; exit 1; }
 }
 version() {
     [ "$(field version)" = "$1" ] && [ "$(cat "$t/run/active.flr")" = "$1" ] &&
@@ -298,11 +305,11 @@ echo '{"rules":{"version":11,"generation":1,"reload_error":""}}' >"$t/run/status
 version 11
 upgrade 11 13
 
-# The expanded service catalogue requires the v14 core. Reject both
-# releases on the old core without downloading either incompatible image.
+# The expanded service catalogue requires the v14 core. Reject all three
+# releases on the old core without downloading an incompatible image.
 rm "$t/downloaded"
 cp "$t/store/state" "$t/v13-state"
-for revision in 15 16; do
+for revision in 15 16 17; do
     offer "$revision" 4
     task check error
     task apply error
@@ -339,13 +346,168 @@ version 14
 offer 15 4
 task apply success
 version 15
+cp -R "$t/store" "$t/v15-store"
 upgrade 15 16 14 4
+upgrade 16 17 14 4
 
-# Start again with the built-in image and skip the v15 release entirely.
-mv "$t/store" "$t/v16-store"
-mv "$t/v14-store" "$t/store"
+# A client can skip intermediate versions. Restore each saved state before
+# testing a new path so the updater's persistent high-water mark stays valid.
+for pair in 14-16 14-17 15-17; do
+    start=${pair%-*}
+    target=${pair#*-}
+    mv "$t/store" "$t/finished-$pair"
+    cp -R "$t/v$start-store" "$t/store"
+    rules prepare
+    printf '{"rules":{"version":%s,"generation":1,"reload_error":""}}\n' "$start" >"$t/run/status.json"
+    version "$start"
+    upgrade "$start" "$target" 14 4
+done
+
+# The upload RPC has its own chunk tests. Here hand the complete RAM file
+# to the updater just as rpcd does, with no network or signing key.
+mv "$t/store" "$t/online-final"
+cp -R "$t/v14-store" "$t/store"
 rules prepare
 echo '{"rules":{"version":14,"generation":1,"reload_error":""}}' >"$t/run/status.json"
 version 14
-upgrade 14 16 14 4
-echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'
+rm -f "$t/contacted"
+cp "$t/run/rules-remote" "$t/remote-before"
+cp "$t/store/state" "$t/offline-before"
+part=$t/run/rules-rpc-upload.part
+pkg=$t/run/rules-upload.flb
+check=$t/run/rules-upload.check
+session=0123456789abcdef0123456789abcdef
+other=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bundle() {
+    local sha
+    # A two-digit version followed by newlines keeps the existing mock
+    # daemon readable while exercising the exact signed payload size.
+    awk -v rev="$1" 'BEGIN { printf "%s",rev; for (i=2;i<128;i++) print "" }' >"$t/image"
+    sha=$(sha256sum <"$t/image")
+    flr_hash=${sha%% *}
+    printf 'FLOWLOOM-FLR1 %s 128 %s %s %s\n' "$1" "${2:-4}" "${3:-5}" "$flr_hash" >"$t/bundle-manifest"
+    sha=$(sha256sum <"$t/bundle-manifest")
+    printf 'untrusted comment: %s\n%099d=\n' "${sha%% *}" 0 >"$t/sig"
+    cat "$t/bundle-manifest" "$t/sig" "$t/image" >"$part"
+    size=$(wc -c <"$part")
+}
+denied() {
+    [ "$(rules "$@" | jsonfilter -e '@.ok')" = false ] || exit 1
+}
+cleared() {
+    [ ! -e "$pkg" ] && [ ! -e "$check" ] && [ ! -e "$t/run/rules-tmp" ] || exit 1
+}
+precheck() {
+    bundle 17
+    task upload success "$session" "$size"
+    [ ! -e "$part" ] && [ -f "$pkg" ] && [ -f "$check" ] || exit 1
+    [ "$(field upload.session)" = "$session" ] && [ "$(field action)" = upload ] || exit 1
+    [ "$(field upload.version)" = 17 ] && [ "$(field upload.services)" = 4 ] || exit 1
+    [ "$(field upload.count)" = 5 ] && [ "$(field upload.bytes)" = 128 ] || exit 1
+    [ "$(field upload.sha256)" = "$flr_hash" ] && [ "$(field upload.expires_at)" -gt "$(date +%s)" ] || exit 1
+    [ "$(field upload.left)" -gt 0 ] && [ "$(field upload.left)" -le 300 ] || exit 1
+    cmp "$t/store/state" "$t/offline-before"
+    cmp "$t/run/rules-remote" "$t/remote-before"
+    version 14
+}
+[ "$(field upload_supported)" = true ]
+bundle 17
+denied upload
+denied upload x "$size"
+denied upload "$session" 0
+denied upload "$session" 1049345
+denied upload "$session" "$((size-1))"
+denied upload "$session" "$((size+1))"
+denied install "$session" "$size"
+(
+    exec 7>>"$t/run/rules.lock"
+    flock -n 7
+    denied upload "$session" "$size"
+    [ -s "$part" ]
+)
+# Reject a malformed header, a forged signature and a tampered payload.
+sed '2s/^untrusted/untrustEd/' "$part" >"$t/bad"
+mv "$t/bad" "$part"
+task upload error "$session" "$size"
+cleared
+bundle 17
+sed '3s/^0/1/' "$part" >"$t/bad"
+mv "$t/bad" "$part"
+task upload error "$session" "$size"
+[ "$(field message)" = '清单格式或签名无效' ]
+cleared
+bundle 17
+printf x | dd of="$part" bs=1 seek=$((size-1)) conv=notrunc 2>/dev/null
+task upload error "$session" "$size"
+cleared
+bundle 17
+printf x >>"$part"
+task upload error "$session" "$((size+1))"
+cleared
+for input in '13 3' '17 3' '17 4 6'; do
+    bundle $input
+    task upload error "$session" "$size"
+    cleared
+done
+precheck
+denied install "$other" "$size"
+denied install "$session" "$((size+1))"
+[ "$(field upload.session)" = "$session" ]
+sed 's/^\([^ ]* [^ ]* \)[0-9]*/\11/' "$check" >"$t/stale"
+mv "$t/stale" "$check"
+[ "$(field result)" = error ]
+denied install "$session" "$size"
+cleared
+precheck
+# Interrupted between writing the preview and reporting success.
+printf 'upload running 0 interrupted\n' >"$t/run/rules-job"
+[ "$(field result)" = error ]
+denied install "$session" "$size"
+cleared
+cmp "$t/store/state" "$t/offline-before"
+precheck
+task auto_off success
+cleared
+denied install "$session" "$size"
+precheck
+# A second valid but different bundle must not inherit confirmation.
+bundle 18
+mv "$part" "$pkg"
+task install error "$session" "$size"
+[ "$(field message)" = '预检后规则包已变化，请重新上传' ]
+cleared
+precheck
+printf x | dd of="$pkg" bs=1 seek=$((size-1)) conv=notrunc 2>/dev/null
+task install error "$session" "$size"
+cleared
+precheck
+touch "$t/fail-signal"
+task install error "$session" "$size"
+cleared
+version 14
+cmp "$t/store/state" "$t/offline-before"
+precheck
+task install success "$session" "$size"
+[ "$(field action)" = install ]
+cleared
+denied install "$session" "$size"
+rules prepare
+version 17
+bundle 17
+task upload error "$session" "$size"
+[ "$(field message)" = '已在使用该版本规则' ]
+cleared
+task restore success
+version 14
+bundle 16
+task upload error "$session" "$size"
+[ "$(field message)" = '拒绝旧版规则' ]
+cleared
+bundle 17
+task upload success "$session" "$size"
+task install success "$session" "$size"
+version 17
+cleared
+[ ! -e "$t/contacted" ]
+cmp "$t/run/rules-remote" "$t/remote-before"
+echo 'OpenWrt rule scheduling, offline uploads, activation, rollback and fallback checks passed'

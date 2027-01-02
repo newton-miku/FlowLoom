@@ -245,12 +245,15 @@
     this.capturePoll = null; this.lastResume = null;
     this.httpId = 0;
     this.http = {};
+    this.traceId = 0;
+    this.trace = {};
     this.deviceInfoAt = 0;
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
     this.ruleCategory = 'all'; this.ruleSearch = '';
     this.ruleInfo = null; this.ruleReadAt = 0; this.rulePoll = null;
     this.rulePending = ''; this.ruleError = ''; this.ruleEpoch = 0;
+    this.ruleUpload = { phase: 'idle' };
     this.wan = null; this.wanReadAt = 0; this.wanOpen = false;
     this.interfaces = {}; this.observers = null;
     this.captureDraft = {}; this.saving = false;
@@ -277,6 +280,8 @@
         self.lastResume = null;
         self.resetHttp();
         self.paintHttp();
+        self.resetTrace();
+        self.paintTrace();
         return;
       }
       if (event.type === 'pageshow' && !event.persisted) return;
@@ -302,6 +307,7 @@
       if (t && !self.page) {
         self.discardAccess();
         self.resetHttp();
+        self.resetTrace();
         if (self.state.tab === 'rules') self.cancelRuleWatch();
         if (self.state.tab === 'unknown' && !self.detailPending) {
           ++self.detailId;
@@ -334,6 +340,21 @@
       var access = e.target.closest && e.target.closest('[data-fl-access]');
       if (access) {
         self.openAccess(access.getAttribute('data-fl-access'), access.getAttribute('data-fl-access-key'));
+        return;
+      }
+      var period = e.target.closest && e.target.closest('[data-fl-history-period]');
+      if (period && self.state.detailContext) {
+        self.readHistory(self.state.detailContext, period.getAttribute('data-fl-history-period'));
+        return;
+      }
+      var drill = e.target.closest && e.target.closest('[data-fl-history-service]');
+      if (drill && self.state.detailContext) {
+        self.historyDrill(self.state.detailContext, drill.getAttribute('data-fl-history-service'));
+        return;
+      }
+      var hour = e.target.closest && e.target.closest('[data-fl-history-hour]');
+      if (hour && self.state.detailContext) {
+        self.readHistory(self.state.detailContext, 'hours', Number(hour.getAttribute('data-fl-history-hour')));
         return;
       }
       var wanToggle = e.target.closest && e.target.closest('[data-fl-wan-toggle]');
@@ -400,8 +421,10 @@
         else self.paintAccessRows();
       }
       if (e.target.matches('[data-fl-setting]')) self.stageSetting(e.target);
+      if (e.target.matches('[data-fl-trace-input]')) self.stageTrace(e.target);
     });
     this.root.addEventListener('change', function (e) {
+      if (e.target.matches('[data-fl-trace-select]')) self.stageTrace(e.target);
       if (e.target.matches('[data-fl-observer]') && self.observers) {
         var names = interfaceNames(self.captureValues().interface).filter(function (name) { return name !== e.target.value; });
         if (e.target.checked) names.push(e.target.value);
@@ -417,6 +440,7 @@
         self.ruleCategory = e.target.value;
         self.renderRuleCatalogBody();
       }
+      if (e.target.matches('[data-fl-rule-upload]')) self.selectRuleFile(e.target);
     });
   };
   App.prototype.stageSetting = function (el) {
@@ -437,6 +461,7 @@
       ++c.request;
       c.rows = [];
       c.query = '';
+      c.range = c.history = c.visits = c.drill = null;
       c.addresses = null;
       c.item = null;
     }
@@ -455,6 +480,7 @@
   App.prototype.destroy = function () {
     this.active = false;
     this.resetHttp();
+    this.resetTrace();
     this.cancelRuleWatch();
     this.discardAccess();
     var doc = scope.document;
@@ -615,6 +641,7 @@
   App.prototype.revokePrivate = function () {
     this.privateRevoked = true;
     this.resetHttp();
+    this.resetTrace();
     this.cancelRuleWatch();
     this.discardAccess();
     ++this.permissionId;
@@ -671,8 +698,15 @@
       c.categories = categories.slice(6).map(function (x) { return x.name; });
       c.item = { name: '其他已识别类别', value: categories.slice(6).reduce(function (sum, x) { return sum + x.value; },
         typeof BigInt === 'function' ? BigInt(0) : 0) };
+    } else if (type === 'otherApps') {
+      var rest = traffic.apps.filter(function (x) { return x.value > 0; }).slice(6);
+      if (!rest.length) return;
+      c.ids = rest.map(function (x) { return x.id; });
+      c.item = { name: '其他已识别应用', value: rest.reduce(function (sum, x) { return sum + x.value; },
+        typeof BigInt === 'function' ? BigInt(0) : 0) };
     }
     if (!c.item) return;
+    if (s.status.history && s.status.history.enabled === true && s.status.detail_paging) c.period = '24h';
     // Pause replacement of the page while the dialog is open. Status probes
     // still revoke access promptly, without resetting the search or scroll.
     ++this.refreshId;
@@ -695,6 +729,7 @@
       c.query = '';
     }
     c.addresses = null;
+    c.range = c.history = c.visits = null;
     c.rows = [];
     c.available = 0;
     c.evicted = 0;
@@ -707,6 +742,8 @@
     if (!this.canWrite || !status || left === null) phase = 'error';
     else if (this.stopRequested || this.detailPending) phase = 'error';
     else if (!left) phase = 'off';
+    else if (c.period && (!status.history || status.history.enabled !== true || status.detail_paging !== true))
+      phase = 'changed';
     else if (c.epoch !== String(status.device_epoch || '') || c.interface !== status.interface ||
         (c.detailEpoch != null && c.detailEpoch !== status.detail_epoch)) phase = 'changed';
     else if (status.mode === 'count' && c.type !== 'device') phase = 'count';
@@ -725,9 +762,189 @@
     if (!c || !this.canWrite || c.phase !== 'ready') return;
     var request = c.request, started = Date.now(), status;
     try { status = await this.call('status'); } catch (e) { status = null; }
-    if (this.active && this.state.detailContext === c && request === c.request)
-      this.accessStatus(c, status, started);
+    if (!this.active || this.state.detailContext !== c || request !== c.request ||
+        !this.accessStatus(c, status, started) || !c.period || c.type !== 'device') return;
+    var info;
+    try { info = await this.call('devices'); } catch (e) { info = {}; }
+    if (!this.active || this.state.detailContext !== c || request !== c.request) return;
+    var checked = M.deviceAddresses(M.traffic(status, this.state.catalog, undefined, info), c.item.key, info);
+    if (Array.from(c.addresses).some(function (ip) { return !checked.addresses.has(ip); }))
+      this.resetAccess(c, 'unlinked');
   };
+  App.prototype.readHistory = function (c, period, hour) {
+    if (!c || this.state.detailContext !== c || !c.period || !this.canWrite ||
+        !['today', '24h', '7d', 'hours'].includes(period)) return;
+    if (period === 'hours') {
+      if (!c.history || !c.history.rows.some(function (row) { return row.hour === hour; })) return;
+      c.hour = hour;
+    } else {
+      c.period = period;
+      c.hour = null;
+    }
+    c.query = '';
+    c.page = null;
+    return this.readAccess();
+  };
+  App.prototype.historyDrill = function (c, key) {
+    if (!c || c.phase !== 'ready' || !c.history || this.state.detailContext !== c || !this.canWrite) return;
+    if (key === 'back') {
+      if (!c.drill) return;
+      c.rankMode = c.drill.type === 'category' ? 'categories' : 'apps';
+      c.drill = c.drill.parent || null;
+    } else {
+      var row = historyRanks(c, this.state.catalog).find(function (x) { return x.key === key; });
+      if (!row || !row.filter) return;
+      c.drill = Object.assign({ name: row.name, parent: c.drill || null }, row.filter);
+      c.rankMode = 'apps';
+    }
+    c.query = '';
+    c.page = null;
+    return this.readAccess();
+  };
+  function timeLabel(stamp) {
+    if (!stamp) return '—';
+    var date = new Date(stamp * 1000);
+    function two(n) { return String(n).padStart(2, '0'); }
+    return two(date.getMonth() + 1) + '/' + two(date.getDate()) + ' ' + two(date.getHours()) + ':' + two(date.getMinutes());
+  }
+  function spanLabel(first, last) {
+    return first ? timeLabel(first) + ' – ' + timeLabel(last) : '未覆盖';
+  }
+  function rankSwitcher(name, mode) {
+    return '<div class="fl-switch-row" role="group" aria-label="统计维度">' +
+      [['categories', '类别'], ['apps', '应用']].map(function (item) {
+        return '<button type="button" data-fl-action="' + name + '-' + item[0] +
+          '" aria-pressed="' + (mode === item[0]) + '">' + item[1] + '</button>';
+      }).join('') + '</div>';
+  }
+  var tallyNumber = typeof BigInt === 'function' ? BigInt : Number;
+  function historyBytes(row) { return tallyNumber(row.up) + tallyNumber(row.down); }
+  function historyRanks(c, catalog) {
+    var h = c.history, view = c.drill || c;
+    var addresses = view.type === 'service' || view.type === 'unknown';
+    var byCategory = !addresses && c.rankMode === 'categories';
+    var entries = Array.isArray(catalog && catalog.services) ? catalog.services : [];
+    var byId = new Map(entries.filter(Boolean).map(function (x) { return [String(x.id), x]; }));
+    var groups = new Map();
+    (addresses ? h.clients_rank : h.services).forEach(function (row) {
+      var app = byId.get(String(row.id)), category = app && app.category || '未分类应用';
+      var name = addresses ? row.client : !row.id ? '未识别' :
+        byCategory ? category : app && app.name || '#' + row.id;
+      var key = addresses ? 'ip:' + row.client :
+        byCategory && row.id ? 'category:' + category : 'id:' + row.id;
+      if (!groups.has(key)) {
+        var filter = addresses ? null : !row.id ? { type: 'unknown' } :
+          byCategory ? { type: 'category', category: category } : { type: 'service', id: row.id };
+        groups.set(key, { key: key, name: name, filter: filter, item: !byCategory && app,
+          value: tallyNumber(0), up: tallyNumber(0), down: tallyNumber(0), flows: tallyNumber(0),
+          first: row.first, last: row.last });
+      }
+      var group = groups.get(key);
+      group.value += historyBytes(row);
+      group.up += tallyNumber(row.up);
+      group.down += tallyNumber(row.down);
+      group.flows += tallyNumber(row.flows);
+      group.first = Math.min(group.first, row.first);
+      group.last = Math.max(group.last, row.last);
+    });
+    return Array.from(groups.values()).sort(function (a, b) {
+      return a.value === b.value ? a.name.localeCompare(b.name) : a.value > b.value ? -1 : 1;
+    });
+  }
+  function historyTraffic(row, base) {
+    var width = percentage(historyBytes(row), base);
+    return '<span class="fl-history-traffic"><b>' + esc(trafficValue(historyBytes(row))) +
+      '</b><small><span class="fl-rank-down">↓ ' + esc(trafficValue(row.down)) +
+      '</span> <span class="fl-rank-up">↑ ' + esc(trafficValue(row.up)) + '</span></small>' +
+      '<span class="fl-history-bar"><i style="width:' + width.toFixed(3) + '%"></i></span></span>';
+  }
+  App.prototype.historyPanel = function (c) {
+    var h = c.history, self = this, view = c.drill || c;
+    if (!h) return '';
+    var addresses = view.type === 'service' || view.type === 'unknown';
+    var allowMode = !c.drill && ['device', 'other', 'otherApps'].includes(c.type);
+    var buttons = [['today', '今天'], ['24h', '近 24 小时'], ['7d', '近 7 天']].map(function (p) {
+      return '<button type="button" data-fl-history-period="' + p[0] +
+        '" aria-pressed="' + (c.period === p[0] && !c.hour) + '">' + p[1] + '</button>';
+    }).join('');
+    var bound = c.drill ? '<button type="button" class="fl-history-back" data-fl-history-service="back">‹ ' +
+      esc(c.drill.parent ? c.drill.parent.name : c.item.name || '返回') + '</button> / ' + esc(c.drill.name) : '';
+    var coverage = h.covered_from ? spanLabel(h.covered_from, h.covered_until - 1) : '未覆盖所选时段';
+    var total = h.total, sum = historyBytes(total);
+    var totals = [['时段流量', trafficValue(sum)], ['下载', trafficValue(total.down)],
+      ['上传', trafficValue(total.up)], ['新增连接', num(total.flows)]].map(function (item) {
+        return '<div><span>' + item[0] + '</span><b>' + esc(item[1]) + '</b></div>';
+      }).join('');
+    var ranks = historyRanks(c, this.state.catalog);
+    var list = ranks.map(function (row) {
+      var tag = row.filter ? 'button' : 'div';
+      return '<' + tag + ' class="fl-history-rank"' +
+        (row.filter ? ' type="button" data-fl-history-service="' + esc(row.key) + '"' : '') + '>' +
+        (row.item ? appIcon(row.item, self.opts.iconOptions) : '') +
+        '<span class="fl-history-name"><b title="' + esc(row.name) + '">' + esc(row.name) + '</b>' +
+        '<small>' + esc(spanLabel(row.first, row.last)) + ' · ' + num(row.flows) + ' 条</small></span>' +
+        historyTraffic(row, sum) + '</' + tag + '>';
+    }).join('');
+    var high = h.rows.reduce(function (max, row) { return Math.max(max, asNumber(historyBytes(row))); }, 0);
+    var hours = h.rows.slice().reverse().map(function (row) {
+      var tag = c.hour ? 'div' : 'button';
+      return '<' + tag + ' class="fl-history-hour"' +
+        (c.hour ? '' : ' type="button" data-fl-history-hour="' + row.hour + '"') +
+        '><span class="fl-history-name"><b>' + esc(timeLabel(row.hour)) + '</b><small>' +
+        num(row.flows) + ' 条新增连接</small></span>' + historyTraffic(row, high) + '</' + tag + '>';
+    }).join('');
+    var mode = c.rankMode || 'apps';
+    var partial = addresses ? h.clients_partial : h.services_partial;
+    var ranking = addresses ? '客户端排行' : mode === 'categories' ? '类别排行' : '应用排行';
+    var hint = partial ? '<div class="fl-history-warning">仅返回流量排名靠前的' +
+      (addresses ? '客户端地址' : '应用，分类合计可能偏低') + '。</div>' : '';
+    return '<section class="fl-history-panel" aria-label="分时流量统计">' +
+      '<div class="fl-history-toolbar"><b>分时统计</b><div class="fl-switch-row" role="group" aria-label="时间范围">' +
+      buttons + '</div></div>' + (bound ? '<div class="fl-history-bound">' + bound + '</div>' : '') +
+      (c.hour ? '<div class="fl-history-bound">' + esc(spanLabel(c.hour, c.hour + 3600)) + '</div>' : '') +
+      '<div class="fl-history-total">' + totals + '</div>' +
+      '<p class="fl-history-note">' + (h.partial ? '<span class="fl-history-warning">部分历史 · </span>' : '') +
+      '实际覆盖 ' + esc(coverage) + (h.evicted ? ' · 丢失 ' + num(h.evicted) + ' 项汇总' : '') +
+      (total.first ? ' · 首末活动 ' + esc(spanLabel(total.first, total.last)) : '') + '</p>' +
+      '<div class="fl-history-columns"><div><div class="fl-history-toolbar"><b>分时流量</b>' +
+      '<small>仅显示有记录的小时</small></div><div class="fl-history-hours">' +
+      (hours || empty('该时段暂无活动')) + '</div></div>' +
+      '<div><div class="fl-history-toolbar"><b>' + ranking + '</b>' +
+      (allowMode ? rankSwitcher('history', mode) : '<small>' + num(ranks.length) + ' 项</small>') +
+      '</div>' + hint + '<div class="fl-history-ranks">' + (list || empty('该时段暂无排行')) + '</div></div></div>' +
+      this.historyVisitRows(c) + '</section>';
+  };
+  App.prototype.historyVisitRows = function (c) {
+    var v = c.visits, catalog = this.state.catalog || {}, info = this.state.deviceInfo || {};
+    if (!v) return '';
+    var byId = new Map((catalog.services || []).filter(Boolean).map(function (x) { return [String(x.id), x]; }));
+    var body = v.rows.map(function (row) {
+      var item = byId.get(String(row.id)), name = row.id ? item && item.name || '#' + row.id : '未识别';
+      var iface = row.ifindex ? ' · ' + ((info.interfaces || {})[row.ifindex] || '#' + row.ifindex) : '';
+      return '<div class="fl-history-visit"><span><b>' + esc(row.host) + '</b><small>' +
+        esc(row.dst + ' · TCP/' + row.port + ' · ' + evidence(row.evidence)) + '</small></span>' +
+        '<span><b>' + esc(name) + '</b><small>' + esc((row.client.includes(':') ? '[' + row.client + ']' : row.client) + ':' + row.sport + iface) +
+        '</small></span><time>' + esc(recordTime(row.last)) + '</time></div>';
+    }).join('');
+    return '<div class="fl-history-visits"><div class="fl-history-toolbar"><b>域名访问历史</b>' +
+      '<small>本页 ' + num(v.rows.length) + ' 条 · 全网保留 ' + num(v.total) + ' / ' + num(v.capacity) + ' 条</small></div>' +
+      '<p class="fl-history-note">' + (v.partial ? '<span class="fl-history-warning">部分历史 · </span>' : '') +
+      '同一连接的 HTTP Host 与 TLS SNI · ' +
+      esc(v.covered_from ? spanLabel(v.covered_from, v.covered_until - 1) : '未覆盖所选时段') +
+      (v.evicted ? ' · 全网已覆盖 ' + num(v.evicted) + ' 条' : '') + '</p>' +
+      (v.gap ? '<p class="fl-history-warning">翻页期间有记录被覆盖，仍可查看保留的条目。</p>' : '') +
+      '<div class="fl-history-visit-list">' + (body || empty('该时段没有可见的同流域名')) + '</div>' +
+      (v.index || v.next ? '<div class="fl-actions fl-history-pages"><span>第 ' + num(v.index + 1) +
+      ' 页</span><button type="button" class="fl-button" data-fl-action="history-prev"' +
+      (v.index ? '' : ' disabled') + '>上一页</button><button type="button" class="fl-button" data-fl-action="history-more"' +
+      (v.next ? '' : ' disabled') + '>下一页</button></div>' : '') + '</div>';
+  };
+  function historyRequest(c, catalog) {
+    var f = M.pageFilters('all', '', c, catalog);
+    return { period: c.hour ? 'hours' : c.period, since: c.hour || 0, until: c.hour ? c.hour + 3600 : 0,
+      scope: f[0], ids: f[1], clients: f[2] };
+  }
+  function historyArguments(q) { return [q.period, q.since, q.until, q.scope, q.ids, q.clients]; }
   App.prototype.readAccess = async function (format, direction) {
     var self = this, s = this.state, c = s.detailContext;
     if (!c || !this.active || !this.canWrite || this.failed) return;
@@ -755,13 +972,51 @@
         var info = await this.call('devices');
         if (!current()) return;
         var latest = M.deviceAddresses(M.traffic(status, s.catalog, undefined, info), c.item.key, info);
-        c.addresses = new Set(Array.from(prior.addresses).filter(function (ip) { return latest.addresses.has(ip); }));
+        var addresses = new Set(Array.from(prior.addresses).filter(function (ip) { return latest.addresses.has(ip); }));
+        if (c.history && Array.from(c.addresses).some(function (ip) { return !addresses.has(ip); })) {
+          this.resetAccess(c, 'unlinked'); return;
+        }
+        if (!c.history) c.addresses = addresses;
         if (!c.addresses.size) { this.resetAccess(c, 'unlinked'); return; }
         c.partial = c.addresses.size < c.item.addressRows.length;
       }
       if (Date.now() >= c.until) { this.resetAccess(c, 'expired'); return; }
       var paged = status.detail_paging === true;
-      var data = paged ? await this.pageWindow(status, c, direction, format, current, c.until) :
+      var history = c.history, visits = c.visits, more = direction === 'visits' || direction === 'visitBack';
+      if (c.period && (!history || more)) {
+        var q = historyRequest(c, s.catalog);
+        if (!history) {
+          history = await this.call('history', historyArguments(q));
+          if (!current()) return;
+          if (!M.historyResult(history, q, status)) throw Error('无法确认分时汇总。');
+          c.range = [history.since, history.until];
+        }
+        if (Date.now() >= c.until) { this.resetAccess(c, 'expired'); return; }
+        // Keep pages in this dialog only. A cursor is consumed once, and
+        // returning to an earlier page never gives it a different selection.
+        var pages = more ? visits.pages : [];
+        var index = more ? visits.index + (direction === 'visits' ? 1 : -1) : 0;
+        if (index < 0 || (more && index === pages.length && !visits.next)) return;
+        if (!pages[index]) {
+          var cursor = more ? visits.next : '';
+          q = Object.assign({}, q, { period: 'hours', since: history.since, until: history.until });
+          var eventPage = await this.call('visits', historyArguments(q).concat(cursor));
+          if (!current()) return;
+          if (!M.visitsResult(eventPage, q, status, c, s.catalog) ||
+              (eventPage.next && pages.some(function (x) { return x.next === eventPage.next; })))
+            throw Error('无法确认域名记录。');
+          if (more) {
+            var earlier = visits.rows[visits.rows.length - 1], first = eventPage.rows[0];
+            if (visits.capacity !== eventPage.capacity || !earlier ||
+                (first && (first.seq.length > earlier.seq.length ||
+                (first.seq.length === earlier.seq.length && first.seq >= earlier.seq))))
+              throw Error('域名记录窗口已变化。');
+          }
+          pages = pages.concat(eventPage);
+        }
+        visits = Object.assign({}, pages[index], { pages: pages, index: index });
+      }
+      var data = more ? c.page : paged ? await this.pageWindow(status, c, direction, format, current, c.until) :
         await this.call('records');
       if (!current()) return;
       if (!data || !Array.isArray(data.rows)) throw new Error('Missing rows');
@@ -786,6 +1041,8 @@
         else if (data.download.length) this.downloadRows(data.download, format);
         else c.message = '当前筛选没有可导出的记录。';
       } else {
+        c.history = history;
+        c.visits = visits;
         c.rows = selected;
         c.available = paged ? data.total : data.rows.length;
         c.evicted = data.evicted;
@@ -810,11 +1067,146 @@
     }).catch(function () { return { supported: false, failed: true }; });
   };
   App.prototype.cancelRuleWatch = function () {
+    this.clearRuleUpload();
     if (this.rulePoll) clearTimeout(this.rulePoll);
     this.rulePoll = null;
     this.ruleReadAt = 0;
     this.rulePending = this.ruleError = '';
     ++this.ruleEpoch;
+  };
+  function ruleHex(data) {
+    return Array.from(data, function (n) { return ('0' + n.toString(16)).slice(-2); }).join('');
+  }
+  function ruleFileBuffer(file) {
+    if (file.arrayBuffer) return file.arrayBuffer();
+    return new Promise(function (resolve, reject) {
+      var reader = new scope.FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = reader.onabort = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  }
+  App.prototype.clearRuleUpload = function (message) {
+    if (this.ruleUpload.timer) clearTimeout(this.ruleUpload.timer);
+    this.ruleUpload.bytes = null;
+    this.ruleUpload = message ? { phase: 'error', message: message } : { phase: 'idle' };
+    if (this.rulePending === 'upload' || this.rulePending === 'install') this.rulePending = '';
+  };
+  App.prototype.canUploadRules = function () {
+    var info = this.ruleInfo;
+    return this.active && this.canWrite && !this.failed && !this.state.loading && this.state.tab === 'rules' &&
+      info && info.supported === true && info.upload_supported === true && info.busy === false &&
+      typeof this.api.rule_upload === 'function' && !this.rulePending && !this.rulePoll;
+  };
+  App.prototype.selectRuleFile = async function (input) {
+    var file = input.files && input.files[0];
+    input.value = '';
+    if (!file || !this.canUploadRules() || !['idle', 'error'].includes(this.ruleUpload.phase)) return;
+    var up = this.ruleUpload = { phase: 'reading', name: file.name, size: file.size };
+    if (!/\.flb$/i.test(file.name || '')) this.clearRuleUpload('请选择签名规则包 flowloom.flb。');
+    else if (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > M.ruleBundleMax)
+      this.clearRuleUpload('文件为空或超过 ' + num(M.ruleBundleMax) + ' 字节。');
+    this.render();
+    if (up !== this.ruleUpload) return;
+    try {
+      var raw = new Uint8Array(await ruleFileBuffer(file));
+      if (up !== this.ruleUpload) return;
+      var meta = M.ruleBundle(raw);
+      if (!meta || raw.length !== up.size) this.clearRuleUpload('规则包格式或长度不符，请选择完整的 flowloom.flb。');
+      else {
+        // HTTP LuCI often has getRandomValues but no subtle digest. Only
+        // the router's validated image digest authorizes confirmation.
+        if (scope.crypto && scope.crypto.subtle) {
+          try { up.hash = ruleHex(new Uint8Array(await scope.crypto.subtle.digest('SHA-256', raw))); }
+          catch (_) { up.hash = ''; }
+          if (up !== this.ruleUpload) return;
+        }
+        if (!up.hash && typeof M.sha256Hex === 'function') up.hash = M.sha256Hex(raw);
+        up.bytes = raw; up.meta = meta; up.phase = 'selected';
+      }
+    } catch (_) {
+      if (up !== this.ruleUpload) return;
+      this.clearRuleUpload('无法读取规则包，请重新选择。');
+    }
+    this.render();
+  };
+  App.prototype.uploadRules = async function (install) {
+    var up = this.ruleUpload;
+    if (!this.canUploadRules() || up.phase !== (install ? 'ready' : 'selected')) return;
+    if (install) {
+      if (!M.rulePreview(this.ruleInfo, up) || up.until <= Date.now()) {
+        this.clearRuleUpload('预检结果已变化或过期，请重新上传。'); this.render(); return;
+      }
+      var question = '确认安装 v' + up.meta.version + ' 的 ' + num(up.meta.count) + ' 条规则？\n' +
+        '路由器只接受签名有效的规则包。安装会短暂重载规则，失败时会尝试恢复原规则。\n' +
+        '本次操作不连接外网，不修改网络、DNS、策略路由或硬件卸载设置。';
+      if (!scope.confirm(question)) { this.clearRuleUpload(); this.render(); return; }
+      if (up !== this.ruleUpload || !this.canUploadRules()) return;
+      if (Date.now() >= up.until) {
+        this.clearRuleUpload('预检已过期，请重新上传。'); this.render(); return;
+      }
+      clearTimeout(up.timer);
+    } else {
+      if (!up.bytes || !scope.crypto || !scope.crypto.getRandomValues) {
+        this.clearRuleUpload('浏览器无法生成随机上传标识，请使用新版浏览器。'); this.render(); return;
+      }
+      up.session = ruleHex(scope.crypto.getRandomValues(new Uint8Array(16)));
+      up.offset = 0;
+    }
+    var epoch = ++this.ruleEpoch;
+    up.phase = install ? 'installing' : 'uploading';
+    this.rulePending = install ? 'install' : 'upload';
+    this.ruleError = ''; this.render();
+    // The only empty chunk is the explicit second-stage confirmation. A
+    // final data chunk only requests verification; never retry it implicitly.
+    var error = install ? '未确认安装任务是否提交，请刷新核对当前版本。' : '上传失败，请检查管理员权限并重新选择规则包。';
+    try {
+      do {
+        var end = Math.min(up.size, up.offset + M.ruleChunk);
+        var data = install ? '' : ruleHex(up.bytes.subarray(up.offset, end));
+        var r = await this.call('rule_upload', [up.session, up.offset, up.size, data]);
+        if (up !== this.ruleUpload || epoch !== this.ruleEpoch) return;
+        if (!r || r.ok !== true || r.next !== end || r.submitted !== (end === up.size)) {
+          if (r && r.ok === false && typeof r.message === 'string') error = r.message.slice(0, 160);
+          throw new Error();
+        }
+        up.offset = end;
+        var bar = this.root.querySelector('[data-fl-upload-progress]');
+        if (bar) bar.value = end;
+      } while (up.offset < up.size);
+      up.bytes = null;
+      if (!install) up.phase = 'prechecking';
+      this.rulePending = '';
+    } catch (_) {
+      if (up !== this.ruleUpload || epoch !== this.ruleEpoch) return;
+      this.clearRuleUpload(error);
+    }
+    this.render();
+    return this.refresh(true);
+  };
+  App.prototype.syncRuleUpload = function (info, started) {
+    var up = this.ruleUpload, self = this;
+    if (['idle', 'error'].includes(up.phase)) return;
+    if (info.upload_supported !== true) return this.clearRuleUpload();
+    if (info.busy === true && ((up.phase === 'installing' && info.action === 'install') ||
+        (up.phase === 'prechecking' && info.action === 'upload'))) return;
+    if (up.phase === 'installing') {
+      if (info.action === 'install' && (info.result === 'error' ||
+          (info.result === 'success' && info.version === up.meta.version))) return this.clearRuleUpload();
+      return this.clearRuleUpload('未确认安装结果，请刷新核对当前版本。');
+    }
+    if (info.busy === true) return this.clearRuleUpload('另一个规则任务已开始，请稍后重新选择。');
+    if (!['ready', 'prechecking'].includes(up.phase)) return;
+    if (!M.rulePreview(info, up)) {
+      return this.clearRuleUpload(info.result === 'error' ? '预检未通过，无法安装。' : '预检结果已变化或过期，请重新上传。');
+    }
+    up.phase = 'ready';
+    up.until = Math.min(up.until || Infinity, started + info.upload.left * 1000);
+    if (up.timer) clearTimeout(up.timer);
+    up.timer = setTimeout(function () {
+      if (self.ruleUpload !== up || up.phase !== 'ready') return;
+      self.clearRuleUpload('预检已过期，请重新上传。'); self.render();
+    }, Math.max(0, up.until - Date.now()));
   };
   // The worker performs verification asynchronously. Only its status needs
   // fast polling, and only while this page and the current session survive.
@@ -858,6 +1250,7 @@
   App.prototype.updateRules = async function (action) {
     var info = this.ruleInfo;
     if (!this.active || !this.canWrite || this.failed || this.refreshing || this.state.tab !== 'rules' ||
+        !['idle', 'error'].includes(this.ruleUpload.phase) ||
         !info || !info.supported || this.rulePending || this.rulePoll || info.busy === true ||
         typeof this.api.rule_update !== 'function' ||
         !['check', 'apply', 'auto_on', 'auto_off', 'restore'].includes(action)) return;
@@ -868,6 +1261,7 @@
     if (action === 'auto_on' && !scope.confirm('允许路由器每天联网检查并自动应用通过验证的规则？')) return;
     var epoch = ++this.ruleEpoch;
     this.rulePending = action;
+    this.clearRuleUpload();
     this.ruleError = '';
     this.render();
     var result;
@@ -902,7 +1296,7 @@
       if (this.state.tab === 'capture') this.paintSettings();
     }
     var id = ++this.refreshId, detail = this.detailId, tab = this.state.tab, httpId = this.httpId;
-    var started = Date.now(), status, inventoryChanged;
+    var started = Date.now(), status, inventoryChanged, traceId = this.traceId;
     var epoch = this.ruleEpoch;
     var needsRules = tab === 'rules' && !this.rulePending && !this.rulePoll &&
       (force === true || !this.ruleInfo || this.ruleInfo.busy === true ||
@@ -910,7 +1304,7 @@
     var needsWan = tab === 'overview' && (force === true || !this.wan ||
       started < this.wanReadAt || started - this.wanReadAt >= 30000);
     var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
-    var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services');
+    var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services' || tab === 'capture');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
     var needsInterfaces = this.canWrite && tab === 'capture';
     var needsPolicy = this.canWrite && (!this.page || tab === 'routes' || tab === 'capture');
@@ -954,6 +1348,7 @@
       if (a[5]) { self.wan = a[5]; self.wanReadAt = started; }
       if (a[6] && epoch === self.ruleEpoch) {
         self.ruleInfo = a[6]; self.ruleReadAt = started;
+        self.syncRuleUpload(a[6], started);
         self.watchRules();
       }
       if (needsSettings) {
@@ -992,14 +1387,16 @@
       // manual refresh can paint a stale warning or a misleading "closed".
       var reading;
       if (detail === self.detailId && (self.state.tab === 'unknown' || self.state.tab === 'capture'))
-        reading = self.readDetails(false, null, { status: status, started: started, httpId: httpId });
+        reading = self.readDetails(false, null, { status: status, started: started, httpId: httpId, traceId: traceId });
       if (first || self.state.tab === tab) self.render(!inventoryChanged);
       self.startPolling();
       return reading;
     }).catch(function (e) {
       if (!self.active || id !== self.refreshId) return;
       self.failed = true;
+      self.clearRuleUpload();
       self.resetHttp();
+      self.resetTrace();
       self.refreshing = false;
       self.state.loading = false;
       self.refreshNotice = self.state.notice = '读取失败：' + (e.message || e);
@@ -1035,9 +1432,45 @@
       return s.tab === 'unknown' && !this.failed && this.canWrite ? this.readDetails() : this.refresh(true);
     }
     if (name.indexOf('http-') === 0) return this.httpAction(name.slice(5));
+    if (name.indexOf('trace-') === 0) return this.traceAction(name.slice(6));
+    if ((name === 'share-apps' || name === 'share-categories') && s.tab === 'overview' && !s.detailContext) {
+      this.shareMode = name.slice(6);
+      this.render();
+      var toggle = this.root.querySelector('[data-fl-action="' + name + '"]');
+      if (toggle) toggle.focus({ preventScroll: true });
+      return;
+    }
     if (!this.canWrite || (this.failed && !(name === 'capture-stop' && this.stopRequested))) return;
+    if (name === 'rule-pick' && this.canUploadRules()) {
+      var file = this.root.querySelector('[data-fl-rule-upload]');
+      if (file) {
+        // A periodic render can detach this input while the chooser is open.
+        file.onchange = function (event) {
+          event.stopPropagation();
+          this.selectRuleFile(file);
+        }.bind(this);
+        file.click();
+      }
+      return;
+    }
+    if (name === 'rule-cancel' && s.tab === 'rules' && this.ruleUpload.phase !== 'installing') {
+      this.clearRuleUpload();
+      this.render();
+      return;
+    }
+    if (name === 'rule-upload' || name === 'rule-install') return this.uploadRules(name === 'rule-install');
     if (name.indexOf('rule-') === 0) return this.updateRules(name.slice(5));
-    if (name === 'access-refresh') return this.readAccess();
+    if (name === 'access-refresh') {
+      if (s.detailContext && s.detailContext.period) s.detailContext.page = null;
+      return this.readAccess();
+    }
+    if ((name === 'history-more' || name === 'history-prev') && s.detailContext && s.detailContext.visits)
+      return this.readAccess(null, name === 'history-prev' ? 'visitBack' : 'visits');
+    if ((name === 'history-apps' || name === 'history-categories') && s.detailContext && s.detailContext.history) {
+      s.detailContext.rankMode = name.slice(8);
+      this.paintAccess();
+      return;
+    }
     if (name === 'access-next' || name === 'access-prev') return this.readAccess(null, name.slice(7));
     if ((name === 'page-next' || name === 'page-prev') && s.tab === 'unknown')
       return this.readDetails(false, null, null, name.slice(5));
@@ -1160,6 +1593,7 @@
     this.readingDetails = true;
     var self = this, id = ++this.detailId, started = initial ? initial.started : Date.now();
     var httpId = initial ? initial.httpId : this.httpId;
+    var traceId = initial ? initial.traceId : this.traceId;
     var current = function () {
       if (!self.active || self.detailId !== id) return false;
       if (!self.canWrite) {
@@ -1176,6 +1610,8 @@
         self.syncHttp(status, started);
         if (!initial) self.paintHttp();
       }
+      if (self.state.tab === 'capture' && traceId === self.traceId && !self.trace.op)
+        self.syncTrace(status, started, !initial);
       var left = lease(status);
       if (status) {
         self.state.status.detail_error = status.detail_error;
@@ -1272,6 +1708,10 @@
       if (current() && self.state.tab === 'capture' && httpId === self.httpId) {
         self.resetHttp('无法确认诊断状态，请刷新');
         self.paintHttp();
+      }
+      if (current() && self.state.tab === 'capture' && traceId === self.traceId) {
+        self.resetTrace('无法确认诊断状态，请刷新');
+        self.paintTrace();
       }
       if (current()) self.detailFailure('无法确认明细状态：' + (e.message || e), true);
     }).finally(function () {
@@ -1373,7 +1813,7 @@
     var windowHint = this.root.querySelector('[data-fl-retention]');
     if (windowHint) windowHint.innerHTML = this.retentionSummary(budget);
     var save = this.root.querySelector('[data-fl-action="configure"]');
-    if (save) save.disabled = !!(busy || !dirty || !budget.allowed || this.detailPending || this.http.op || !this.validInterfaces(settings.interface, settings.enabled));
+    if (save) save.disabled = !!(busy || !dirty || !budget.allowed || this.detailPending || this.http.op || this.trace.op || !this.validInterfaces(settings.interface, settings.enabled));
     var reset = this.root.querySelector('[data-fl-action="reset-settings"]');
     if (reset) reset.disabled = !!(busy || !dirty);
     this.root.querySelectorAll('[data-fl-setting]').forEach(function (el) {
@@ -1385,7 +1825,7 @@
   };
   App.prototype.saveSettings = function () {
     if (!this.active || this.state.tab !== 'capture' || !this.canWrite || this.failed || this.saving ||
-        this.refreshing || this.state.loading || this.detailPending || this.http.op || !Object.keys(this.captureDraft).length) return;
+        this.refreshing || this.state.loading || this.detailPending || this.http.op || this.trace.op || !Object.keys(this.captureDraft).length) return;
     var self = this, v = this.captureValues(), permission = this.permissionId;
     var budget = M.detailBudget(this.state.settings, this.state.status, v.detail_rows);
     if (!budget.allowed) {
@@ -1400,6 +1840,8 @@
     this.saving = true;
     this.resetHttp();
     this.paintHttp();
+    this.resetTrace();
+    this.paintTrace();
     ++this.detailId;
     this.clearRecords(true);
     this.state.notice = '';
@@ -1684,11 +2126,13 @@
     }
   };
   App.prototype.categoryBars = function (traffic, loading) {
+    var apps = this.shareMode === 'apps';
     function panel(center, segments, legend) {
       var svg = '<svg class="fl-donut-svg" viewBox="12 12 116 116" aria-hidden="true">' +
         '<circle cx="70" cy="70" r="48" fill="none" stroke="var(--fl-line)" stroke-width="14"></circle>' +
         segments + '</svg>';
-      return card('应用类别占比 <small>本次运行</small>', '<div class="fl-donut-layout"><div class="fl-donut">' +
+      return card('<span>' + (apps ? '应用流量占比' : '应用类别占比') + ' <small>本次运行</small></span>' +
+        rankSwitcher('share', apps ? 'apps' : 'categories'), '<div class="fl-donut-layout"><div class="fl-donut">' +
         '<div class="fl-donut-center">' + center + '</div>' + svg + '</div>' + legend + '</div>', 'fl-category-card');
     }
     if (loading) return panel(skeleton(), '', '<div class="fl-donut-legend" aria-hidden="true">' +
@@ -1699,7 +2143,8 @@
     if (traffic.countOnly) return panel('—', '', empty('当前为仅计数模式，不采集应用分类'));
     if (!traffic.categories.length) return panel('0 B', '', empty('暂无已分类流量'));
     var colors = ['#1777cf', '#49bbec', '#f49a17', '#ec5356', '#ac5ed5', '#28ad72', '#6076d4'];
-    var knownItems = traffic.categories.filter(function (x) { return !x.unknown; });
+    var knownItems = apps ? traffic.apps.filter(function (x) { return x.value > 0; }) :
+      traffic.categories.filter(function (x) { return !x.unknown; });
     var unknownItem = traffic.categories.find(function (x) { return x.unknown; });
     var items = knownItems.slice(0, 6);
     if (unknownItem) items.push(unknownItem);
@@ -1717,12 +2162,13 @@
       var label = pct < 0.1 ? '<0.1%' : pct >= 99.95 && items.length > 1 ? '>99.9%' :
         Number(pct.toFixed(1)) + '%';
       var color = x.other ? '#92969f' : colors[i];
-      var type = x.other ? 'other' : x.unknown ? 'unknown' : 'category';
-      var trigger = clickable ? accessTrigger(type, x.name, x.name + '分类，' + label + '，' + trafficValue(x.value) + '，') : '';
+      var type = x.other ? (apps ? 'otherApps' : 'other') : x.unknown ? 'unknown' : apps ? 'service' : 'category';
+      var key = type === 'service' ? x.id : x.name;
+      var trigger = clickable ? accessTrigger(type, key, x.name + '，' + label + '，' + trafficValue(x.value) + '，') : '';
       // Never round an arc up to a minimum size. A tiny slice still has
       // a full-size keyboard and pointer target in the legend.
       var circle = '<circle class="fl-donut-segment"' + (clickable ? ' data-fl-access="' + type +
-        '" data-fl-access-key="' + esc(x.name) + '" aria-hidden="true"' : '') +
+        '" data-fl-access-key="' + esc(key) + '" aria-hidden="true"' : '') +
         ' cx="70" cy="70" r="48" pathLength="100" fill="none" stroke="' + color +
         '" stroke-width="14" stroke-linecap="butt" stroke-dasharray="' + pct + ' 100" stroke-dashoffset="-' + offset + '"></circle>';
       offset += pct;
@@ -1795,13 +2241,17 @@
     }
     var rows = this.accessRows();
     var warning = c.partial ? '<p class="fl-help fl-access-warning">部分地址存在归属冲突，已排除，以下结果可能不完整。</p>' : '';
-    var sample = c.page ? '<p class="fl-help">按全网保留的连接筛选。导出包含所有匹配页。</p>' :
+    var sample = c.page ? '<p class="fl-help">' + (c.period ?
+      '按最近活动时间筛选连接。小时统计按流量发生时间计量。搜索和导出仅作用于连接明细。' :
+      '按全网保留的连接筛选。导出包含所有匹配页。') + '</p>' :
       '<p class="fl-help">仅从全网最近 256 条明细中筛选，流量可能小于累计值。' +
       (c.evicted ? '已覆盖 ' + num(c.evicted) + ' 条。' : '') + '</p>';
-    return '<div class="fl-access-toolbar"><input type="search" data-fl-access-search value="' + esc(c.query || '') + '" placeholder="域名、IP、协议或端口" aria-label="搜索明细">' +
+    return warning + this.historyPanel(c) + (c.history ? '<div class="fl-history-toolbar"><b>连接明细</b><small>全网保留 ' +
+      esc(spanLabel(c.history.detail_from, c.history.detail_until)) + '</small></div>' : '') +
+      '<div class="fl-access-toolbar"><input type="search" data-fl-access-search value="' + esc(c.query || '') + '" placeholder="域名、IP、协议或端口" aria-label="搜索明细">' +
       '<button type="button" class="fl-button" data-fl-action="access-refresh">刷新</button>' +
       '<button type="button" class="fl-button" data-fl-action="access-csv">导出 CSV</button>' +
-      '<button type="button" class="fl-button" data-fl-action="access-ndjson">导出 NDJSON</button></div>' + warning + sample +
+      '<button type="button" class="fl-button" data-fl-action="access-ndjson">导出 NDJSON</button></div>' + sample +
       '<div data-fl-access-rows>' + rows + '</div>';
   };
   function recordEvidence(row, protocol) {
@@ -1859,11 +2309,24 @@
     var input = restore && active.matches('[data-fl-access-search]');
     var range = input && [active.selectionStart, active.selectionEnd, active.selectionDirection];
     var action = restore && active.getAttribute('data-fl-action');
+    var saved = ['.fl-history-ranks', '.fl-history-hours', '.fl-history-visit-list', '.fl-access-table'].map(function (selector) {
+      var source = panel.querySelector && panel.querySelector(selector);
+      if (!source || (selector === '.fl-history-ranks' && /^history-(apps|categories)$/.test(action)) ||
+          (selector === '.fl-history-visit-list' && /^history-(more|prev)$/.test(action)) ||
+          (selector === '.fl-access-table' && (input || /^access-(next|prev)$/.test(action)))) return null;
+      return [selector, source.scrollTop, source.scrollLeft];
+    });
     panel.innerHTML = this.accessPanel();
+    saved.forEach(function (item) {
+      var target = item && panel.querySelector(item[0]);
+      if (target) { target.scrollTop = item[1]; target.scrollLeft = item[2]; }
+    });
     var target = input ? panel.querySelector('[data-fl-access-search]') :
       action && panel.querySelector('[data-fl-action="' + action + '"]');
     if (target && target.disabled && /^access-(next|prev)$/.test(action))
       target = panel.querySelector('.fl-pages button:not(:disabled)');
+    if (target && target.disabled && /^history-(more|prev)$/.test(action))
+      target = panel.querySelector('.fl-history-pages button:not(:disabled)');
     if (target && !target.disabled) {
       target.focus({ preventScroll: true });
       if (input) target.setSelectionRange(range[0], range[1], range[2]);
@@ -1934,7 +2397,8 @@
         (parts.length > 1 && x.mac ? '<p class="fl-help">同一 MAC 下的地址分别计量，上方已合并为一台设备。</p>' : '') +
         addresses + '</div>' : '') +
       '<details class="fl-device-more"><summary>设备与接入信息</summary><div class="fl-device-fields">' +
-      fieldHtml + '</div></details><b>访问明细</b><div data-fl-access-panel>' + this.accessPanel() + '</div></section></dialog>';
+      fieldHtml + '</div></details>' + (this.state.detailContext && this.state.detailContext.period ? '' : '<b>访问明细</b>') +
+      '<div data-fl-access-panel>' + this.accessPanel() + '</div></section></dialog>';
   };
   // Physical WAN deltas have their own clock and can include hardware
   // forwarding. Never pass them into the application accounting model.
@@ -2412,6 +2876,49 @@
     var preview = this.preview ? '<div data-fl-preview>' + card('策略预览', '<pre class="fl-preview">' + esc(this.preview) + '</pre>') + '</div>' : '';
     return warning + this.heading('线路与分流', '新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover, '<button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button>') + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
   };
+  App.prototype.ruleUploadPanel = function () {
+    if (!this.canWrite || !this.ruleInfo || this.ruleInfo.upload_supported !== true ||
+        typeof this.api.rule_upload !== 'function' || this.failed) return '';
+    var up = this.ruleUpload, ready = up.phase === 'ready' && M.rulePreview(this.ruleInfo, up) && up.until > Date.now();
+    var status = {
+      idle: this.opts.demo ? '离线演示只在浏览器中读取文件，无法验签或安装。' :
+        '选择已签名的 flowloom.flb，上传后先预检。文件只发给本机路由器。',
+      reading: '正在读取文件…',
+      selected: '已读取规则包，尚未上传或验证签名。',
+      uploading: this.opts.demo ? '正在模拟分块上传…' : '正在上传到本机路由器…',
+      prechecking: '正在验证签名、规则格式和服务目录…',
+      ready: ready ? '签名有效，服务目录兼容，可以安装。请在预检后 5 分钟内确认。' : '预检已失效，请重新上传。',
+      installing: '正在安装，请等待路由器确认。',
+      error: up.message
+    };
+    function button(name, label, disabled, primary) {
+      return '<button type="button" class="fl-button' + (primary ? ' primary' : '') +
+        '" data-fl-action="rule-' + name + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+    }
+    var controls = '', summary = '', enabled = this.canUploadRules();
+    if (['idle', 'error'].includes(up.phase)) {
+      controls = '<input type="file" hidden accept=".flb" data-fl-rule-upload aria-label="选择签名规则包">' +
+        button('pick', '选择规则包', !enabled);
+    } else if (up.phase !== 'installing') {
+      controls = button('cancel', '取消');
+      if (up.phase === 'selected') controls += button('upload', '上传并预检', !enabled, true);
+      if (ready) controls += button('install', '确认安装', !enabled, true);
+    }
+    if (up.name) summary += '<div><bdi>' + esc(up.name) + '</bdi> · ' + num(up.size) + ' 字节</div>';
+    if (up.phase === 'uploading')
+      summary += '<progress data-fl-upload-progress aria-label="规则包上传进度" max="' + up.size + '" value="' + up.offset + '"></progress>';
+    if (up.hash) summary += '<div>整包 SHA-256 <code>' + esc(up.hash) + '</code></div>';
+    if (ready) {
+      var p = up.meta;
+      summary += '<div class="fl-upload-result">FLR1 · v' + p.version + ' · ' + num(p.services) + ' 项服务 · ' +
+        num(p.count) + ' 条规则 · ' + num(p.bytes) + ' 字节</div>' +
+        '<div>规则库 SHA-256 <code>' + esc(p.sha256) + '</code></div>' +
+        '<div>安装会短暂重载规则，失败时会尝试恢复原规则。本次操作不连接外网，不修改网络、DNS、策略路由或硬件卸载设置。</div>';
+    }
+    return '<div class="fl-upload-panel"><div><b>手动上传</b><span role="status" class="' +
+      (up.phase === 'error' ? 'warn' : ready ? 'good-text' : '') + '">' + esc(status[up.phase]) + '</span>' +
+      summary + '</div><div class="fl-actions">' + controls + '</div></div>';
+  };
   // Only the local manifest and scheduler state are read on page load.
   // The configured on-disk rules can differ from those active in the daemon.
   App.prototype.ruleUpdates = function () {
@@ -2420,7 +2927,7 @@
     var known = u.supported === true && !this.failed;
     var job = this.rulePending || u.busy === true;
     var broken = u.auto === true && u.auto_running === false;
-    var busy = job || !known || loading;
+    var busy = job || !known || loading || !['idle', 'error'].includes(this.ruleUpload.phase);
     var auto = u.auto === true;
     var state = !known ? '—' : broken ? '自动更新未运行' : auto ? '每日自动更新' : '自动更新已关';
     var source = u.source === 'external' ? '已安装' : u.source === 'builtin' ? '内置' : '本地';
@@ -2435,11 +2942,14 @@
     if (known && recovery.warning)
       warning = recovery.warning + (warning || (writable && u.source === 'builtin' ? '可尝试恢复内置规则。' : ''));
     var progress = { check: '正在检查更新…', apply: '正在验证并安装规则…', restore: '正在恢复内置规则…',
+      upload: '正在处理本地规则包…', install: '正在验证并安装上传的规则…',
       auto_on: '正在开启自动更新…', auto_off: '正在暂停自动更新…' };
     var action = this.rulePending || u.action;
+    var previewOnly = u.action === 'upload' && u.result === 'success' && this.ruleUpload.phase !== 'ready';
     var message = !known ? (u.failed || this.failed ? '无法获取更新状态，请刷新重试。' : '当前管理组件不支持在线更新。') :
       job ? (Object.prototype.hasOwnProperty.call(progress, action) ? progress[action] : '正在处理…') :
-      warning || u.message || (u.available ? '有可用更新' : '检查时由路由器联网获取签名清单。');
+      warning || (previewOnly ? '上次规则包预检已完成，未安装规则。' : u.message) ||
+        (u.available ? '有可用更新' : '检查时由路由器联网获取签名清单。');
     var controls = '';
     if (writable) {
       function button(name, label, disabled, primary) {
@@ -2457,7 +2967,7 @@
         return '<span title="' + esc(text) + '">' + (loading ? skeleton() : esc(text)) + '</span>';
       }).join('') + '</div><div class="fl-update-bottom">' +
       '<div tabindex="-1" data-fl-update-status role="status" class="' + ((!job && warning) || !known ? 'warn' : '') +
-      '">' + (loading ? skeleton() : esc(message)) + '</div>' + controls + '</div></div>';
+      '">' + (loading ? skeleton() : esc(message)) + '</div>' + controls + '</div>' + this.ruleUploadPanel() + '</div>';
   };
   App.prototype.dnsDiagnostics = function (status) {
     var dns = status.dns || {}, loading = this.state.loading;
@@ -2675,6 +3185,305 @@
         (active ? ' data-fl-http-clock' : '') + '>' + esc(hint) + '</span>') +
       '</div><div class="fl-actions">' + controls + '</div>' + rows + '</div>';
   };
+  // The one-client window is independent of both ordinary details and the
+  // five-minute summary. Only a button press reads a private sample page.
+  function traceWindow(status) {
+    var d = status && status.trace_diag;
+    if (!d || status.online !== true || d.available !== true || typeof d.http_available !== 'boolean' ||
+        !Number.isInteger(d.left) || d.left < 0 || d.left > 60 || typeof d.epoch !== 'string' ||
+        !Number.isInteger(d.count) || d.count < 0 || d.count > d.capacity ||
+        (d.left ? !/^\d{1,20}-\d{1,10}$/.test(d.epoch) || ![32, 64, 128, 256].includes(d.capacity)
+          : d.epoch !== '' || d.count || d.capacity !== 0)) return null;
+    return d;
+  }
+  function traceClock(t) {
+    return '剩余 ' + httpRemaining(t) + ' 秒 · 已存 ' + t.count + ' / ' + t.capacity + ' 条';
+  }
+  App.prototype.resetTrace = function (error) {
+    ++this.traceId;
+    if (this.trace.tick) clearTimeout(this.trace.tick);
+    if (this.trace.retry) clearTimeout(this.trace.retry);
+    this.trace = { error: error };
+  };
+  App.prototype.syncTrace = function (status, started, paint) {
+    var self = this, d = traceWindow(status), t = this.trace;
+    if (!d || !this.httpVisible()) {
+      this.resetTrace();
+      if (paint) this.paintTrace();
+      return;
+    }
+    var changed = t.epoch !== d.epoch || t.capacity !== d.capacity || t.http !== d.http_available;
+    if (changed) {
+      this.resetTrace();
+      t = this.trace;
+      t.epoch = d.epoch;
+      t.http = d.http_available;
+      t.capacity = d.capacity;
+      t.mode = d.http_available ? 'http' : 'udp';
+    }
+    t.count = d.count;
+    t.until = d.left ? Math.min(t.until || Infinity, started + d.left * 1000) : 0;
+    if (paint && changed) this.paintTrace();
+    if (!d.left) return;
+    // Never rebuild an expanded row, change a selected client or move focus
+    // when a status poll only reports a new count.
+    function tick() {
+      if (self.trace !== t) return;
+      if (!self.httpVisible() || Date.now() >= t.until) {
+        self.resetTrace('窗口已到期，样本已清空');
+        self.paintTrace();
+        if (self.httpVisible()) self.pollCapture();
+        return;
+      }
+      var clock = self.root.querySelector && self.root.querySelector('[data-fl-trace-clock]');
+      if (clock) clock.textContent = traceClock(t);
+      t.tick = setTimeout(tick, Math.min(1000, t.until - Date.now()));
+    }
+    if (t.tick) clearTimeout(t.tick);
+    tick();
+  };
+  App.prototype.stageTrace = function (el) {
+    var t = this.trace;
+    if (!this.httpVisible() || t.epoch || t.op || this.saving) return;
+    var key = el.getAttribute('data-fl-trace-select') || el.getAttribute('data-fl-trace-input');
+    if (key === 'device') {
+      t.manual = el.value === 'manual';
+      t.client = t.manual ? '' : el.value;
+    } else if (key === 'mode') {
+      t.mode = el.value;
+      if (t.mode === 'http') t.port = '';
+    } else if (key === 'client' || key === 'port') t[key] = el.value;
+    else return;
+    t.error = '';
+    if (key === 'device' || key === 'mode') {
+      this.paintTrace();
+      var field = this.root.querySelector('[data-fl-trace-' +
+        (key === 'device' && t.manual ? 'input="client"' : 'select="' + key + '"') + ']');
+      if (field && field.focus) field.focus({ preventScroll: true });
+    } else {
+      var hint = this.root.querySelector('[data-fl-trace-hint]');
+      if (hint) hint.textContent = this.traceHint();
+      var button = this.root.querySelector('[data-fl-action="trace-start"]');
+      if (button) button.disabled = !this.traceReady();
+    }
+  };
+  App.prototype.traceReady = function () {
+    var t = this.trace;
+    return !this.failed && !this.saving && this.httpVisible() && t.epoch === '' && (t.http || t.mode === 'udp') &&
+      /^\d{0,5}$/.test(t.port || '') && M.traceFilter(t.mode, t.client, Number(t.port || 0));
+  };
+  App.prototype.traceHint = function () {
+    var t = this.trace;
+    if (t.error && !httpRemaining(t)) return t.error;
+    if (this.state.loading) return '正在读取';
+    if (!this.httpVisible()) return '';
+    if (t.op) return t.op === 'start' ? '正在确认开启' : '正在确认停止';
+    if (httpRemaining(t)) return traceClock(t);
+    if (t.epoch !== '') return '请检查识别模式、核心状态和版本';
+    if (t.client && !M.traceAddress(t.client)) return '请输入单个 IPv4 或 IPv6 单播地址';
+    if (t.port && (!/^\d{1,5}$/.test(t.port) || !M.tracePort(t.mode, Number(t.port))))
+      return '请选择 53、123 或 1024–65535 中允许的 UDP 端口';
+    return t.http ? '仅观察选定的 IP，多个接口使用同一地址时可能混入其他设备。' :
+      '可单独诊断 UDP。使用 HTTP 前请先启用明文 HTTP Host 并保存。';
+  };
+  App.prototype.traceAction = async function (op) {
+    if (!this.httpVisible() || this.state.loading || this.saving) return;
+    var t = this.trace, self = this;
+    if (t.op) return;
+    if (op === 'hide') {
+      ++this.traceId;
+      t.reading = false;
+      t.pages = t.filter = null;
+      t.index = 0;
+      return this.paintTrace();
+    }
+    if (op.indexOf('copy-') === 0) return this.copyTrace(Number(op.slice(5)));
+    if (['read', 'prev', 'next'].includes(op)) {
+      if (!httpRemaining(t) || this.failed || t.reading || typeof this.api.trace_samples !== 'function') return;
+      var index = op === 'read' ? 0 : (t.index || 0) + (op === 'next' ? 1 : -1);
+      if (index < 0 || index >= 16 || (op !== 'read' && !t.pages)) return;
+      if (op !== 'read' && t.pages[index]) {
+        t.index = index;
+        return this.paintTrace();
+      }
+      var before = index ? t.pages[index - 1].next : 0;
+      if (index && !before) return;
+      var id = ++this.traceId, startTime = Date.now();
+      t.reading = true;
+      t.error = '';
+      if (!index) t.pages = null;
+      this.paintTrace();
+      try {
+        var page = await this.call('trace_samples', [before ? t.epoch : '', before]);
+        if (id !== this.traceId || !this.httpVisible()) return;
+        if (!M.tracePage(page, t, before)) throw Error();
+        var checked = Date.now(), verified = traceWindow(await this.call('status'));
+        if (id !== this.traceId || !this.httpVisible()) return;
+        if (!verified || verified.epoch !== t.epoch || !verified.left || verified.capacity !== page.capacity ||
+            (page.http_capacity && !verified.http_available)) throw Error();
+        t.until = Math.min(t.until, startTime + page.left * 1000, checked + verified.left * 1000);
+        if (Date.now() >= t.until) throw Error();
+        t.count = verified.count;
+        t.filter = { mode: page.mode, client: page.client, port: page.port };
+        t.reading = false;
+        if (!index) t.pages = [];
+        if (index && !page.rows.length) {
+          t.pages[index - 1].next = 0;
+          t.error = '更早的样本已被覆盖，当前页仍可查看。';
+        } else {
+          t.index = index;
+          t.pages.push(page);
+        }
+      } catch (error) {
+        if (id !== this.traceId) return;
+        this.resetTrace('无法确认当前样本，已清空本页，请刷新');
+      }
+      return this.paintTrace();
+    }
+    var start = op === 'start';
+    if ((!start && op !== 'stop') || (start && !this.traceReady()) || typeof this.api.trace_diag !== 'function') return;
+    var filter = start ? { mode: t.mode, client: t.client, port: Number(t.port || 0) } : null;
+    this.resetTrace();
+    var request = this.traceId;
+    this.trace.op = op;
+    this.paintTrace();
+    this.paintSettings();
+    function current() { return self.traceId === request && self.httpVisible(); }
+    function fail(message) {
+      self.resetTrace(message);
+      self.paintTrace();
+      self.paintSettings();
+    }
+    async function confirm(retries) {
+      if (!current()) return;
+      var time = Date.now(), status;
+      try { status = await self.call('status'); } catch (e) { /* retry briefly */ }
+      if (!current()) return;
+      var d = traceWindow(status);
+      if (!d || !!d.left !== start) {
+        if (!retries) return fail(start ? '开启尚未确认，请刷新' : '停止尚未确认，请重试');
+        self.trace.retry = setTimeout(function () { confirm(retries - 1); }, 700);
+        return;
+      }
+      self.syncTrace(status, time);
+      self.trace.filter = filter;
+      self.paintTrace();
+      self.paintSettings();
+    }
+    try {
+      var result = await this.call('trace_diag', [start ? 60 : 0, start ? filter.mode : '',
+        start ? filter.client : '', start ? filter.port : 0]);
+      if (!current()) return;
+      if (result && result.ok === true) return confirm(3);
+      var errors = { memory: '可用内存不足，未开启', active: '已有诊断窗口，请刷新查看',
+        invalid: '客户端或 UDP 端口无效', udp_unavailable: '当前接口无法采集 UDP，可改用单独的 HTTP 诊断' };
+      if (start && result && Object.prototype.hasOwnProperty.call(errors, result.error)) return fail(errors[result.error]);
+    } catch (error) { if (!current()) return; }
+    fail(start ? '无法确认开启，请刷新检查核心状态' : '无法确认停止，请重试');
+  };
+  App.prototype.copyTrace = async function (number) {
+    var t = this.trace, page = t.pages && t.pages[t.index], row = page && page.rows[number];
+    if (!this.httpVisible() || !httpRemaining(t) || !row || !Number.isInteger(number)) return;
+    var doc = scope.document, button = this.root.querySelector('[data-fl-action="trace-copy-' + number + '"]');
+    if (!button || !button.closest('details[open]')) return;
+    try {
+      if (scope.isSecureContext && scope.navigator && scope.navigator.clipboard)
+        await scope.navigator.clipboard.writeText(row.detail);
+      else {
+        // Router UIs often use HTTP. Select only the existing, escaped text.
+        var selection = scope.getSelection(), range = doc.createRange();
+        range.selectNodeContents(button.closest('details').querySelector('pre'));
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (!doc.execCommand('copy')) throw Error();
+        selection.removeAllRanges();
+      }
+      if (t === this.trace && this.httpVisible()) button.textContent = '已复制';
+    } catch (error) {
+      if (t === this.trace && this.httpVisible()) button.textContent = '请手动复制';
+    }
+  };
+  App.prototype.paintTrace = function () {
+    if (!this.active || this.state.tab !== 'capture' || !this.root.querySelector) return;
+    var panel = this.root.querySelector('[data-fl-trace-panel]');
+    if (panel) panel.innerHTML = this.tracePanel();
+  };
+  App.prototype.tracePanel = function () {
+    var t = this.trace, active = this.httpVisible() && httpRemaining(t) > 0;
+    var busy = this.state.loading || this.saving || !!t.op || !this.httpVisible();
+    var disabled = busy || this.failed || t.epoch !== '' ? ' disabled' : '';
+    var title = t.op ? '等待核心确认' : active ? '诊断中' : t.error || this.failed ? '状态待确认' :
+      t.epoch === '' ? '已关闭' : '暂不可用';
+    var inputs = '', controls = '', output = '';
+    function button(name, text, blocked, primary) {
+      return '<button type="button" class="fl-button' + (primary ? ' primary' : '') +
+        '" data-fl-action="trace-' + name + '"' + (blocked ? ' disabled' : '') + '>' + text + '</button>';
+    }
+    function option(value, text, selected, blocked) {
+      return '<option value="' + esc(value) + '"' + (selected ? ' selected' : '') +
+        (blocked ? ' disabled' : '') + '>' + esc(text) + '</option>';
+    }
+    if (!active) {
+      var choices = [], seen = new Set(), info = this.state.deviceInfo || {};
+      if (!disabled && info.device_epoch && String(info.device_epoch) === String(this.state.status.device_epoch) &&
+          (!info.interface || info.interface === this.state.status.interface) && Array.isArray(info.devices))
+        info.devices.forEach(function (d) {
+          var key = d && M.traceAddress(d.ip);
+          if (!key || seen.has(key)) return;
+          seen.add(key);
+          var label = d.alias || d.hostname || '';
+          choices.push(option(d.ip, (label ? label + ' · ' : '') + d.ip, !t.manual && t.client === d.ip));
+        });
+      var manual = !choices.length || t.manual || (t.client && !seen.has(M.traceAddress(t.client)));
+      var device = choices.length ? '<select data-fl-trace-select="device" aria-label="选择客户端"' + disabled + '>' +
+        option('', '选择设备或手动输入', !t.client && !manual, true) + choices.join('') +
+        option('manual', '手动输入 IP', manual) + '</select>' : '';
+      if (manual) device += '<input type="text" autocomplete="off" spellcheck="false" maxlength="45"' +
+        ' data-fl-trace-input="client" aria-label="客户端 IP" placeholder="单个 IPv4 或 IPv6 地址" value="' +
+        esc(t.client) + '"' + disabled + '>';
+      var protocol = '<select data-fl-trace-select="mode" aria-label="诊断协议"' + disabled + '>' +
+        option('http', 'HTTP · TCP/80', t.mode === 'http', !t.http) +
+        option('udp', 'UDP', t.mode === 'udp', false) +
+        option('both', 'HTTP + UDP', t.mode === 'both', !t.http) + '</select>';
+      var port = '<input type="text" inputmode="numeric" maxlength="5" autocomplete="off" data-fl-trace-input="port"' +
+        ' aria-label="UDP 目标端口" placeholder="' + (t.mode === 'http' ? '不适用' : '默认 53 / 123 / 1900 / 3478') +
+        '" value="' + esc(t.port) + '"' + (t.mode === 'http' ? ' disabled' : disabled) + '>';
+      inputs = '<div class="fl-trace-inputs"><div><span>客户端 IP</span>' + device + '</div>' +
+        '<div><span>诊断协议</span>' + protocol + '</div><div><span>UDP 目标端口</span>' + port + '</div></div>';
+      controls = button('start', '开启 60 秒', busy || !this.traceReady(), true);
+    } else {
+      if (t.filter && !t.pages) title += ' · ' + esc(t.filter.client);
+      controls = button('read', t.reading ? '读取中…' : t.pages ? '刷新样本' : '查看样本', busy || t.reading, true);
+    }
+    controls += button('stop', '停止并清空', busy || (!active && !t.error && !this.failed));
+    if (active && (t.pages || t.reading)) controls += button('hide', '收起样本', false);
+    var page = active && t.pages && t.pages[t.index];
+    if (page) {
+      var stats = [page.client, page.http_capacity && 'HTTP 容量 ' + page.http_capacity + ' · 覆盖 ' + page.http_evicted,
+        page.udp_capacity && 'UDP 容量 ' + page.udp_capacity + ' · 覆盖 ' + page.udp_evicted,
+        page.udp_capacity && 'UDP 出队 ' + page.udp_dequeued, page.udp_rejected && '解码跳过 ' + page.udp_rejected,
+        page.udp_limited && '限速跳过 ' + page.udp_limited, page.udp_dropped && '队列丢弃 ' + page.udp_dropped];
+      var data = page.rows.map(function (row, i) {
+        var caption = [row.protocol, row.summary, row.host].filter(Boolean).join(' · ');
+        var endpoint = row.client + ' (' + row.sport + ') → ' + row.dst + ' (' + row.port + ')';
+        return '<details><summary><b>' + esc(caption) + '</b><small>' + esc(recordTime(row.last)) +
+          '</small></summary><small>' + esc(endpoint) + (row.redacted ? ' · 已隐藏字段' : '') +
+          (row.truncated ? ' · 已截断' : '') + '</small><pre>' + esc(row.detail) + '</pre>' +
+          button('copy-' + i, '复制本条摘要', !row.detail) + '</details>';
+      }).join('');
+      output = '<div class="fl-trace-stats">' + stats.filter(Boolean).map(function (s) {
+        return '<span>' + esc(s) + '</span>';
+      }).join('') + '</div><div class="fl-trace-list" role="region" aria-label="明文诊断样本">' +
+        (data || empty('尚未观察到符合条件的明文请求')) + '</div>' +
+        '<div class="fl-actions fl-trace-pages">' + button('prev', '上一页', t.reading || !t.index) +
+        '<span>第 ' + (t.index + 1) + ' 页</span>' + button('next', '下一页', t.reading || !page.next) + '</div>';
+    }
+    return inputs + '<div class="fl-trace-toolbar"><div class="fl-capture-status' + (active ? ' active' : '') + '">' +
+      (this.state.loading ? skeleton() : '<b aria-live="polite">' + title + '</b><span data-fl-trace-hint' +
+       (active ? ' data-fl-trace-clock' : '') + '>' + esc(this.traceHint()) + '</span>') +
+      '</div><div class="fl-actions">' + controls + '</div></div>' +
+      (active && t.error ? '<p role="status">' + esc(t.error) + '</p>' : '') + output;
+  };
   App.prototype.budgetSummary = function (budget) {
     if (this.state.loading) return skeleton('75%') + '<br>' + skeleton('62%');
     if (!budget.supported) return '当前版本保留最近 256 条。升级核心和管理组件后可调整容量。';
@@ -2757,7 +3566,7 @@
       '<div class="fl-actions"><button type="button" class="fl-button" data-fl-action="reset-settings"' +
       (busy || !dirty ? ' disabled' : '') + '>撤销修改</button>' +
       '<button type="button" class="fl-button primary" data-fl-action="configure"' +
-      (busy || !dirty || !budget.allowed || this.detailPending || this.http.op || !this.validInterfaces(set.interface, set.enabled) ? ' disabled' : '') + '>保存并应用</button></div></div>';
+      (busy || !dirty || !budget.allowed || this.detailPending || this.http.op || this.trace.op || !this.validInterfaces(set.interface, set.enabled) ? ' disabled' : '') + '>保存并应用</button></div></div>';
     var detail = '<div data-fl-detail>' + this.detailPanel() + '</div>' +
       '<div class="fl-retention" data-fl-retention>' + this.retentionSummary(budget) + '</div>' +
       '<div class="fl-privacy-note"><b>记录范围</b><p>可能包含客户端、目标 IP、端口和识别证据。识别模式下还可能包含域名。</p>' +
@@ -2773,7 +3582,12 @@
         '<div data-fl-http-panel>' + this.httpPanel() + '</div>' +
         '<p>默认关闭。仅在内存中保留最近 64 个新连接的首个请求摘要，含两端 IP 和端口、域名、方法、路径层数和常见扩展名。</p>' +
         '<p>不保留路径原文、参数、Cookie、凭据或正文，不解密 HTTPS。停止、到期或重启即清空。</p>',
-        'fl-privacy-card fl-http-card') + '</div></div></div>';
+        'fl-privacy-card fl-http-card') + '</div>' +
+      card('明文诊断 <small>单个客户端 · 60 秒</small>',
+        '<div data-fl-trace-panel>' + this.tracePanel() + '</div>' +
+        '<p>默认关闭。仅在内存保留最近的请求摘要，HTTP 和 UDP 各 32 至 128 条。脱敏后仍可能包含敏感域名、地址和参数。</p>' +
+        '<p>不解密 TLS、QUIC、DoH 或 DoT。ECH、硬件加速和观察接口都会限制可见范围。停止、到期或重启即清空。</p>',
+        'fl-trace-card') + '</div></div>';
   };
   App.prototype.detailPanel = function () {
     var busy = this.detailPending;

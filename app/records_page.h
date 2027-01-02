@@ -23,7 +23,7 @@ struct page_query {
     struct page_client clients[MAX_DEVICES];
     const char *terms[128];
     int scope, ascending;
-    u64 high, next, filter;
+    u64 high, next, filter, since, until;
 };
 struct page_buffers {
     char request[PAGE_REQUEST + 1];
@@ -42,36 +42,15 @@ static void page_lower(char *s)
     for (; *s; ++s) if (*s >= 'A' && *s <= 'Z') *s += 'a' - 'A';
 }
 
-/* The web client normalizes whitespace before writing the six-line request. */
-static int page_filters(struct page_query *q, char *p, size_t n, int multiple,
-                        const char **cursor)
+static int page_selection(struct page_query *q, const char *scope, char *ids, char *clients,
+                          int multiple)
 {
-    char *fields[6], *end = p + n;
-    static const unsigned sizes[] = {160, 2, 7, 4096, 6144, 256};
-    if (!n || n > PAGE_REQUEST || memchr(p, 0, n)) return 0;
-    for (unsigned i = 0; i < 6; ++i) {
-        fields[i] = p;
-        char *sep = memchr(p, '\n', (size_t)(end - p));
-        if (!sep || (unsigned)(sep - p) > sizes[i]) return 0;
-        *sep = 0;
-        p = sep + 1;
-    }
-    if (p != end) return 0;
-    *cursor = fields[0];
     u64 value;
-    if (!decimal(fields[1], &value) || !value || value > PAGE_LIMIT) return 0;
-    q->limit = (unsigned)value;
-    if (!strcmp(fields[2], "known")) q->scope = 1;
-    else if (!strcmp(fields[2], "unknown")) q->scope = -1;
-    else if (strcmp(fields[2], "all")) return 0;
+    if (!strcmp(scope, "known")) q->scope = 1;
+    else if (!strcmp(scope, "unknown")) q->scope = -1;
+    else if (strcmp(scope, "all")) return 0;
 
-    /* A consistency check only. Authorization is rechecked independently on
-     * every request. Page size may change without invalidating a cursor. */
-    q->filter = 14695981039346656037ull;
-    for (p = fields[2]; p < end; ++p)
-        q->filter = (q->filter ^ (unsigned char)*p) * 1099511628211ull;
-
-    p = fields[3];
+    char *p = ids;
     if (*p) {
         char *item;
         while ((item = strsep(&p, ","))) {
@@ -81,7 +60,7 @@ static int page_filters(struct page_query *q, char *p, size_t n, int multiple,
         }
         qsort(q->ids, q->nids, sizeof(q->ids[0]), page_compare);
     }
-    p = fields[4];
+    p = clients;
     if (*p) {
         char *item;
         while ((item = strsep(&p, ","))) {
@@ -98,6 +77,64 @@ static int page_filters(struct page_query *q, char *p, size_t n, int multiple,
             if (inet_pton(c->family == 6 ? AF_INET6 : AF_INET, item, c->ip) != 1) return 0;
         }
     }
+    return 1;
+}
+
+static int page_service_match(const struct page_query *q, unsigned id)
+{
+    if (q->scope && (id ? 1 : -1) != q->scope) return 0;
+    return !q->nids || bsearch(&id, q->ids, q->nids, sizeof(id), page_compare);
+}
+
+static int page_device_match(const struct page_query *q, unsigned family, unsigned ifindex,
+                             const unsigned char *ip)
+{
+    if (!q->nclients) return 1;
+    for (unsigned i = 0; i < q->nclients; ++i) {
+        const struct page_client *c = &q->clients[i];
+        if (c->family == family && (!c->ifindex || c->ifindex == ifindex) &&
+            !memcmp(c->ip, ip, sizeof(c->ip))) return 1;
+    }
+    return 0;
+}
+
+static int page_split(char **fields, const unsigned *sizes, unsigned count,
+                      char **p, const char *end)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        fields[i] = *p;
+        char *sep = memchr(*p, '\n', (size_t)(end - *p));
+        if (!sep || (unsigned)(sep - *p) > sizes[i]) return 0;
+        *sep = 0;
+        *p = sep + 1;
+    }
+    return 1;
+}
+
+/* Six fields for legacy clients, optionally followed by a [since,until)
+ * interval. A cursor cannot be reused with different time boundaries. */
+static int page_filters(struct page_query *q, char *p, size_t n, int multiple,
+                        const char **cursor)
+{
+    char *fields[8], *end = p + n;
+    static const unsigned sizes[] = {160, 2, 7, 4096, 6144, 256, 20, 20};
+    if (!n || n > PAGE_REQUEST || memchr(p, 0, n) ||
+        !page_split(fields, sizes, 6, &p, end)) return 0;
+    if (p != end && (!page_split(fields+6, sizes+6, 2, &p, end) || p != end ||
+        !decimal(fields[6], &q->since) || !decimal(fields[7], &q->until) ||
+        ((q->since || q->until) && (!q->since || q->until <= q->since ||
+         q->until-q->since > MAX_DETAIL)))) return 0;
+    *cursor = fields[0];
+    u64 value;
+    if (!decimal(fields[1], &value) || !value || value > PAGE_LIMIT) return 0;
+    q->limit = (unsigned)value;
+
+    /* A consistency check only. Authorization is rechecked independently on
+     * every request. Page size may change without invalidating a cursor. */
+    q->filter = 14695981039346656037ull;
+    for (p = fields[2]; p < end; ++p)
+        q->filter = (q->filter ^ (unsigned char)*p) * 1099511628211ull;
+    if (!page_selection(q, fields[2], fields[3], fields[4], multiple)) return 0;
     p = fields[5];
     for (const char *c = p; *c; ++c)
         if ((unsigned char)*c < 32 || *c == 127) return 0;
@@ -144,18 +181,10 @@ static int page_match(const struct page_query *q, const struct detail *d)
 {
     const struct fl_result *r = &d->result;
     const struct fl_key *k = &d->key;
-    if (q->scope && (r->service_id ? 1 : -1) != q->scope) return 0;
     unsigned id = r->service_id;
-    if (q->nids && !bsearch(&id, q->ids, q->nids, sizeof(id), page_compare)) return 0;
-    if (q->nclients) {
-        unsigned i;
-        for (i = 0; i < q->nclients; ++i) {
-            const struct page_client *c = &q->clients[i];
-            if (c->family == k->family && (!c->ifindex || c->ifindex == k->ifindex) &&
-                !memcmp(c->ip, k->client, sizeof(c->ip))) break;
-        }
-        if (i == q->nclients) return 0;
-    }
+    if ((q->until && (d->last < q->since || d->last >= q->until)) ||
+        !page_service_match(q, id) || !page_device_match(q, k->family, k->ifindex, k->client))
+        return 0;
     if (!q->nterms) return 1;
     char words[1024], client[INET6_ADDRSTRLEN], dst[INET6_ADDRSTRLEN];
     const char *gap = d->gap < GAP_COUNT ? gap_names[d->gap] : "";
@@ -299,7 +328,7 @@ static const char *page_render(struct page_buffers *b, size_t n, struct state *s
     fprintf(out, "{\"ok\":true,\"epoch\":\"%s\",\"capacity\":%u,\"total\":%u,"
                  "\"evicted\":%llu,\"gap\":false,",
             s->detail_epoch, s->detail_capacity, view->count, view->overwritten);
-    if (!*cursor && !q->nids && !q->nclients) write_hours(out, s);
+    if (!*cursor && !q->nids && !q->nclients && !q->until) write_hours(out, s);
     /* Returning to the first page must not accidentally open a new view. */
     if (!*cursor && q->next)
         fprintf(out, "\"resume\":\"d%s:%llu:%llu:%llu:%llu\",", s->detail_epoch,
@@ -346,25 +375,62 @@ static int page_authorized(const struct state *s)
         access(s->path[5], F_OK) && errno == ENOENT;
 }
 
+#include "history_query.h"
+
 static void page_serve(int fd, struct state *s)
 {
     struct page_buffers *b = calloc(1, sizeof(*b));
     const char *reply = PAGE_UNAVAILABLE;
-    /* A two-byte binary command cannot be submitted via --records-page.
-     * Keep stop usable even if the full page buffer cannot be allocated. */
-    char small[2], *request = b ? b->request : small;
+    /* A binary command cannot be submitted via --records-page. Keep
+     * stop usable even if the full page buffer cannot be allocated. */
+    char small[3], *request = b ? b->request : small;
     ssize_t n = recv(fd, request, b ? sizeof(b->request) : sizeof(small), MSG_DONTWAIT | MSG_TRUNC);
     if (n == 2 && !request[0]) {
         reply = http_diag_request(s, request[1], b ? b->reply : NULL, b ? sizeof(b->reply) : 0);
-    } else if (b && n > 0) {
-        reply = page_authorized(s) ? page_render(b, (size_t)n, s) : PAGE_EXPIRED;
+    } else if (n >= 3 && !request[0] && request[1] == 'T') {
+        if (n == 3 || (b && (size_t)n <= sizeof(b->request)))
+            reply = trace_request(s, request, (size_t)n, b ? b->reply : NULL, b ? sizeof(b->reply) : 0);
+        else if (b) reply = PAGE_INVALID;
+    } else if (b && n > 0 && (size_t)n <= sizeof(b->request)) {
+        if (!page_authorized(s)) reply = PAGE_EXPIRED;
+        else if (n >= 2 && !request[0] && (request[1] == 'H' || request[1] == 'V'))
+            reply = history_render(b, (size_t)n, s);
+        else reply = page_render(b, (size_t)n, s);
         if (!page_authorized(s)) reply = PAGE_EXPIRED;
     }
     (void)send(fd, reply, strlen(reply), MSG_DONTWAIT | MSG_NOSIGNAL);
     if (b) { wipe(b, sizeof(*b)); free(b); }
 }
 
-static int page_client(const char *dir, const char *action)
+/* LuCI supplies the start fields via stdin to keep the client IP out of
+ * argv. The local CLI can also pass the three fields as separate arguments. */
+static size_t trace_wire(char *request, const char *action, int argc, char **args)
+{
+    request[0] = 0;
+    request[1] = 'T';
+    if (!strcmp(action,"start")) {
+        request[2] = 'S';
+        if (!argc) {
+            size_t n = fread(request+3,1,TRACE_WIRE-2,stdin);
+            if (ferror(stdin) || !n || n+3 > TRACE_WIRE || memchr(request+3,0,n)) return 0;
+            return n+3;
+        }
+        if (argc != 3) return 0;
+    } else if (!strcmp(action,"read") && (!argc || argc == 2)) request[2] = 'R';
+    else if (!strcmp(action,"stop") && !argc) request[2] = 'X';
+    else return 0;
+    size_t len = 3;
+    for (int i = 0; i < argc; ++i) {
+        size_t n = strlen(args[i]);
+        if (!n || n >= TRACE_WIRE-len || strchr(args[i],'\n')) return 0;
+        memcpy(request+len,args[i],n);
+        len += n;
+        request[len++] = '\n';
+    }
+    return len;
+}
+
+static int page_client(const char *dir, const char *action, int argc, char **args)
 {
     struct stat st;
     struct sockaddr_un addr = {0};
@@ -377,7 +443,19 @@ static int page_client(const char *dir, const char *action)
 
     char request[PAGE_REQUEST + 1];
     size_t len;
-    if (action) {
+    if (args) {
+        len = trace_wire(request, action, argc, args);
+        if (!len) { fputs(PAGE_INVALID, stdout); return 0; }
+    } else if (argc == -1) {
+        request[0] = 0;
+        request[1] = !strcmp(action, "--history") ? 'H' : 'V';
+        len = fread(request+2, 1, sizeof(request)-2, stdin);
+        if (ferror(stdin) || !len || len+2 > PAGE_REQUEST || memchr(request+2, 0, len)) {
+            fputs(PAGE_INVALID, stdout);
+            return 0;
+        }
+        len += 2;
+    } else if (action) {
         request[0] = 0;
         if (!strcmp(action, "start")) request[1] = 'S';
         else if (!strcmp(action, "stop")) request[1] = 'X';

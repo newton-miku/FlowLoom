@@ -53,13 +53,30 @@ with tempfile.TemporaryDirectory(prefix="flowloom rpc ") as directory:
 set -eu
 case "$1" in
     --l0-info) [ "$#" = 1 ] || exit 1; cat "$MOCK_INFO" ;;
+    --trace-diag)
+        case "$2:$#" in
+            start:4)
+                [ "$3" = --state-dir ] && [ "$4" = "$FLOWLOOM_RUNDIR" ] || exit 1
+                cat >"$MOCK_PAGE_INPUT" ;;
+            read:4|stop:4)
+                [ "$3" = --state-dir ] && [ "$4" = "$FLOWLOOM_RUNDIR" ] || exit 1
+                [ -z "$(cat)" ] || exit 1
+                echo "$2" >"$MOCK_PAGE_INPUT" ;;
+            read:6)
+                [ "$5" = --state-dir ] && [ "$6" = "$FLOWLOOM_RUNDIR" ] || exit 1
+                [ -z "$(cat)" ] || exit 1
+                echo "$2 $3 $4" >"$MOCK_PAGE_INPUT" ;;
+            *) exit 1 ;;
+        esac
+        if [ -s "$MOCK_AFTER" ]; then cp "$MOCK_AFTER" "$FLOWLOOM_RUNDIR/status.json"; fi
+        cat "$MOCK_REPLY" ;;
     --http-diag)
         [ "$#" = 4 ] && [ "$3" = --state-dir ] && [ "$4" = "$FLOWLOOM_RUNDIR" ] || exit 1
         [ -z "$(cat)" ] || exit 1
         echo "$2" >"$MOCK_PAGE_INPUT"
         if [ -s "$MOCK_AFTER" ]; then cp "$MOCK_AFTER" "$4/status.json"; fi
         cat "$MOCK_REPLY" ;;
-    --records-page)
+    --records-page|--history|--visits)
         [ "$#" = 3 ] && [ "$2" = --state-dir ] && [ "$3" = "$FLOWLOOM_RUNDIR" ] || exit 1
         cat >"$MOCK_PAGE_INPUT"
         if [ -s "$MOCK_AFTER" ]; then cp "$MOCK_AFTER" "$3/status.json"; fi
@@ -141,13 +158,26 @@ esac
                                    "mode": "", "learning": False, "http": False, "detail_rows": ""}
     assert list(schema["records_page"]) == contract["records_page_params"]
     assert type(schema["records_page"]["limit"]) is int
-    assert all(type(v) is str for k, v in schema["records_page"].items() if k != "limit")
+    assert list(schema["history"]) == contract["history_params"]
+    assert list(schema["visits"]) == contract["visits_params"]
+    for method in ("records_page", "history", "visits"):
+        for k, v in schema[method].items():
+            assert type(v) is (int if k in ("since", "until", "limit") else str)
     assert all(type(schema["configure"][key]) is bool for key in ["enabled", "learning", "http"])
     assert schema["detail"] == {"seconds": 0} and type(schema["detail"]["seconds"]) is int
     assert schema["http_diag"] == {"seconds": 0} and type(schema["http_diag"]["seconds"]) is int
     assert schema["http_samples"] == {}
+    assert list(schema["trace_diag"]) == contract["trace_diag_params"]
+    assert list(schema["trace_samples"]) == contract["trace_samples_params"]
+    assert schema["trace_diag"] == {"seconds": 0, "mode": "", "client": "", "port": 0}
+    assert schema["trace_samples"] == {"epoch": "", "before": 0}
+    assert all(type(v) is int for v in (schema["trace_diag"]["seconds"], schema["trace_diag"]["port"],
+                                        schema["trace_samples"]["before"]))
     assert schema["route"] == {"action": "", "config": ""}
     assert schema["rule_update"] == {"action": ""} and schema["rule_status"] == {}
+    assert list(schema["rule_upload"]) == contract["rule_upload_params"]
+    assert schema["rule_upload"] == {"session": "", "offset": 0, "size": 0, "data": ""}
+    assert all(type(schema["rule_upload"][key]) is int for key in ("offset", "size"))
     wan = t / "mock wan"
     run["FLOWLOOM_WAN_BIN"] = shell_path(wan)
     assert schema["wan_status"] == {} and call("wan_status") == {"supported": False}
@@ -164,8 +194,63 @@ esac
     assert call("rule_status") == {"action": "status"}
     for action in contract["rule_actions"]:
         assert call("rule_update", {"action": action}) == {"action": action}
-    for action in ["scheduled", "prepare", "status", "check\n", "https://example.invalid/", "", 123]:
+    for action in ["scheduled", "prepare", "status", "upload", "install", "check\n", "https://example.invalid/", "", 123]:
         assert not call("rule_update", {"action": action}, expect_ok=False)["ok"]
+    # The updater exclusively owns verification and activation. Only the
+    # bounded session ID and length can appear on its command line.
+    updater.write_bytes(b"""#!/bin/sh
+set -eu
+[ "$#" = 3 ] && [ -z "$(cat)" ] || exit 2
+cd "$FLOWLOOM_RUNDIR"
+case "$1" in
+  upload)
+    [ "$(wc -c <rules-rpc-upload.part)" -eq "$3" ] || exit 2
+    mv rules-rpc-upload.part incoming
+    echo "$2 $3" >pending ;;
+  install)
+    if [ ! -f pending ] || [ "$(cat pending)" != "$2 $3" ]; then
+      echo '{"ok":false,"message":"no matching preview"}'; exit 0
+    fi
+    mv pending installed ;;
+  *) exit 2 ;;
+esac
+echo '{"ok":true,"message":"queued"}'
+""")
+    payload = bytes(range(256)) * 64 + b"\n\\\0"
+    start = dict(session="0a" * 16, size=len(payload), offset=0, data=payload[:8192].hex())
+    next_block = dict(start, offset=8192, data=payload[8192:16384].hex())
+    last = dict(start, offset=16384, data=payload[16384:].hex())
+    confirm = dict(start, offset=len(payload), data="")
+    incoming, pending, installed = (runtime / name for name in ("incoming", "pending", "installed"))
+    part = runtime / "rules-rpc-upload.part"
+    for bad in [next_block, last, confirm, dict(start, offset=-1), dict(start, size=0),
+                dict(start, size=1049345), dict(start, offset="0"), dict(start, size=True),
+                dict(start, session="A"*32), dict(start, session="a"*33), dict(start, session="a"*31),
+                dict(start, session="../outside"), dict(start, data="a"*16385), dict(start, data=""),
+                dict(start, data="a"*16383), dict(start, data="0"*16383+"A"), dict(start, data="0"*16383+"\0")]:
+        assert call("rule_upload", bad)["ok"] is False
+    assert not part.exists()
+    assert call("rule_upload", start) == dict(ok=True, next=8192, submitted=False)
+    for bad in [start, last, dict(next_block, session="b"*32), dict(next_block, size=20000)]:
+        assert call("rule_upload", bad)["ok"] is False
+        assert part.read_bytes() == payload[:8192]
+    assert call("rule_upload", next_block) == dict(ok=True, next=16384, submitted=False)
+    assert not pending.exists()
+    assert call("rule_upload", last) == dict(ok=True, next=len(payload), submitted=True)
+    assert incoming.read_bytes() == payload and not part.exists() and not installed.exists()
+    assert pending.read_text().strip() == f"{start['session']} {len(payload)}"
+    for bad in [last, dict(confirm, session="b"*32), dict(confirm, size=999, offset=999)]:
+        assert call("rule_upload", bad)["ok"] is False
+    assert call("rule_upload", confirm) == dict(ok=True, next=len(payload), submitted=True)
+    assert installed.exists() and not pending.exists()
+    assert call("rule_upload", confirm)["ok"] is False
+    single = dict(start, session="c"*32, size=8192)
+    assert call("rule_upload", single) == dict(ok=True, next=8192, submitted=True)
+    assert incoming.read_bytes() == payload[:8192]
+    assert call("rule_upload", dict(start, session="d"*32))["ok"] is True
+    (runtime / "rules-rpc-upload.meta").write_bytes(("d"*32 + " 16387 1\n").encode())
+    assert call("rule_upload", dict(next_block, session="d"*32))["ok"] is False
+    print("rpc upload chunk and confirmation checks passed", flush=True)
     assert call("status")["online"] is False
     state = runtime / "status.json"
     records = runtime / "records.json"
@@ -394,6 +479,78 @@ esac
         assert call("http_samples") == expired
     after.unlink()
     page_input.unlink()
+    trace = dict(seconds=60, mode="udp", client="192.0.2.15", port=0)
+    assert call("trace_samples") == expired
+    unavailable = dict(ok=False, error="unavailable")
+    for key, values in [
+            ("seconds", [True, 1, -1, 59, 61, 300, "60"]),
+            ("mode", ["", 1, "UDP", "http\n", "all", "https"]),
+            ("client", ["", 1, "0.0.0.0", "0.0.0.1", "224.0.0.1", "255.255.255.255", "192.0.2.256",
+                        "00.0.0.1", "192.0.2.1/24", "192.0.2.1\n", "192.0.2.1\0x", "192.0.2.1;id", "::", "::0",
+                        "1:2:3:4:5:6:7", "1:2:3:4:5:6:7:8:9", "1::2::3", "1:::3", "ff02::1", "fe80::1%eth0"]),
+            ("port", ["53", True, -1, 65536, 443, 853, 1194, 4433, 4500, 5349, 8443, 8853, 41641, 51820])]:
+        for bad in values:
+            assert call("trace_diag", dict(trace, **{key: bad})) == denied, (key, bad)
+    for change in (dict(mode="http", port=80), dict(mode="http", port=53)):
+        assert call("trace_diag", dict(trace, **change)) == denied
+    assert not page_input.exists()
+    reply.write_bytes(b'{"ok":true}\n')
+    for addr, mode, port in [("127.0.0.1", "http", 0), ("192.0.2.1", "udp", 53), ("::1", "udp", 123),
+                              ("2001:db8::2", "both", 65535), ("::ffff:192.0.2.3", "udp", 3478),
+                              ("2001:db8:1:2:3:4:5:6", "udp", 0)]:
+        assert call("trace_diag", dict(trace, client=addr, mode=mode, port=port)) == {"ok": True}, addr
+        assert page_input.read_bytes() == f"{mode}\n{addr}\n{port}\n".encode()
+    for reason in ("active", "invalid", "memory", "udp_unavailable", "unavailable"):
+        error = {"ok": False, "error": reason}
+        reply.write_bytes(json.dumps(error, separators=(",", ":")).encode())
+        assert call("trace_diag", trace) == error
+    page_input.unlink()
+    for change in (dict(mode="count"), dict(enabled=False)):
+        assert call("configure", dict(config, **change))["ok"]
+        assert call("trace_diag", trace) == unavailable
+    assert call("configure", dict(config, http=False))["ok"]
+    assert call("trace_diag", dict(trace, mode="both")) == unavailable
+    assert not page_input.exists()
+    reply.write_bytes(b'{"ok":true}\n')
+    assert call("trace_diag", trace)["ok"]
+    assert call("trace_diag", {"seconds": 0})["ok"] and page_input.read_text().strip() == "stop"
+    page_input.unlink()
+    trace_window = dict(available=True, epoch="12345-42", http_available=False, left=58, count=20, capacity=128)
+    session = dict(online=True, detail_left=0, trace_diag=trace_window)
+    state.write_bytes(json.dumps(session).encode())
+    page = dict(ok=True, epoch=trace_window["epoch"], mode="udp", client=trace["client"], port=0,
+                left=57, capacity=128, count=20, next=0, http_capacity=0, udp_capacity=128,
+                http_evicted=0, udp_evicted=0, udp_dequeued=21, udp_rejected=1, udp_limited=0,
+                udp_dropped=0, rows=[])
+    reply.write_bytes(json.dumps(page).encode())
+    cursor = {"epoch": trace_window["epoch"], "before": 5}
+    for change in (dict(before=0), dict(before=True), dict(before=-1), dict(before="1"),
+                   dict(epoch=""), dict(epoch="1-2-3"), dict(epoch="test"), dict(epoch="-2"),
+                   dict(epoch="1-2\n"), dict(epoch="1-2\0")):
+        assert call("trace_samples", dict(cursor, **change)) == denied, change
+    assert call("trace_samples", dict(cursor, epoch="12345-43")) == dict(ok=False, error="stale")
+    assert not page_input.exists()
+    assert call("trace_samples", {"epoch": "", "before": 0}) == page
+    assert page_input.read_text().strip() == "read"
+    assert call("trace_samples", cursor) == page
+    assert page_input.read_text().strip() == "read 12345-42 5"
+    for change in (dict(mode="both"), dict(client="0.0.0.0"), dict(capacity=256), dict(left=0),
+                   dict(left=61), dict(next=-2), dict(rows=0), dict(epoch="1-2"), dict(http_capacity=1),
+                   dict(http_evicted=-1), dict(udp_evicted="0"), dict(udp_capacity=0), dict(count=129),
+                   dict(udp_dequeued=False), dict(udp_rejected=-1), dict(udp_limited="1"), dict(udp_dropped=True),
+                   dict(mode="http", http_capacity=128, udp_capacity=0)):
+        reply.write_bytes(json.dumps(dict(page, **change)).encode())
+        assert call("trace_samples") == expired, change
+    reply.write_bytes(b"x" * 65537)
+    assert call("trace_samples") == unavailable
+    reply.write_bytes(json.dumps(page).encode())
+    for change in (dict(epoch="1-2"), dict(available=False), dict(left=0), dict(left=61), dict(left="5")):
+        state.write_bytes(json.dumps(session).encode())
+        after.write_bytes(json.dumps(dict(session, trace_diag=dict(trace_window, **change))).encode())
+        assert call("trace_samples", cursor) == expired, change
+    after.unlink()
+    page_input.unlink()
+    assert call("configure", config)["ok"]
     assert not (runtime / "detail.request").exists()
     assert call("records_page", params) == expired  # no epoch on old daemon
     current = {"online": True, "detail_left": 60, "detail_paging": True, "detail_epoch": "test-1"}
@@ -424,8 +581,46 @@ esac
     filtered = dict(params, cursor=sample["next"], scope="known", ids="1,22,333",
                     clients="192.0.2.5@11,2001:db8::b@12", query='测试 53 "*$\\n \\r')
     assert call("records_page", filtered) == sample
-    assert page_input.read_bytes() == "".join(f"{filtered[k]}\n" for k in contract["records_page_params"]).encode()
+    assert page_input.read_bytes() == "".join(f"{filtered[k]}\n" for k in contract["records_page_params"][:6]).encode()
+    timed = dict(filtered, since=1700002800, until=1700006400)
+    assert call("records_page", timed) == sample
+    assert page_input.read_bytes() == "".join(f"{timed[k]}\n" for k in contract["records_page_params"]).encode()
+    params_hist = dict(period="24h", since=0, until=0, scope="known", ids="22", clients=filtered["clients"])
+    result_hist = dict(params_hist, ok=True, epoch=current["detail_epoch"], total={}, rows=[], services=[])
+    reply.write_bytes(json.dumps(result_hist).encode())
+    assert call("history", params_hist) == result_hist
+    assert page_input.read_bytes() == "".join(f"{params_hist[k]}\n" for k in contract["history_params"]).encode()
+    hours = dict(params_hist, period="hours", since=1700002800, until=1700006400)
+    result_hours = dict(result_hist, **hours)
+    reply.write_bytes(json.dumps(result_hours).encode())
+    assert call("history", hours) == result_hours
+    visits = dict(hours, cursor="test-1:8")
+    events = dict(hours, epoch=current["detail_epoch"], ok=True, gap=False, next="", rows=[])
+    reply.write_bytes(json.dumps(events).encode())
+    assert call("visits", visits) == events
+    assert page_input.read_bytes() == "".join(f"{visits[k]}\n" for k in contract["visits_params"]).encode()
+    for cursor_value in [1, "a b", "\n", "c" * 161, None]:
+        assert call("visits", dict(visits, cursor=cursor_value)) == denied
+    assert call("visits", dict(visits, ids="32")) == expired
+    for change in [dict(epoch="test-2"), dict(clients=""), dict(scope="all"), dict(ids=""),
+                   dict(services=0), dict(rows={}), dict(period="7d")]:
+        reply.write_bytes(json.dumps(dict(result_hours, **change)).encode())
+        assert call("history", hours) == expired, change
+    reply.write_bytes(json.dumps(result_hours).encode())
+    after.write_bytes(json.dumps(dict(current, detail_epoch="test-2")).encode())
+    assert call("history", hours) == expired
+    after.unlink()
+    state.write_bytes(json.dumps(current).encode())
     page_input.unlink()
+    for change in (dict(period="all"), dict(period="today"), dict(scope="x"), dict(scope="all\n"),
+                   dict(clients="10.0.0.1\n"), dict(ids="2,0"), dict(since=1700002801),
+                   dict(until=1700006401), dict(since=0, until=0)):
+        assert call("history", dict(hours, **change)) == denied, change
+    for change in (dict(since=None), dict(since="1"), dict(since=True), dict(until=1),
+                   dict(since=0), dict(since=-1), dict(until=1700611200)):
+        assert call("history", dict(hours, **change)) == denied, change
+        assert call("records_page", dict(timed, **change)) == denied, change
+    assert not page_input.exists()
     for field in params:
         assert call("records_page", {k: v for k, v in params.items() if k != field}) == denied
     for field, bad in [("cursor", "a b"), ("cursor", "x" * 161), ("limit", 0), ("limit", 65),

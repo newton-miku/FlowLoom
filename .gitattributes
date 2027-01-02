@@ -2,5 +2,6 @@
 *.png binary
 *.webp binary
 *.flr binary
+*.flb binary
 /rulesets/stable/manifest text eol=lf
 /rulesets/stable/manifest.sig text eol=lf

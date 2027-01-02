@@ -7,8 +7,8 @@ v12 为 **13 个已有服务**补充 **33 个精确主机名**。全部规则要
 复现 v12 时，[历史镜像复现脚本](../engine/tests/update_test.py)从内置 v14 提取历史 v10 和 159 个新增主机，
 其中有[上一版的 126 个主机](RULE_SOURCES_V10_V11.md)和下表的 33 个。
 完整镜像有 322 个服务、1,065 个不同主机名、1,377 条主机条件及 66 条 DNS 端点条件，合计 1,443 条。
-本页保留 v12 的历史审核事实。当前签名更新为 [v16](RULE_SOURCES_V16.md)，可按
-[复现命令](RULE_SOURCES.md#reproduce-v9-through-v16)重建历史镜像。[恢复内置规则](OPENWRT.md#optional-rule-updates)
+本页保留 v12 的历史审核事实。当前签名更新为 [v17](RULE_SOURCES_V17.md)，可按
+[复现命令](RULE_SOURCES.md#reproduce-v9-through-v17)重建历史镜像。[恢复内置规则](OPENWRT.md#optional-rule-updates)
 后生效的是设备当前内置版本，r19 对应 v14。
 
 ## 逐项依据

@@ -69,13 +69,12 @@ def endpoint_cases(endpoints):
         for port, sid in ((rule["port"], rule["service"]), (5353, 0)):
             yield (rule["address"], rule["protocol"], port, b"", "", sid,
                    "endpoint" if sid else "none")
-        if rule["port"] == 853:
-            assert rule["protocol"] == "tcp"
-            addr = rule["address"]
-            yield (addr, "udp", 853, b"", "", 0, "none")
-            yield (addr, "tcp", 853, no_sni_hello(), "", rule["service"], "endpoint")
+        if rule["protocol"] == "tcp" and rule["port"] in (443, 853):
+            addr, port = rule["address"], rule["port"]
+            yield (addr, "udp", port, b"", "", 0, "none")
+            yield (addr, "tcp", port, no_sni_hello(), "", rule["service"], "endpoint")
             other = "unlisted.example"
-            yield (addr, "tcp", 853, client_hello(other), other, 0, "tls_sni")
+            yield (addr, "tcp", port, client_hello(other), other, 0, "tls_sni")
 
 
 def attribution_cases(version):
@@ -502,7 +501,7 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
             events.append(event(**key, event="final", issued=int(bool(payload)),
                                 flags=3 if payload else 0, up_bytes=generation, down_bytes=42))
             reason = "none" if sid else ("no_rule" if host else "no_endpoint_rule")
-            if not payload and proto == "tcp" and port == 443:
+            if not sid and not payload and proto == "tcp" and port == 443:
                 reason = "no_evidence"
             expected.append((host, ipaddress.ip_address(dst), proto, port, sid, names[sid],
                              reason, evidence, str(generation)))

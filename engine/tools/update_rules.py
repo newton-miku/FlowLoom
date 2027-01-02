@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Build a full compatible FLR image from reviewed, additive exact HTTPS and HTTP rules."""
+"""Build a full compatible FLR image from reviewed host and exact endpoint additions."""
 import argparse
 from copy import deepcopy
 import json
@@ -38,13 +38,39 @@ def covered_by_other_service(host, sid, children):
     return False
 
 
+def add_endpoints(result, rows):
+    """Extend reviewed DNS services to TCP/443 only on their existing addresses."""
+    # Require both an independently reviewed TCP/443 address and the same
+    # non-learning owner on TCP/853. New resolvers never qualify by default.
+    reviewed = {
+        2002: {"223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"},
+        2003: {"8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"},
+    }
+    allowed = {s["id"] for s in result["services"]
+               if s["id"] in reviewed and s["category"] == "DNS" and not s["learnable"]}
+    addresses = {(r["service"], r["address"]) for r in result["endpoints"]
+                 if r["service"] in allowed and r["address"] in reviewed[r["service"]]
+                 and (r["protocol"], r["port"]) == ("tcp", 853)}
+    for row in rows:
+        keys(row, "id address protocol port service")
+        sid = integer(row["service"], "service")
+        require(row["protocol"] == "tcp" and integer(row["port"], "port") == 443,
+                "expected a TCP/443 endpoint")
+        require(isinstance(row["address"], str) and (sid, row["address"]) in addresses,
+                "unreviewed DNS address or service")
+        result["endpoints"].append(dict(row))
+
+
 def merge(base, patch):
     build(base)
-    keys(patch, "base version hosts")
+    with_endpoints = isinstance(patch, dict) and "endpoints" in patch
+    keys(patch, "base version hosts endpoints" if with_endpoints else "base version hosts")
     require(integer(patch["base"], "base") == base["version"], "wrong base revision")
     version = integer(patch["version"], "version", 2147483647)
     require(version > base["version"], "revision must increase")
-    require(isinstance(patch["hosts"], list) and patch["hosts"], "empty update")
+    endpoints = patch.get("endpoints", [])
+    require(isinstance(patch["hosts"], list) and isinstance(endpoints, list), "expected update arrays")
+    require(patch["hosts"] or endpoints, "empty update")
     result = deepcopy(base)
     result["version"] = version
     services = {s["id"]: s["rules"] for s in result["services"]}
@@ -73,6 +99,8 @@ def merge(base, patch):
         seen.add(key)
         services[sid].append(dict(id=integer(row["id"], "rule"), domain=host,
                                   match="exact", evidence=evidence, port=port))
+    if endpoints:
+        add_endpoints(result, endpoints)
     image = build(result)
     require(len(image) <= 1 << 20, "update exceeds 1 MiB")
     return result, image

@@ -26,7 +26,24 @@
 
 “规则与诊断”读取当前引擎版本、本地规则来源和上次检查结果。打开页面不会主动联网。“检查更新”由路由器获取并验证远端清单，发现可用版本后可点击“安装更新”。任务运行时不能重复提交，完成后会重新读取版本和目录。自动更新需要管理员确认，开启后路由器每天检查并应用通过验证的规则。“恢复内置”会同时暂停自动更新。若定时任务未运行，先暂停再重新开启。离线演示仅修改合成数据。
 
+管理员可以在“手动上传”中离线安装本地签名规则包。
+
+1. 点击“选择规则包”，选中不超过 1,049,344 字节的 `flowloom.flb`。浏览器在本地读取文件，显示文件名、大小和整包 SHA-256。
+2. 点击“上传并预检”，页面按 8,192 字节分块发送给本机路由器。路由器检查签名、FLR 格式、版本和服务目录兼容性。预检不会安装规则，只有比当前版本新的规则才能通过。
+3. 核对预检返回的版本、服务数、规则数和规则库 SHA-256。预检通过后 5 分钟内点击“确认安装”，再在弹窗确认。取消或过期后需重新上传。安装会短暂重载规则，失败时后端会尝试恢复原规则。可在页面核对本地版本与引擎版本。
+
+手动安装不需要外网，不修改网络、DNS、策略路由或硬件卸载设置。页面不会将文件内容写入 URL 或日志。离线演示可读取文件和模拟分块上传，不会发送文件、验签或安装。
+
 启用应用观察且核心提供 DNS 计数时，下方显示 UDP/53 的可见请求、可见应答、配对及各类异常计数。部分应答可能经过硬件加速或其他观察点。“窗口内未见应答”无法证明解析故障，已配对也不能确定具体应用。这里不展示查询域名和客户端身份。
+
+## 临时明文诊断
+
+在“采集与隐私”中，管理员可以按需开启两种独立窗口，默认均关闭。
+
+- **HTTP 诊断** 观察全部客户端 5 分钟，保留最多 64 条明文 TCP/80 首请求的简要特征。
+- **明文诊断** 在指定客户端 IP 上观察 60 秒，可选 HTTP、UDP 或两者。HTTP 需先启用并保存明文 Host 识别。UDP 端口留空时观察 53、123、1900 和 3478。各协议按可用内存保留 32、64 或 128 条，点击“查看样本”才会读取。每页 16 条，展开可查看脱敏摘要。
+
+诊断不会解密 HTTPS、QUIC、DoH 或 DoT。注意相同 IP 在不同接口上可能对应不同设备。离开页面不会中止核心计时，可点“停止并清空”提前结束。复制出的摘要可能仍在剪贴板中。详见 [HTTP](../docs/HTTP_DIAGNOSTICS.md) 和 [UDP](../docs/UDP_DIAGNOSTICS.md) 的范围与限制。
 
 ## 查看和导出明细
 
@@ -67,6 +84,8 @@ CSV 和 NDJSON 都按当前筛选逐条导出，保留源端口和原始原因�
 ## 后端契约
 
 新版还提供只读的 `wan_status()` 和 `rule_status()`。管理员可用 `rule_update(action)` 提交 `check`、`apply`、`auto_on`、`auto_off` 或 `restore`。成功提交后需通过 `rule_status()` 确认任务结果。旧后端缺少这些方法时，原有统计与目录仍可使用。
+
+当 `rule_status()` 返回 `upload_supported=true` 时，管理员还可调用 `rule_upload(session, offset, size, data)`。`session` 为浏览器随机生成的 32 位小写十六进制串，`offset` 为从 0 开始的字节偏移，`size` 为整包字节数，`data` 为当前块的小写十六进制串。每块按回执中的 `next` 前进。末块返回 `submitted=true` 表示已提交预检。页面通过 `rule_status()` 核对会话、元数据和剩余时间，用户确认后才以同一会话提交 `offset=size` 的空块，并继续查询实际安装结果。
 
 页面调用 `flowloom.status()` 和 `catalog()` 作为只读概览。管理员可用 `devices()`、`interfaces()`、`records_page(cursor, limit, scope, ids, clients, query)`、`policy()` 和 `settings()`。旧核心使用 `records()` 和单接口选择。写方法为 `configure(enabled, interface, profile, mode, learning, http, detail_rows)`、`detail(seconds)`、`route(action, config)`。所有敏感读取和写操作都由 rpcd ACL 保护，写方法返回 `{ ok, message }`。布尔参数必须使用 JSON 布尔值，rpcd 将其保存成 1 或 0。`http` 控制明文 HTTP Host 识别，默认关闭。`detail` 的范围是 `0..604800` 秒，`0` 表示关闭并清空。`last=0` 代表时间未知。
 
@@ -127,6 +146,10 @@ node ui/tests/access_test.js
 node ui/tests/policy_builder.js
 node ui/tests/loader_test.js
 node ui/tests/detail_test.js
+node ui/tests/history_test.js
+node ui/tests/http_diag_test.js
+node ui/tests/trace_diag_test.js
+node ui/tests/rule_upload_test.js
 node ui/tests/settings_test.js
 node ui/tests/theme_test.js
 node ui/tests/icons_test.js

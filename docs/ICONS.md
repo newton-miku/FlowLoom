@@ -2,7 +2,7 @@
 
 FlowLoom r19 maps 323 applications and 56 device brands to 375 distinct
 original images. Apple, Google, Microsoft and Nintendo each reuse their
-application icon for the device brand. The built-in v14 and signed updates v15 and v16 share an icon map.
+application icon for the device brand. The built-in v14 and signed updates v15 through v17 share an icon map.
 The education-network mirror group uses the transparent 96 × 96 PNG from
 [MirrorZ Help](https://help.mirrors.cernet.edu.cn/). Tsinghua and USTC retain
 their own images. Rule updates leave installed artwork unchanged.

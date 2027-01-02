@@ -235,10 +235,17 @@
       row.protocol_confidence = row.protocol ? 'port_hint' : '';
     });
     // Local-only fixtures exercise the same read/write separation as rpcd.
-    var rules = { supported: true, source: 'builtin', builtin_version: 2, version: 2, count: 102,
+    var rules = { supported: true, upload_supported: true, source: 'builtin', builtin_version: 2, version: 2, count: 102,
       services: catalog.length, bytes: 16432, remote_version: 0, remote_bytes: 0, remote_count: 0,
       available: false, auto: false, auto_running: false, busy: false, checked_at: 0, message: '' };
     api.rule_status = function () { return Object.assign({}, rules); };
+    api.rule_upload = function (session, offset, size, chunk) {
+      var next = offset + Math.floor(String(chunk || '').length / 2);
+      // The offline fixture never sends the file or claims verification.
+      if (!chunk || next >= size)
+        return { ok: false, message: '离线演示无法验证签名。文件未发送，未安装任何规则。' };
+      return { ok: true, next: next, submitted: false };
+    };
     api.rule_update = function (action) {
       if (action === 'check' || action === 'apply') {
         Object.assign(rules, { remote_version: 3, remote_count: 127, remote_bytes: 19383, checked_at: now });
@@ -334,9 +341,52 @@
       rows: [{ client: '192.0.2.18', sport: 41234, dst: '198.51.100.6', port: 80, id: 0, name: '',
         host: 'mirror.example.test', method: 'GET', last: Math.floor(httpUntil / 1000) - 300, depth: 2, ext: 'gz' }] };
   };
+  // No packet data or network access. Only simulate an explicit 60 s session.
+  var trace = null;
+  function traceStatus() {
+    if (trace && trace.until <= Date.now()) trace = null;
+    return { available: !!(data.settings.enabled && data.settings.mode === 'observe'),
+      http_available: !!data.settings.http, left: trace ? Math.ceil((trace.until - Date.now()) / 1000) : 0,
+      count: trace ? 24 : 0, epoch: trace ? trace.epoch : '', capacity: trace ? trace.capacity : 0 };
+  }
+  api.trace_diag = function (seconds, mode, client, port) {
+    var d = traceStatus();
+    if (!seconds) trace = null;
+    else if (d.left) return { ok: false, error: 'active' };
+    else if (!d.available || mode !== 'udp' && !d.http_available) return { ok: false, error: 'unavailable' };
+    else trace = { epoch: String(Date.now()) + '-1', until: Date.now() + 60000, client: client,
+      mode: mode, port: port, capacity: mode === 'both' ? 256 : 128 };
+    return { ok: true };
+  };
+  api.trace_samples = function (epoch, before) {
+    var d = traceStatus(), t = trace;
+    if (!t) return { ok: false, error: 'expired' };
+    if (epoch && epoch !== d.epoch) return { ok: false, error: 'stale' };
+    var rows = [], start = before ? before - 1 : d.count;
+    for (var seq = start; seq > 0 && rows.length < 16; seq--) {
+      var http = t.mode === 'http' || t.mode === 'both' && seq % 2 === 0;
+      var port = http ? 80 : t.port || 53;
+      var protocol = http ? 'HTTP' : ({ 53: 'DNS', 123: 'NTP', 1900: 'SSDP', 3478: 'STUN' })[port] || 'UDP KV';
+      var target = { HTTP: 'POST /api/[hidden]', DNS: 'A', NTP: 'Client', SSDP: 'M-SEARCH',
+        STUN: 'Binding' }[protocol] || 'form';
+      var detail = { HTTP: 'POST /api/[hidden] HTTP/1.1\nHost: mirror.example.test\nContent-Type: application/json\n\npage=2, token=[hidden]',
+        DNS: 'QNAME=mirror.example.test\nQTYPE=1\nQCLASS=IN', NTP: 'version=4\nmode=3',
+        SSDP: 'method=M-SEARCH\nST=ssdp:all', STUN: 'method=Binding' }[protocol] || 'page=2&token=[hidden]';
+      rows.push({ seq: seq, last: Math.floor(t.until / 1000) - 60, client: t.client,
+        dst: t.client.includes(':') ? '2001:db8::7' : '198.51.100.7', sport: 41000 + seq, port: port,
+        proto: http ? 'tcp' : 'udp', protocol: protocol,
+        host: http || protocol === 'DNS' ? 'mirror.example.test' : '', summary: target,
+        detail: detail, redacted: detail.includes('[hidden]'), truncated: false });
+    }
+    return { ok: true, epoch: d.epoch, left: d.left, mode: t.mode, client: t.client, port: t.port,
+      capacity: d.capacity, count: d.count, next: seq > 0 ? seq + 1 : 0,
+      http_capacity: t.mode === 'udp' ? 0 : 128, udp_capacity: t.mode === 'http' ? 0 : 128,
+      http_evicted: 0, udp_evicted: 0, udp_dequeued: t.mode === 'http' ? 0 : t.mode === 'both' ? 12 : 24,
+      udp_limited: 0, udp_dropped: 0, udp_rejected: 0, rows: rows };
+  };
   Object.keys(data).forEach(function (k) { api[k] = function () { return Promise.resolve(data[k]); }; });
   api.status = function () {
-    var status = Object.assign({}, data.status, { detail_left: detailLeft(), http_diag: httpStatus() });
+    var status = Object.assign({}, data.status, { detail_left: detailLeft(), http_diag: httpStatus(), trace_diag: traceStatus() });
     if (paged) Object.assign(status, { detail_epoch: detailLeft() ? 'demo-1' : '',
       detail_count: detailLeft() ? samples.length : 0 });
     if (status.mode === 'count') {
@@ -391,6 +441,7 @@
       mode: mode, learning: enabled && mode === 'observe' && learning });
     until = 0;
     httpUntil = 0;
+    trace = null;
     return Promise.resolve({ ok: true, message: enabled ? '已应用演示设置' : '已停止演示采集' });
   };
   api.route = function (action, config) {

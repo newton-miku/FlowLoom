@@ -1,6 +1,6 @@
 {
   "base": 14,
-  "version": 16,
+  "version": 17,
   "hosts": [
     {
       "id": 190001,
@@ -243,6 +243,64 @@
       "service": 2100,
       "domain": "mirrors.scau.edu.cn",
       "evidence": "http"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": 210001,
+      "address": "223.5.5.5",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210002,
+      "address": "223.6.6.6",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210003,
+      "address": "2400:3200::1",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210004,
+      "address": "2400:3200:baba::1",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210005,
+      "address": "8.8.8.8",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210006,
+      "address": "8.8.4.4",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210007,
+      "address": "2001:4860:4860::8888",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210008,
+      "address": "2001:4860:4860::8844",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
     }
   ]
 }

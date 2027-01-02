@@ -20,12 +20,17 @@ var api = {
   status: method('status'), observerInterfaces: method('interfaces'), interfaces: luciMethod('getNetworkDevices'),
   devices: method('devices'), catalog: method('catalog'), records: method('records'),
   rule_status: method('rule_status'), rule_update: method('rule_update', [ 'action' ]),
+  rule_upload: method('rule_upload', [ 'session', 'offset', 'size', 'data' ]),
   wan_status: method('wan_status'),
-  records_page: method('records_page', [ 'cursor', 'limit', 'scope', 'ids', 'clients', 'query' ]),
+  records_page: method('records_page', [ 'cursor', 'limit', 'scope', 'ids', 'clients', 'query', 'since', 'until' ]),
+  history: method('history', [ 'period', 'since', 'until', 'scope', 'ids', 'clients' ]),
+  visits: method('visits', [ 'period', 'since', 'until', 'scope', 'ids', 'clients', 'cursor' ]),
   settings: method('settings'), policy: method('policy'),
   configure: method('configure', [ 'enabled', 'interface', 'profile', 'mode', 'learning', 'http', 'detail_rows' ]),
   detail: method('detail', [ 'seconds' ]),
   http_diag: method('http_diag', [ 'seconds' ]), http_samples: method('http_samples'),
+  trace_diag: method('trace_diag', [ 'seconds', 'mode', 'client', 'port' ]),
+  trace_samples: method('trace_samples', [ 'epoch', 'before' ]),
   route: method('route', [ 'action', 'config' ])
 };
 

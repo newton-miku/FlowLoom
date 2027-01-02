@@ -19,6 +19,6 @@ v16 保留 [v14 和 v15 的 59 个入口](RULE_SOURCES_V14_V15.md)，新增的�
 - 仅有 IP、主机名不可见或只观察到 UDP/443 时，以上条件均无法判定归属。
   保持未识别可以避免把共享 IP 上的其他服务计入镜像站。
 
-[构建与复现](RULE_SOURCES.md#reproduce-v9-through-v16)可核对 v15 和 v16 的独立摘要。
-r19 可从内置 v14 或签名 v15 [直接更新](OPENWRT.md#optional-rule-updates)到 v16。
+[构建与复现](RULE_SOURCES.md#reproduce-v9-through-v17)可核对 v15 和 v16 的独立摘要。
+当前版本的[更新和恢复步骤](OPENWRT.md#optional-rule-updates)也适用于已安装 v16 的设备。
 恢复内置会切回 v14，并暂停自动更新。

@@ -25,6 +25,8 @@ contract = json.loads((ROOT / "tests/contract.json").read_text(encoding="utf-8")
 assert contract["rpc_object"] == "flowloom"
 assert contract["detail_seconds"] == {"min": 0, "max": 604800}
 assert contract["http_diag_seconds"] == [0, 300] and contract["http_samples_max_rows"] == 64
+assert contract["trace_diag_seconds"] == [0, 60] and contract["trace_samples_max_rows"] == 16
+assert contract["trace_capacity_per_protocol"] == [32, 64, 128]
 assert contract["records_page_max_rows"] == 64 and contract["records_max_rows"] == 256
 assert contract["detail_rows"] == ["auto"] + [str(2 ** n) for n in range(8, 15)]
 
@@ -51,7 +53,8 @@ write = acl["luci-app-flowloom"]["write"]["ubus"]["flowloom"]
 assert set(read) == set(contract["read"]), (read, contract["read"])
 assert set(write) == set(contract["write"]), (write, contract["write"])
 assert set(read) == {"status", "catalog", "rule_status", "wan_status"} and set(read).isdisjoint(write)
-assert {"http_diag", "http_samples"} <= set(write)
+assert {"history", "visits", "http_diag", "http_samples", "trace_diag", "trace_samples"} <= set(write)
+assert "rule_upload" in write and contract["rule_upload_params"] == ["session", "offset", "size", "data"]
 
 for file_name, texts in {
     "app.js": ["require baseclass", "baseclass.extend", "render.js", "mwrtMenu", "rerender"],

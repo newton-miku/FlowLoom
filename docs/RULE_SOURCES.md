@@ -38,11 +38,12 @@ conditions or feature files from OAF or iKuai were imported.
 | Built-in v14 | 323 | 1,469 | 1,118 | 66 | 1,535 | 107,071 |
 | Signed update v15 | 323 | 1,509 | 1,138 | 66 | 1,575 | 108,404 |
 | Signed update v16 | 323 | 1,513 | 1,140 | 66 | 1,579 | 108,530 |
+| Signed update v17 | 323 | 1,513 | 1,140 | 74 | 1,587 | 108,786 |
 
 One hostname can have separate clauses for TLS SNI, HTTP Host, exact
-matches and strict subdomains. Total clauses include the 66 DNS endpoints.
+matches and strict subdomains. Totals include every DNS endpoint in each image.
 
-### Evidence for v10 through v16
+### Evidence for v10 through v17
 
 v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
 v9, including the 131 names previously offered as a separate update.
@@ -79,6 +80,12 @@ entries](RULE_SOURCES_V16.md) to service 2100. Rules 200001–200004 match
 exact TLS/443 SNI and HTTP/80 Host values. All 61 entries keep address
 learning disabled. Core r19 supplies the required service catalogue. See
 the [upgrade and restore guide](OPENWRT.md#optional-rule-updates).
+
+Signed v17 keeps every v16 condition and adds [eight exact TCP/443
+endpoints](RULE_SOURCES_V17.md) for Alibaba Cloud and Google Public DNS.
+Rule IDs 210001–210008 identify the provider only. The r20 daemon can
+use them when a hostname is unavailable. An endpoint cannot establish
+whether a DNS request occurred. It does not enable address learning.
 
 ### Evidence for v8 and v9
 
@@ -180,14 +187,14 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v9 through v16
+## Reproduce v9 through v17
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
 The checked-in service catalogue rebuilds the v14 built-in image. The update
-checker reconstructs the earlier images through v15 from release ID ranges.
-It builds v16 from the [reviewed update](../engine/rules/update.json), checks
+checker reconstructs the earlier images through v16 from release ID ranges.
+It builds v17 from the [reviewed update](../engine/rules/update.json), checks
 historical hashes and verifies that all earlier conditions survive. Pass
-`--stable` to compare the staged v16 image and manifest. The daemon checks
+`--stable` to compare the staged v17 image and manifest. The daemon checks
 catalogue compatibility separately.
 
 ```sh
@@ -197,21 +204,21 @@ make -C app all
 python3 -B -S engine/tests/catalog_test.py
 python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v14.flr
 cmp engine/build/services.flr .local/services-v14.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v16.json --flr .local/services-v16.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v17.json --flr .local/services-v17.flr
 python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
-for before in 14 15; do
-  ./app/flowloomd --check-rules .local/services-v16.flr --compatible-with ".local/v$before.flr"
+for before in 14 15 16; do
+  ./app/flowloomd --check-rules .local/services-v17.flr --compatible-with ".local/v$before.flr"
 done
 for before in 10 11 12; do
   ./app/flowloomd --check-rules .local/v13.flr --compatible-with ".local/v$before.flr"
 done
-for v in v9 v10 v11 v12 v13 v15 services-v16; do
+for v in v9 v10 v11 v12 v13 v15 v16 services-v17; do
   python3 -B -S app/tests/catalog_replay.py ./app/flowloomd ".local/$v.flr" ".local/$v.json"
 done
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
 ```
 
-The first SHA-256 digest is a historical reference. The remaining eight
+The first SHA-256 digest is a historical reference. The remaining nine
 correspond to the files built above. Replay without file arguments uses v14.
 
 ```text
@@ -223,12 +230,14 @@ c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  v9.flr
 1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161  v13.flr
 d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08  services-v14.flr
 a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46  v15.flr
-7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52  services-v16.flr
+7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52  v16.flr
+b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6  services-v17.flr
 ```
 
 For publisher authentication, install `usign` and run
 `python3 tools/publish_rules.py --verify --daemon ./app/flowloomd` against the
-pinned public key. The router receives a complete FLR image. The additive JSON
+pinned public key. This also checks that `rulesets/stable/flowloom.flb`
+contains the original manifest, signature and complete FLR in order. The additive JSON
 stays on the build host. Replay checks expected decisions for synthetic
 examples. Measuring accuracy requires independently labelled traffic.
 
@@ -241,12 +250,13 @@ anonymous UDP grouping and opt-in private hostname list.
 
 ```sh
 python3 -I -B tools/coverage_report.py --input .local/flowloom-records.ndjson \
-  --baseline .local/v15.json --candidate .local/services-v16.json \
+  --baseline .local/v15.json --candidate .local/v16.json \
   --output .local/coverage-comparison.md
 ```
 
 Only TCP records with usable hostname evidence can change ownership in
-this replay. Other records keep their observed results. The cumulative
+this replay. Other records keep their observed results. The v17 endpoint
+additions require a daemon replay, as shown above. The cumulative
 `engine/rules/update.json` needs expansion with `update_rules.py` before use.
 
 ### v11 to v12 performance check
@@ -323,13 +333,15 @@ v12 and v13 each span 26. During a v11 to v13 update the
 204 KiB of virtual address space for the two images combined. We did
 not measure resident memory on a router.
 
-### v14 through v16 image sizes
+### v14 through v17 image sizes
 
 The v14 image adds 2,374 bytes over v13. The v15 image adds 1,333 bytes
-over v14 and v16 adds 126 bytes over v15. With 4 KiB Linux pages, each
-image spans 27 read-only pages (108 KiB). A hot reload from v14 or v15
-to v16 briefly maps both images (216 KiB). This estimate covers the FLR
-mappings alone. It cannot predict daemon RSS or hardware forwarding throughput.
+over v14 and v16 adds 126 bytes over v15. Each additional v17 endpoint
+uses 28 bytes plus one 4-byte rule reference, or 256 bytes in total.
+With 4 KiB Linux pages, each image spans 27 read-only pages (108 KiB).
+A hot reload from v14, v15 or v16 to v17 briefly maps both images (216 KiB).
+This estimate covers the FLR mappings alone. It cannot predict daemon RSS
+or hardware forwarding throughput.
 
 ## Earlier additions
 

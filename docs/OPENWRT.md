@@ -128,6 +128,12 @@ UDP/3478 and UDP/41641. Only a signature code leaves the kernel alongside
 the ordinary UDP metadata and counters. DNS question names, DNS answers
 and raw UDP payloads stay out of these events.
 
+In **应用识别 → 采集与隐私**, administrators can explicitly open a
+[five-minute HTTP summary or one-minute client trace](HTTP_DIAGNOSTICS.md).
+The client trace can run [UDP diagnostics](UDP_DIAGNOSTICS.md) independently
+of HTTP. Its temporary packet sockets are separate from ordinary events.
+Both windows start off and leave ordinary recording and forwarding unchanged.
+
 In **应用识别 → 规则与诊断** the protocol panel includes tentative port
 hints. They cannot classify an application or create a routing lease.
 The UDP Tailscale path requires a matching signature and catalogue entry
@@ -239,17 +245,63 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [signed v16 update](RULE_SOURCES.md#reviewed-revisions) is a complete
-FLR image. Upgrade `flowloom-core` to r19 first. Its built-in v14 includes
-all v13 rules and adds the education-network mirror service. A v10–v13
-installation has 322 services and keeps its current rules when offered
-the 323-service v16 catalogue. Core r19 can hot-load v16 directly from
-v14 or v15 while retaining counters. Choose **恢复内置** to return to v14
-offline.
+The [signed v17 update](RULE_SOURCES.md#reviewed-revisions) is a complete
+FLR image. A v10–v13 installation has 322 services and keeps its current
+rules when offered the 323-service v17 catalogue. Core r19 accepts the new
+image. Upgrade to r20 to use its [eight TCP/443 endpoints](RULE_SOURCES_V17.md).
+Both cores ship v14 and can hot-load v17 directly from v14, v15 or v16
+while retaining counters. Choose **恢复内置** to return to v14 offline.
+The updater remembers the highest accepted revision. After v17 is applied
+it can reinstall v17 or a newer update, but it will reject a stale v16 feed.
+
 A valid older external image superseded by the new built-in
 image remains stored but inactive. The status page shows the built-in
 selection and retains the last job result. Damaged or invalid slots still
 report an error.
+
+### Upload a signed ruleset offline
+
+On a connected computer, download [flowloom.flb](../rulesets/stable/flowloom.flb)
+as a binary file. On a router with the r20 core and LuCI package, open
+**应用识别 → 规则与诊断 → 手动上传** as an administrator. Older updaters omit
+`upload_supported` in `rule_status` and LuCI hides these controls.
+
+1. Click **选择规则包**, select the complete `.flb` file, then click
+   **上传并预检**. The router verifies the signed manifest, FLR length,
+   SHA-256, service and rule counts, revision and core compatibility in RAM.
+   It keeps the current rules active throughout this check.
+2. Check the preview against the expected release. For v17 the complete
+   bundle is 109,036 bytes and the FLR image is 108,786 bytes with 323
+   services and 1,587 rules. The preview's rule digest covers the FLR image.
+3. Click **确认安装** within five minutes. The updater verifies the package
+   again, writes the inactive slot and follows the activation and rollback
+   procedure below. Check the result and active version. Upload again if the
+   preview expires, another rule task takes its place or installation fails.
+
+Offline updates use the pinned public key and the same revision floor as
+network updates. Uploading the active revision is rejected. A restored v14
+installation can reinstall its highest accepted external revision if the
+digest matches. Uploading never fetches files, changes automatic updates or
+overwrites the last network check. It works without `curl` or CA certificates.
+Allow RAM for the bundle and its unpacked image (up to about 2 MiB plus
+metadata) in `/var/run/flowloom`. A new upload can also have a partial
+bundle there. Expired previews cannot be installed and are discarded on the
+next rule task or reboot.
+
+The write-only RPC method `rule_upload(session, offset, size, data)` takes
+a fresh 32-character lowercase hexadecimal session ID and byte offsets from
+zero. `size` is the complete bundle length (maximum 1,049,344 bytes). Send
+8,192-byte blocks in order, with a shorter final block as needed, encoded
+as lowercase hexadecimal. Require `ok=true` and advance to `next` after
+each call. The last block returns `submitted=true` and starts the precheck.
+Poll `rule_status` until `busy=false`, `action=upload` and `result=success`.
+Verify `upload.session`, `version`, `services`, `count`, `bytes` and `sha256`
+inside the preview. `upload.expires_at` is the router's Unix timestamp and
+`upload.left` is the remaining lifetime in seconds. After confirmation, send
+`rule_upload(session, size, size, "")` and poll for `action=install` and its
+final result. The installation consumes that preview.
+
+### Network and automatic updates
 
 For network updates, install `curl` with HTTPS support and `ca-bundle` on
 the router. Check its clock and the runtime commands below. BusyBox applets
@@ -301,7 +353,10 @@ are mandatory. Redirects, malformed metadata, invalid signatures, incompatible
 catalogues, lower revisions, and conflicting hashes for the same accepted
 revision are rejected. Restoring the built-in rules retains the version floor.
 
-Allow up to 1 MiB of temporary image storage plus metadata in RAM and two
+### Activation and rollback
+
+Allow up to 1 MiB of temporary image storage plus metadata in RAM for a
+network download, or the offline upload space described above. Allow two
 1 MiB slots plus replacement space under `/etc/flowloom/rules`. The updater
 stages a verified image in the inactive slot and atomically replaces
 `/var/run/flowloom/active.flr`. For a running daemon, it issues SIGHUP to
@@ -330,9 +385,16 @@ python3 tools/publish_rules.py --verify
 Each revision must increase beyond the built-in version and every previous
 published version. Preserve the service IDs, names, categories and learning
 flags. Ship a new core package when changing the service catalogue. Publish
-the new SHA-256-named image, manifest and detached signature together under
-`rulesets/stable/`. Retain previous images for clients seeing a cached
-manifest. Ship key changes in the trusted core package.
+the SHA-256-named image, manifest, detached signature and `flowloom.flb`
+together under `rulesets/stable/`. Retain previous images for clients seeing
+a cached manifest. Ship key changes in the trusted core package.
+
+The publisher builds one offline upload file from the exact bytes of the
+one-line manifest, the two-line usign signature (all lines terminated by LF)
+and the complete FLR. `--verify` checks the bundle byte for byte as well as
+the signed release. To add the file to an existing signed release, run
+`python3 tools/publish_rules.py --bundle-only` with the same verification
+inputs. This does not need the private key or change the signed revision.
 
 ## Install the optional policy package
 

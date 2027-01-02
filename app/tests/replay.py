@@ -161,7 +161,6 @@ def check_protocols(binary, state):
         ("tcp", 53, 160, b"", "budget"),
         ("tcp", 53, 100, b"", "midstream"),
         ("tcp", 53, 36, b"x", "midstream"),
-        ("tcp", 443, 36, b"", "midstream"),
         ("tcp", 853, 32, b"", "endpoint"),
         ("tcp", 853, 36, b"", "endpoint"),
         ("tcp", 853, 40, b"", "truncated"),
@@ -181,6 +180,7 @@ def check_protocols(binary, state):
     ]
     # A matching transport and port alone cannot identify the provider.
     unlisted_cases = [
+        ("tcp", 443, 36, b"", "midstream"),
         ("tcp", 53, 32, b"", "midstream"),
         ("tcp", 53, 36, b"", "midstream"),
         ("tcp", 853, 32, b"", "midstream"),

@@ -82,6 +82,24 @@ EOF
 chmod 700 "$work/bin/usign"
 make -C "$ROOT/app" all
 python3 -B "$ROOT/tools/publish_rules.py" --verify --usign "$work/bin/usign"
+# A fresh test key exercises the publishing path without release credentials.
+# The resulting bundle is valid only under the temporary public key.
+usign -G -s "$work/key" -p "$work/key.pub" -c "FlowLoom test key"
+publish_test() {
+    python3 -B "$ROOT/tools/publish_rules.py" --output "$work/stage" --public "$work/key.pub" "$@"
+}
+release="$ROOT/rulesets/stable"
+image=$(awk '{print $6}' "$release/manifest").flr
+publish_test --secret "$work/key" "$release/$image"
+cat "$work/stage/manifest" "$work/stage/manifest.sig" "$work/stage/$image" >"$work/expected.flb"
+cmp "$work/expected.flb" "$work/stage/flowloom.flb"
+printf 'x' >>"$work/stage/flowloom.flb"
+if publish_test --verify; then echo "Trailing bundle data accepted" >&2; exit 1; fi
+publish_test --bundle-only
+cmp "$work/expected.flb" "$work/stage/flowloom.flb"
+cp "$release/manifest.sig" "$work/stage/manifest.sig"
+if publish_test --bundle-only; then echo "Untrusted signature repacked" >&2; exit 1; fi
+cmp "$work/expected.flb" "$work/stage/flowloom.flb"
 python3 -B -S "$ROOT/engine/tools/update_rules.py" --flr "$work/latest.flr" --json "$work/latest.json"
 sum=$(sha256sum <"$work/latest.flr")
 cmp "$ROOT/rulesets/stable/${sum%% *}.flr" "$work/latest.flr"

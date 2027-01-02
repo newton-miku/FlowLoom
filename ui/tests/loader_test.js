@@ -96,7 +96,10 @@ async function main() {
   assert.deepEqual([...declared.keys()].sort(), methods.sort());
   for (const method of methods) {
     const params = { configure: contract.configure_params, records_page: contract.records_page_params,
-      route: ['action', 'config'], detail: ['seconds'], http_diag: ['seconds'], rule_update: ['action'] };
+      history: contract.history_params, visits: contract.visits_params,
+      rule_upload: contract.rule_upload_params,
+      route: ['action', 'config'], detail: ['seconds'], http_diag: ['seconds'],
+      trace_diag: contract.trace_diag_params, trace_samples: contract.trace_samples_params, rule_update: ['action'] };
     assert.deepEqual(declared.get(method), params[method] || [], method);
   }
   assert.equal(declared.get('getNetworkDevices').length, 0);

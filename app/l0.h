@@ -124,8 +124,11 @@ static void clear_page_snapshot(struct page_view *view)
     memset(view, 0, sizeof(*view));
 }
 
+#include "history.h"
+
 static void clear_detail(struct state *s)
 {
+    history_clear(s);
     for (unsigned i = 0; i < PAGE_VIEWS; ++i) clear_page_snapshot(&s->pages[i]);
     wipe(s->hours, sizeof(s->hours));
     s->hour_last = 0;
@@ -157,6 +160,7 @@ static int start_detail(struct state *s, u64 seconds)
         s->rows = calloc(n, sizeof(*s->rows));
         if (!s->rows) continue;
         s->detail_capacity = n;
+        history_start(s, info);
         if (n < plan || n < s->detail_requested) s->detail_error = "reduced";
         s->detail_end = s->now + seconds;
         s->next_memory_check = s->now + 30;

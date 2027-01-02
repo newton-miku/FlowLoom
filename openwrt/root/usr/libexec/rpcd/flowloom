@@ -17,6 +17,11 @@ CORE_INIT=${FLOWLOOM_CORE_INIT:-/etc/init.d/flowloom}
 CORE_BIN=${FLOWLOOM_CORE_BIN:-/usr/sbin/flowloomd}
 WAN_BIN=${FLOWLOOM_WAN_BIN:-/usr/sbin/flowloom-wan}
 UPDATER=${FLOWLOOM_RULES_BIN:-/usr/libexec/flowloom/rules}
+UPLOAD_PART="$RUNDIR/rules-rpc-upload.part"
+UPLOAD_META="$RUNDIR/rules-rpc-upload.meta"
+UPLOAD_LOCK="$RUNDIR/rules-rpc-upload.lock"
+UPLOAD_MAX=1049344
+UPLOAD_CHUNK=8192
 NL='
 '
 tmp=
@@ -52,7 +57,7 @@ fail() {
 
 list() {
     # rpcd infers the ubus signature from each example value's JSON type.
-    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"http_diag":{"seconds":0},"http_samples":{},"route":{"action":"","config":""},"wan_status":{},"rule_status":{},"rule_update":{"action":""}}'
+    printf '%s\n' '{"status":{},"records":{},"records_page":{"cursor":"","limit":0,"scope":"","ids":"","clients":"","query":"","since":0,"until":0},"history":{"period":"","since":0,"until":0,"scope":"","ids":"","clients":""},"visits":{"period":"","since":0,"until":0,"scope":"","ids":"","clients":"","cursor":""},"devices":{},"interfaces":{},"policy":{},"settings":{},"catalog":{},"configure":{"enabled":false,"interface":"","profile":"","mode":"","learning":false,"http":false,"detail_rows":""},"detail":{"seconds":0},"http_diag":{"seconds":0},"http_samples":{},"trace_diag":{"seconds":0,"mode":"","client":"","port":0},"trace_samples":{"epoch":"","before":0},"route":{"action":"","config":""},"wan_status":{},"rule_status":{},"rule_update":{"action":""},"rule_upload":{"session":"","offset":0,"size":0,"data":""}}'
 }
 
 read_request() {
@@ -411,17 +416,25 @@ http_diag() {
     esac
 }
 
-http_window() {
-    local fields prefix left
-    http_ready && [ -r "$STATE" ] || return 1
-    fields=$(jsonfilter -t '@.online' -t '@.http_diag.available' -t '@.http_diag.left' -t '@.http_diag.epoch' \
-        -e '@.online' -e '@.http_diag.available' -e '@.http_diag.left' -e '@.http_diag.epoch' \
+diag_window() {
+    local fields prefix left name limit
+    name=$1
+    limit=300
+    if [ "$name" = trace_diag ]; then
+        detail_ready && [ "$saved_mode" = observe ] || return 1
+        limit=60
+    else
+        http_ready || return 1
+    fi
+    [ -r "$STATE" ] || return 1
+    fields=$(jsonfilter -t '@.online' -t "@.$name.available" -t "@.$name.left" -t "@.$name.epoch" \
+        -e '@.online' -e "@.$name.available" -e "@.$name.left" -e "@.$name.epoch" \
         <"$STATE" 2>/dev/null && printf .) || return 1
     prefix="boolean${NL}boolean${NL}int${NL}string${NL}true${NL}true${NL}"
     case "$fields" in "$prefix"*"$NL".) fields=${fields#"$prefix"} ;; *) return 1 ;; esac
     left=${fields%%"$NL"*}
     case "$left" in ''|0|*[!0-9]*) return 1 ;; esac
-    [ "${#left}" -le 3 ] && [ "$left" -le 300 ] || return 1
+    [ "${#left}" -le 3 ] && [ "$left" -le "$limit" ] || return 1
     epoch=${fields#*"$NL"}
     epoch=${epoch%"$NL".}
     case "$epoch" in ''|*[!A-Za-z0-9_.:-]*) return 1 ;; esac
@@ -431,7 +444,7 @@ http_window() {
 http_samples() {
     local epoch before reply fields
     [ "$(command -v printf)" = printf ] || page_error unavailable
-    http_window || page_error expired
+    diag_window http_diag || page_error expired
     before=$epoch
     reply=$("$CORE_BIN" --http-diag read --state-dir "$RUNDIR" </dev/null 2>/dev/null) ||
         page_error unavailable
@@ -439,7 +452,128 @@ http_samples() {
     fields=$(printf '%s' "$reply" | jsonfilter -t '@.ok' -t '@.epoch' -t '@.rows' \
         -e '@.ok' -e '@.epoch' 2>/dev/null && printf .) || page_error expired
     [ "$fields" = "boolean${NL}string${NL}array${NL}true${NL}$before${NL}." ] || page_error expired
-    http_window && [ "$epoch" = "$before" ] || page_error expired
+    diag_window http_diag && [ "$epoch" = "$before" ] || page_error expired
+    printf '%s\n' "$reply"
+}
+
+# Short, independent, single-address diagnostics. Keep the client filter and
+# all sample text off process command lines. The daemon repeats these checks.
+trace_filter() {
+    awk -v page="${1:-0}" '
+    function v4(ip,tail,   a,i) {
+        if (split(ip,a,/[.]/)!=4) return 0
+        for (i=1;i<=4;i++)
+            if (a[i]!~/^[0-9]+$/ || a[i]~/^0./ || length(a[i])>3 || a[i]+0>255) return 0
+        return tail || (a[1]+0>0 && a[1]+0<224)
+    }
+    function client(s,   x,n,i,a,l,r) {
+        if (length(s)>45 || s~/[^0-9a-fA-F:.]/) return 0
+        if (!index(s,":")) return v4(s,0)
+        if (s~/^:[^:]|:::|[^:]:$/ || tolower(s)~/^ff[0-9a-f][0-9a-f]:/) return 0
+        if (index(s,".")) {
+            x=s; sub(/^.*:/,"",x)
+            if (!v4(x,1)) return 0
+            s=substr(s,1,length(s)-length(x)) (x=="0.0.0.0" ? "0:0" : "1:1")
+        }
+        if (s!~/[1-9a-fA-F]/) return 0
+        i=index(s,"::")
+        if (i) {
+            l=substr(s,1,i-1); r=substr(s,i+2)
+            if (index(r,"::")) return 0
+            s=l (l!="" && r!="" ? ":" : "") r
+        }
+        n=split(s,a,":")
+        if (i ? n>=8 : n!=8) return 0
+        for (i=1;i<=n;i++) if (a[i]!~/^[0-9a-fA-F]+$/ || length(a[i])>4) return 0
+        return 1
+    }
+    NR>3 && $0!~/^[0-9]+$/ { exit 1 }
+    { f[NR]=$0 }
+    END {
+        mode=f[1]; p=f[3]
+        if (NR!=(page ? 15 : 3) || mode!~/^(http|udp|both)$/ || !client(f[2]) ||
+            p!~/^[0-9]+$/ || length(p)>5 || p+0>65535) exit 1
+        if (p+0 && (mode=="http" || (p+0<1024 && p!=53 && p!=123) ||
+            p~/^(1194|4433|4500|5349|8443|8853|41641|51820)$/)) exit 1
+        if (page && (f[4]<1 || f[4]>60 || f[5]!=f[8]+f[9] || f[6]>f[5] ||
+            f[7]>2147483647 || f[8]!~/^(0|32|64|128)$/ || f[9]!~/^(0|32|64|128)$/ ||
+            (mode=="udp")!=(f[8]==0) || (mode=="http")!=(f[9]==0))) exit 1
+    }'
+}
+
+trace_diag() {
+    local reply mode client port
+    page_request=yes
+    read_request
+    param seconds int
+    case "$value" in
+        0) reply=$("$CORE_BIN" --trace-diag stop --state-dir "$RUNDIR" </dev/null 2>/dev/null) ||
+               page_error unavailable ;;
+        60)
+            [ "$(command -v printf)" = printf ] || page_error unavailable
+            param mode string; mode=$value
+            param client string; client=$value
+            param port int; port=$value
+            printf '%s\n' "$mode" "$client" "$port" | trace_filter || page_error invalid
+            detail_ready && [ "$saved_mode" = observe ] || page_error unavailable
+            case "$mode:$saved_http" in udp:*|*:1|*:true) ;; *) page_error unavailable ;; esac
+            reply=$(printf '%s\n' "$mode" "$client" "$port" |
+                "$CORE_BIN" --trace-diag start --state-dir "$RUNDIR" 2>/dev/null) || page_error unavailable ;;
+        *) page_error invalid ;;
+    esac
+    case "$reply" in
+        '{"ok":true}'|'{"ok":false,"error":"active"}'|'{"ok":false,"error":"memory"}'|\
+        '{"ok":false,"error":"invalid"}'|'{"ok":false,"error":"udp_unavailable"}')
+            printf '%s\n' "$reply" ;;
+        *) page_error unavailable ;;
+    esac
+}
+
+trace_samples() {
+    local epoch lease cursor before fields prefix reply mode
+    [ "$(command -v printf)" = printf ] || page_error unavailable
+    page_request=yes
+    read_request
+    param epoch string ''; cursor=$value
+    param before int 0; before=$value
+    case "$cursor:$before" in
+        :0) set -- ;;
+        *)
+            case "$cursor" in ''|*[!0-9-]*|-*|*-|*-*-*) page_error invalid ;; *-*) ;; *) page_error invalid ;; esac
+            case "$before" in ''|0*|*[!0-9]*) page_error invalid ;; esac
+            [ "${#cursor}" -le 39 ] && [ "${#before}" -le 10 ] &&
+                [ "$before" -le 2147483647 ] || page_error invalid
+            set -- "$cursor" "$before" ;;
+    esac
+    diag_window trace_diag || page_error expired
+    lease=$epoch
+    [ -z "$cursor" ] || [ "$cursor" = "$lease" ] || page_error stale
+    reply=$("$CORE_BIN" --trace-diag read "$@" --state-dir "$RUNDIR" </dev/null 2>/dev/null) ||
+        page_error unavailable
+    [ -n "$reply" ] && [ "${#reply}" -le 65536 ] || page_error unavailable
+    case "$reply" in
+        '{"ok":false,"error":"stale"}'|'{"ok":false,"error":"invalid"}'|'{"ok":false,"error":"expired"}')
+            printf '%s\n' "$reply"; return ;;
+        '{"ok":false,'*) page_error unavailable ;;
+    esac
+    # Validate the typed response envelope before returning the private page.
+    # The UI separately validates every projected field and its filter scope.
+    fields=$(printf '%s' "$reply" | jsonfilter -t '@.ok' -t '@.epoch' -t '@.rows' \
+        -t '@.mode' -t '@.client' -t '@.port' -t '@.left' -t '@.capacity' -t '@.count' \
+        -t '@.next' -t '@.http_capacity' -t '@.udp_capacity' -t '@.http_evicted' -t '@.udp_evicted' \
+        -t '@.udp_dequeued' -t '@.udp_rejected' -t '@.udp_limited' -t '@.udp_dropped' \
+        -e '@.ok' -e '@.epoch' -e '@.mode' -e '@.client' -e '@.port' -e '@.left' -e '@.capacity' \
+        -e '@.count' -e '@.next' -e '@.http_capacity' -e '@.udp_capacity' -e '@.http_evicted' \
+        -e '@.udp_evicted' -e '@.udp_dequeued' -e '@.udp_rejected' -e '@.udp_limited' \
+        -e '@.udp_dropped' 2>/dev/null && printf .) || page_error expired
+    prefix="boolean${NL}string${NL}array${NL}string${NL}string${NL}"
+    prefix="${prefix}int${NL}int${NL}int${NL}int${NL}int${NL}int${NL}int${NL}int${NL}int${NL}"
+    prefix="${prefix}int${NL}int${NL}int${NL}int${NL}true${NL}$lease${NL}"
+    case "$fields" in "$prefix"*"$NL".) fields=${fields#"$prefix"}; fields=${fields%"$NL".} ;; *) page_error expired ;; esac
+    mode=${fields%%"$NL"*}
+    printf '%s\n' "$fields" | trace_filter 1 || page_error expired
+    diag_window trace_diag && [ "$epoch" = "$lease" ] || page_error expired
+    case "$mode:$saved_http" in udp:*|*:1|*:true) ;; *) page_error expired ;; esac
     printf '%s\n' "$reply"
 }
 
@@ -468,8 +602,76 @@ records_available() {
     [ ! -f "$RUNDIR/detail.request" ] && [ ! -f "$RUNDIR/detail.processing" ]
 }
 
+record_filters() {
+    case "$scope" in all|known|unknown) ;; *) page_error invalid ;; esac
+    case "$ids" in *[!0-9,]*|,*|*,|*,,*|0*|*,0*) page_error invalid ;; esac
+    [ "${#ids}" -le 4096 ] || page_error invalid
+    case "$clients" in *[!0-9a-fA-F:.,@]*|,*|*,|*,,*) page_error invalid ;; esac
+    [ "${#clients}" -le 6144 ] || page_error invalid
+    case "$since:$until" in 0:0) return ;; *[!0-9:]*) page_error invalid ;; esac
+    [ "${#since}" -le 10 ] && [ "${#until}" -le 10 ] &&
+        [ "$since" -gt 0 ] && [ "$until" -le 2147483647 ] &&
+        [ "$since" -lt "$until" ] && [ $((until - since)) -le 604800 ] || page_error invalid
+}
+
+history_call() {
+    local period since until scope ids clients epoch before page fields prefix command cursor
+    command=$1
+    [ "$(command -v printf)" = printf ] || page_error unavailable
+    page_request=yes
+    read_request
+    fields=$(printf '%s' "$PARAMS" | jsonfilter \
+        -t '@.period' -t '@.since' -t '@.until' -t '@.scope' -t '@.ids' -t '@.clients' \
+        -e '@.period' -e '@.since' -e '@.until' -e '@.scope' -e '@.ids' -e '@.clients' \
+        2>/dev/null && printf .) || page_error invalid
+    prefix="string${NL}int${NL}int${NL}string${NL}string${NL}string${NL}"
+    case "$fields" in "$prefix"*"$NL".) fields=${fields#"$prefix"} ;; *) page_error invalid ;; esac
+    period=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    since=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    until=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    scope=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    ids=${fields%%"$NL"*}; fields=${fields#*"$NL"}
+    clients=${fields%"$NL".}
+    record_filters
+    case "$period" in
+        today|24h|7d) [ "$since:$until" = 0:0 ] || page_error invalid ;;
+        hours) [ "$since" != 0 ] && [ $((since % 3600 + until % 3600)) -eq 0 ] || page_error invalid ;;
+        *) page_error invalid ;;
+    esac
+    records_available page || page_error expired
+    before=$epoch
+    set -- "$period" "$since" "$until" "$scope" "$ids" "$clients"
+    if [ "$command" = --visits ]; then
+        param cursor string; cursor=$value
+        case "$cursor" in *[!A-Za-z0-9_.:-]*) page_error invalid ;; esac
+        [ "${#cursor}" -le 160 ] || page_error invalid
+        set -- "$@" "$cursor"
+    fi
+    page=$(printf '%s\n' "$@" |
+        "$CORE_BIN" "$command" --state-dir "$RUNDIR" 2>/dev/null) || page_error unavailable
+    [ -n "$page" ] && [ "${#page}" -le 65536 ] || page_error unavailable
+    # Scope echoes prevent a mismatched daemon or stale snapshot from
+    # substituting an unfiltered result. The browser also checks every row.
+    prefix="boolean${NL}string${NL}string${NL}string${NL}string${NL}string${NL}array${NL}"
+    if [ "$command" = --visits ]; then
+        set -- -t '@.gap' -t '@.next'
+        prefix="${prefix}boolean${NL}string${NL}"
+    else
+        set -- -t '@.services' -t '@.total'
+        prefix="${prefix}array${NL}object${NL}"
+    fi
+    fields=$(printf '%s' "$page" | jsonfilter \
+        -t '@.ok' -t '@.epoch' -t '@.period' -t '@.scope' -t '@.ids' -t '@.clients' \
+        -t '@.rows' "$@" -e '@.ok' -e '@.epoch' \
+        -e '@.period' -e '@.scope' -e '@.ids' -e '@.clients' 2>/dev/null && printf .) || page_error expired
+    [ "$fields" = "${prefix}true${NL}$before${NL}$period${NL}$scope${NL}$ids${NL}$clients${NL}." ] ||
+        page_error expired
+    records_available page && [ "$epoch" = "$before" ] || page_error expired
+    printf '%s\n' "$page"
+}
+
 records_page() {
-    local cursor limit scope ids clients query epoch before page fields prefix
+    local cursor limit scope ids clients query epoch before page fields prefix since until
     # BusyBox ash provides printf. Never expose request data in external argv.
     [ "$(command -v printf)" = printf ] || page_error unavailable
     page_request=yes
@@ -493,21 +695,93 @@ records_page() {
     [ "${#cursor}" -le 160 ] || page_error invalid
     case "$limit" in ''|0|*[!0-9]*) page_error invalid ;; esac
     [ "${#limit}" -le 2 ] && [ "$limit" -le 64 ] || page_error invalid
-    case "$scope" in all|known|unknown) ;; *) page_error invalid ;; esac
-    case "$ids" in *[!0-9,]*|,*|*,|*,,*|0*|*,0*) page_error invalid ;; esac
-    [ "${#ids}" -le 4096 ] || page_error invalid
-    case "$clients" in *[!0-9a-fA-F:.,@]*|,*|*,|*,,*) page_error invalid ;; esac
-    [ "${#clients}" -le 6144 ] || page_error invalid
+    param since int 0; since=$value
+    param until int 0; until=$value
+    record_filters
     [ "${#query}" -le 256 ] || page_error invalid
     records_available page || page_error expired
     before=$epoch
     # The daemon checks the live lease, cursor and IP literals. Recheck on
     # return in case a concurrent stop, restart or new lease raced this read.
-    page=$(printf '%s\n' "$cursor" "$limit" "$scope" "$ids" "$clients" "$query" |
+    set -- "$cursor" "$limit" "$scope" "$ids" "$clients" "$query"
+    if [ "$since" != 0 ]; then set -- "$@" "$since" "$until"; fi
+    page=$(printf '%s\n' "$@" |
         "$CORE_BIN" --records-page --state-dir "$RUNDIR" 2>/dev/null) || page_error unavailable
     [ -n "$page" ] && [ "${#page}" -le 65536 ] || page_error unavailable
     records_available page && [ "$epoch" = "$before" ] || page_error expired
     printf '%s\n' "$page"
+}
+
+rule_upload() {
+    local session offset size data end encoded action result now old_session old_size expires rest
+    page_request=yes
+    [ "$(command -v printf)" = printf ] && [ -x "$UPDATER" ] || page_error unavailable
+    read_request
+    [ "${#PARAMS}" -le 18432 ] || page_error invalid
+    param session string; session=$value
+    param offset int; offset=$value
+    param size int; size=$value
+    param data string; data=$value
+    case "$session" in *[!0-9a-f]*) page_error invalid ;; esac
+    case "$size:$offset" in *[!0-9:]*|0*|*:0?*|*:|:*) page_error invalid ;; esac
+    [ "${#session}" = 32 ] && [ "${#size}" -le 7 ] && [ "${#offset}" -le 7 ] &&
+        [ "$size" -ge 64 ] && [ "$size" -le "$UPLOAD_MAX" ] && [ "$offset" -le "$size" ] ||
+        page_error invalid
+    # The last data block requests verification. Only the distinct, empty
+    # request at exactly size may confirm a still-live, matching preview.
+    end=$((offset + UPLOAD_CHUNK))
+    if [ "$end" -gt "$size" ]; then end=$size; fi
+    [ "${#data}" -eq $(((end - offset) * 2)) ] || page_error invalid
+    case "$data" in *[!0-9a-f]*) page_error invalid ;; esac
+
+    [ ! -L "$RUNDIR" ] && mkdir -p "$RUNDIR" && command -v flock >/dev/null &&
+        [ ! -L "$UPLOAD_LOCK" ] || page_error unavailable
+    exec 9>>"$UPLOAD_LOCK"
+    flock -n 9 || page_error busy
+    now=$(date +%s)
+    if [ "$offset" = 0 ]; then
+        if [ ! -L "$UPLOAD_META" ] && [ -f "$UPLOAD_META" ] &&
+            read -r old_session old_size expires rest <"$UPLOAD_META" &&
+            [ "$old_session" = "$session" ]; then page_error invalid; fi
+        rm -f "$UPLOAD_PART" "$UPLOAD_META" || page_error unavailable
+        : >"$UPLOAD_PART" || page_error unavailable
+        printf '%s %s %s\n' "$session" "$size" "$((now + 300))" >"$UPLOAD_META" || page_error unavailable
+    elif [ "$offset" != "$size" ]; then
+        [ ! -L "$UPLOAD_META" ] && [ -f "$UPLOAD_META" ] &&
+            read -r old_session old_size expires rest <"$UPLOAD_META" && [ -z "$rest" ] &&
+            [ "$old_session" = "$session" ] && [ "$old_size" = "$size" ] &&
+            [ "$expires" -gt "$now" ] && [ "$expires" -le "$((now + 300))" ] &&
+            [ ! -L "$UPLOAD_PART" ] && [ -f "$UPLOAD_PART" ] &&
+            [ "$(wc -c <"$UPLOAD_PART")" -eq "$offset" ] || page_error invalid
+    fi
+    if [ "$offset" = "$size" ]; then
+        action=install
+    else
+        # Only generated octal escapes reach the shell builtin. Neither the
+        # caller's data nor decoded NUL bytes pass through external argv.
+        encoded=$(printf '%s\n' "$data" | awk '
+            BEGIN { digits="0123456789abcdef" }
+            { for (i=1; i<=length($0); i+=2) {
+                hi=index(digits,substr($0,i,1))-1
+                lo=index(digits,substr($0,i+1,1))-1
+                printf "\\0%03o", hi*16+lo
+            } }') || page_error unavailable
+        printf '%b' "$encoded" >>"$UPLOAD_PART" &&
+            [ "$(wc -c <"$UPLOAD_PART")" -eq "$end" ] || page_error unavailable
+        if [ "$end" -lt "$size" ]; then
+            printf '{"ok":true,"next":%s,"submitted":false}\n' "$end"
+            return
+        fi
+        action=upload
+    fi
+    # The updater takes its own job lock before moving the part or checking
+    # the preview. Keep the receive lock until the submission is complete.
+    result=$("$UPDATER" "$action" "$session" "$size" </dev/null) || page_error unavailable
+    case "$result" in
+        '{"ok":true,'*|'{"ok":true}') printf '{"ok":true,"next":%s,"submitted":true}\n' "$size" ;;
+        '{"ok":false,'*) printf '%s\n' "$result" ;;
+        *) page_error unavailable ;;
+    esac
 }
 
 call() {
@@ -515,6 +789,8 @@ call() {
         status) [ -r "$STATE" ] && cat "$STATE" || printf '{"online":false,"version":"0.1.0","mode":"offline","age":null}\n' ;;
         records) [ -r "$RECORDS" ] && records_available && cat "$RECORDS" || printf '{"rows":[],"evicted":0}\n' ;;
         records_page) records_page ;;
+        history) history_call --history ;;
+        visits) history_call --visits ;;
         devices) [ -x "$DEVICES" ] && "$DEVICES" || printf '{"devices":[]}\n' ;;
         interfaces) interfaces ;;
         wan_status)
@@ -527,6 +803,7 @@ call() {
             case "$value" in check|apply|restore|auto_on|auto_off) ;; *) fail "无效规则操作" ;; esac
             [ -x "$UPDATER" ] || fail "请先升级识别核心"
             "$UPDATER" "$value" ;;
+        rule_upload) rule_upload ;;
         catalog)
             # Only advertise complete local packs. The UI never probes vendor URLs.
             icons=${FLOWLOOM_ICON_ROOT:-/www/luci-static/resources/mwbehav}
@@ -548,6 +825,8 @@ call() {
         detail) read_request; detail_call ;;
         http_diag) http_diag ;;
         http_samples) http_samples ;;
+        trace_diag) trace_diag ;;
+        trace_samples) trace_samples ;;
         route) read_request; route_call ;;
         *) fail "unknown method" ;;
     esac

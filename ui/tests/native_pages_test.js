@@ -59,13 +59,21 @@ for (const name of names) {
 }
 
 assert.deepEqual(calls.map(x => x.method),
-  ['status', 'interfaces', 'getNetworkDevices', 'devices', 'catalog', 'rule_status', 'rule_update', 'wan_status',
-    'records', 'records_page', 'settings', 'policy', 'configure', 'detail', 'http_diag', 'http_samples', 'route']);
+  ['status', 'interfaces', 'getNetworkDevices', 'devices', 'catalog', 'rule_status', 'rule_update', 'rule_upload', 'wan_status',
+    'records', 'records_page', 'history', 'visits', 'settings', 'policy', 'configure', 'detail', 'http_diag', 'http_samples',
+    'trace_diag', 'trace_samples', 'route']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'trace_diag').params), ['seconds', 'mode', 'client', 'port']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'trace_samples').params), ['epoch', 'before']);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'http_diag').params), ['seconds']);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'http_samples').params), []);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'rule_update').params), ['action']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'rule_upload').params), ['session', 'offset', 'size', 'data']);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'records_page').params),
-  ['cursor', 'limit', 'scope', 'ids', 'clients', 'query']);
+  ['cursor', 'limit', 'scope', 'ids', 'clients', 'query', 'since', 'until']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'history').params),
+  ['period', 'since', 'until', 'scope', 'ids', 'clients']);
+assert.deepEqual(Array.from(calls.find(call => call.method === 'visits').params),
+  ['period', 'since', 'until', 'scope', 'ids', 'clients', 'cursor']);
 assert.deepEqual(Array.from(calls.find(call => call.method === 'configure').params),
   ['enabled', 'interface', 'profile', 'mode', 'learning', 'http', 'detail_rows']);
 console.log('Native LuCI page factory and six view entry points passed');

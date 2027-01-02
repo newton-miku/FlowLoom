@@ -169,12 +169,14 @@ struct state {
     struct sample *samples;
     struct tally *services, total;
     u64 unknown_up, unknown_down;
+    u64 fragments_absent, fragments_mismatched, fragments_endpoint;
     struct rate_history rates;
     struct device devices[MAX_DEVICES];
     struct reason reasons[MAX_REASON];
     struct tally gaps[GAP_COUNT];
     struct tally protocols[PROTOCOL_COUNT];
     struct detail *rows;
+    struct history *history;
     unsigned detail_capacity, detail_requested;
     u64 next_memory_check, replay_seconds;
     int detail_dirty, detail_paging;
@@ -188,6 +190,7 @@ struct state {
     struct lease leases[MAX_LEASES];
 #ifndef _WIN32
     struct http_diag *diag;
+    struct trace_diag *trace;
 #endif
     char path[9][PATH_MAX];
 };
@@ -341,6 +344,17 @@ static int read_restore(struct state *s, FILE *in)
         struct detail discard = {0};
         if (!restore_row(line, i < keep ? &s->rows[keep - 1u - i] : &discard, s->observe)) return 0;
     }
+    /* Snapshots have no per-hour deltas, nor the original start time.
+     * Only their L0 coverage metadata can be carried across the restart. */
+    struct history *h = s->history;
+    for (unsigned i = 0; h && i < keep; ++i) {
+        u64 stamp = s->rows[i].last;
+        if (!stamp || stamp > (u64)now) continue;
+        if (!h->restore_min || stamp < h->restore_min) h->restore_min = stamp;
+        if (stamp >= h->detail_end) h->detail_end = stamp + 1u;
+        h->started[i] = stamp;
+        h->restored = keep;
+    }
     return fgetc(in) == EOF && !ferror(in);
 }
 
@@ -459,18 +473,39 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (flags & (FL_LIMIT | FL_EXHAUSTED)) return "budget";
     if (flags & FL_LOST) return "truncated";
     if (flags & (FL_MIDSTREAM | FL_NO_COPY)) {
-        /* A midstream connection may close before the first meter scan.
-         * Only a listed TCP DNS endpoint can identify the provider in this
-         * case. Reject all other flags and any trace of a partial sample. */
-        if (k->proto == 6 && (k->port == 53 || k->port == 853) &&
+        /* An exact endpoint can identify a service even if its connection
+         * started before observation. Reject mixed flags or partial samples. */
+        if (k->proto == 6 && (k->port == 53 || k->port == 443 || k->port == 853) &&
             (flags & ~FL_CLOSED) == FL_MIDSTREAM &&
-            !e->value[E_ISSUED] && !f->ordinal &&
+            !e->value[E_ISSUED] && !f->ordinal && !f->slot &&
             fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
             return NULL;
         *gap = flags & FL_MIDSTREAM ? MIDSTREAM : SEQ_UNVERIFIED;
         return "no_evidence";
     }
-    if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) return "missing_fragment";
+    unsigned sample = flags & ~FL_CLOSED;
+    int tls = k->proto == 6 && (k->port == 443 || k->port == 853);
+    if (f->ordinal != ((1u << e->value[E_ISSUED]) - 1u)) {
+        /* An issued prefix can be lost after the kernel reserves its
+         * ordinal. Record this separately even on a successful endpoint
+         * match. Never ignore a partial or conflicting handshake. */
+        if (!f->ordinal && !f->slot) {
+            ++s->fragments_absent;
+            if (tls && sample == (FL_SAMPLE | FL_ACKED) &&
+                fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT) {
+                ++s->fragments_endpoint;
+                return NULL;
+            }
+        } else ++s->fragments_mismatched;
+        return "missing_fragment";
+    }
+    /* Never short-circuit a pending handshake. Check the exact TLS endpoint
+     * only on final, with no issued data and no contradictory signal. Keep
+     * the normal 443 gap for unlisted addresses, including on older FLRs. */
+    if (tls && k->port == 443 && !f->slot && !f->ordinal &&
+        (!sample || sample == FL_SAMPLE || sample == (FL_SAMPLE | FL_ACKED)) &&
+        fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
+        return NULL;
     if (k->proto != 6 || (!e->value[E_ISSUED] && k->port == 853) || (k->port != 443 && k->port != 853 && k->port != 80)) {
         if (e->value[E_ISSUED]) return "unsupported";
         if (e->udp_kind == FL_STUN_TAILSCALE_BINDING || e->udp_kind == FL_TAILSCALE_DISCO) {
@@ -515,7 +550,7 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (rc < 0) return "malformed";
     /* The TLS parser reserves no_evidence for a complete ClientHello
      * without SNI. Never override a name, ECH or parser failure by IP. */
-    if (k->port == 853 && rc == FL_UNKNOWN && !strcmp(r->reason, "no_evidence")) {
+    if (tls && rc == FL_UNKNOWN && !r->host[0] && !strcmp(r->reason, "no_evidence")) {
         if (fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
             return NULL;
         *gap = NO_HOST;
@@ -579,6 +614,9 @@ static unsigned service_index(const struct state *s, unsigned id)
     return 0;
 }
 #ifndef _WIN32
+static void clear_trace(struct state *s);
+static void trace_status(FILE *out, const struct state *s);
+static void trace_http(struct state *s, const struct flow *f, const struct fl_result *result);
 static void clear_http_diag(struct state *s);
 static void http_diag_status(FILE *out, const struct state *s);
 static void capture_http(struct state *s, const struct flow *f, const struct fl_result *r);
@@ -613,8 +651,11 @@ static void finalize(struct state *s, struct flow *f, const struct ev_event *e)
         }
     }
 #ifndef _WIN32
-    if (s->diag && f->key.port == 80 && f->slot && result.host[0] &&
-        !strcmp(result.evidence, "http_host")) capture_http(s, f, &result);
+    if ((s->diag || s->trace) && f->key.port == 80 && f->slot && result.host[0] &&
+        !strcmp(result.evidence, "http_host")) {
+        if (s->diag) capture_http(s, f, &result);
+        if (s->trace) trace_http(s, f, &result);
+    }
 #endif
     release_sample(s, f);
     f->gap_index = gap < GAP_COUNT ? (unsigned char)(gap + 1u) : 0;
@@ -677,6 +718,7 @@ static void ingest(struct state *s, const char *buf, size_t len)
         if (s->healthy && s->health[E_PID] != e.value[E_PID]) {
 #ifndef _WIN32
             clear_http_diag(s);
+            clear_trace(s);
 #endif
             memset(s->leases, 0, sizeof(s->leases));
             for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
@@ -723,6 +765,7 @@ static void ingest(struct state *s, const char *buf, size_t len)
         time_t wall = time(NULL);
         u64 stamp = wall > 0 ? (u64)wall : 0;
         record_hour(s, stamp, f->service != 0, first, up, down);
+        history_record(s->history, f, stamp, first, up, down);
         if (f->record > s->last_record || s->last_record - f->record >= s->detail_capacity) return;
         struct detail *d = &s->rows[row_slot(s, f->record)];
         if (d->cookie == f->cookie && d->born == f->born &&
@@ -730,6 +773,14 @@ static void ingest(struct state *s, const char *buf, size_t len)
             d->up = f->up;
             d->down = f->down;
             d->last = stamp;
+            struct history *h = s->history;
+            if (h && stamp) {
+                if (first) {
+                    h->started[row_slot(s, f->record)] = stamp;
+                    visit_record(h, f, d, stamp);
+                }
+                h->detail_end = stamp + 1u;
+            }
             /* Only a fresh request checks this revision. Existing cursors
              * use the frozen view identified by its own serial. */
             ++s->detail_revision;
@@ -842,8 +893,10 @@ static void status(FILE *out, const struct state *s)
             remaining(s), BOOL(s->learning && s->observe), BOOL(s->policy),
             s->rules.version, s->rules.rule_count, s->rules_generation, s->reload_error);
     rates(out, s);
+    history_status(out, s);
 #ifndef _WIN32
     http_diag_status(out, s);
+    trace_status(out, s);
 #endif
     fprintf(out, "\"detail_capacity\":%u,\"detail_count\":%u,\"detail_paging\":%s,"
                  "\"detail_epoch\":\"%s\",\"detail_error\":\"%s\",",
@@ -854,11 +907,13 @@ static void status(FILE *out, const struct state *s)
                  "\"unknown_up_bytes\":\"%llu\",\"unknown_down_bytes\":\"%llu\","
                  "\"packets\":\"%llu\",\"flows\":%llu,\"known\":%llu,\"unknown\":%llu,"
                  "\"dropped\":%llu,\"evicted\":%llu,\"rejected\":%llu,"
-                 "\"orphaned\":%llu,\"sample_full\":%llu},\"health\":{",
+                 "\"orphaned\":%llu,\"sample_full\":%llu,\"fragments_absent\":%llu,"
+                 "\"fragments_mismatched\":%llu,\"fragments_endpoint\":%llu},\"health\":{",
             s->healthy ? h[E_UP] : s->total.up, s->healthy ? h[E_DOWN] : s->total.down,
             s->total.up, s->total.down, s->unknown_up, s->unknown_down,
             h[E_PACKETS], s->total.flows, s->known, s->total.flows - s->known,
-            add(h[E_DROPPED], s->rejected), s->evicted, s->rejected, s->orphaned, s->busy);
+            add(h[E_DROPPED], s->rejected), s->evicted, s->rejected, s->orphaned, s->busy,
+            s->fragments_absent, s->fragments_mismatched, s->fragments_endpoint);
     for (unsigned i = E_TABLE_FULL; i < E_DNS_WINDOW; ++i)
         fprintf(out, "%s\"%s\":%llu", i == E_TABLE_FULL ? "" : ",", ev_field_names[i], h[i]);
     int dns = s->observe && h[E_DNS_WINDOW] == FL_DNS_WINDOW_MS;
@@ -1028,6 +1083,7 @@ static void reload_rules(struct state *s)
 }
 
 #include "http_diag.h"
+#include "trace_diag.h"
 #include "records_page.h"
 
 static void clients(FILE *out, const struct state *s)
@@ -1084,6 +1140,7 @@ static int tick(struct state *s)
     if (s->rows) {
         time_t wall = time(NULL);
         if (wall > 0) advance_hour(s, (u64)wall / 3600u);
+        history_tick(s->history, wall > 0 ? (u64)wall : 0);
     }
     for (unsigned i = 0; s->samples && i < s->profile->samples; ++i) {
         unsigned owner = s->samples[i].owner;
@@ -1146,12 +1203,21 @@ static int serve(struct state *s)
     /* A peer can connect before its datagram is readable. Never block the
      * event socket for a reader and never allocate per-connection pages. */
     enum { SLOTS = 6 };
-    struct pollfd wait[SLOTS] = {{fd, POLLIN, 0}, {pages, POLLIN, 0}};
+    struct pollfd wait[SLOTS + FL_INTERFACES] = {{fd, POLLIN, 0}, {pages, POLLIN, 0}};
     u64 expires[SLOTS] = {0};
     for (unsigned i = 2; i < SLOTS; ++i) wait[i].fd = -1;
     char line[MAX_LINE + 1];
     while (ok && !stopping) {
-        int rc = poll(wait, SLOTS, 200);
+        /* Wait on selected packet sockets only while below the UDP budget.
+         * An exhausted queue cannot cause a busy loop. */
+        unsigned udp = 0;
+        if (s->trace && s->trace->udp.capacity &&
+            udp_trace_polling(&s->trace->sampler, monotonic_ns())) {
+            udp = s->trace->sampler.count;
+            for (unsigned i = 0; i < udp; ++i)
+                wait[SLOTS+i] = (struct pollfd){s->trace->sampler.lan[i].fd, POLLIN, 0};
+        }
+        int rc = poll(wait, SLOTS + udp, 200);
         if (rc < 0 && errno == EINTR) continue;
         if (rc < 0 || ((wait[0].revents | wait[1].revents) & (POLLERR | POLLNVAL | POLLHUP))) {
             ok = 0; break;
@@ -1162,6 +1228,7 @@ static int serve(struct state *s)
             s->now = now;
             if (!tick(s)) { ok = 0; break; }
         }
+        if (s->trace) trace_poll(s, ns, wait + SLOTS, udp);
         if (rc > 0 && (wait[0].revents & POLLIN)) {
             for (unsigned i = 0; i < 64; ++i) {
                 ssize_t n = recv(fd, line, sizeof(line), 0);
@@ -1194,6 +1261,7 @@ static int serve(struct state *s)
     stopping = 1;
     s->detail_paging = 0;
     clear_http_diag(s);
+    clear_trace(s);
     for (unsigned i = 2; i < SLOTS; ++i) if (wait[i].fd >= 0) close(wait[i].fd);
     clear_detail(s);
     unlink(s->path[6]);
@@ -1289,10 +1357,15 @@ int main(int argc, char **argv)
         return 2;
     }
 #ifndef _WIN32
+    if (argc == 4 && (!strcmp(argv[1], "--history") || !strcmp(argv[1], "--visits")) &&
+        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3], argv[1], -1, NULL);
     if (argc == 4 && !strcmp(argv[1], "--records-page") &&
-        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3], NULL);
+        !strcmp(argv[2], "--state-dir") && argv[3][0]) return page_client(argv[3], NULL, 0, NULL);
     if (argc == 5 && !strcmp(argv[1], "--http-diag") &&
-        !strcmp(argv[3], "--state-dir") && argv[4][0]) return page_client(argv[4], argv[2]);
+        !strcmp(argv[3], "--state-dir") && argv[4][0]) return page_client(argv[4], argv[2], 0, NULL);
+    if (argc >= 5 && !strcmp(argv[1], "--trace-diag") &&
+        !strcmp(argv[argc-2], "--state-dir") && argv[argc-1][0])
+        return page_client(argv[argc-1], argv[2], argc-5, argv+3);
 #endif
     struct state *s = calloc(1, sizeof(*s));
     if (!s) return 1;
@@ -1302,8 +1375,12 @@ int main(int argc, char **argv)
                 "[--interface NAME[,NAME...]] [--profile tiny|small|medium|large] [--mode observe|count] "
                 "[--learning] [--policy] [--http] [--detail-rows auto|256|512|1024|2048|4096|8192|16384]\n"
                 "read only: --l0-info | --records-page --state-dir DIR\n"
+                "           --history --state-dir DIR | --visits --state-dir DIR\n"
                 "           --check-rules FILE [--compatible-with FILE]\n"
                 "Linux only: --http-diag start|stop|read --state-dir DIR\n"
+                "            --trace-diag start [http|udp|both CLIENT_IP UDP_PORT] --state-dir DIR\n"
+                "            --trace-diag read [EPOCH BEFORE] --state-dir DIR\n"
+                "            --trace-diag stop --state-dir DIR\n"
                 "replay only: [--detail-seconds 0..604800] [--output FILE] [--status FILE]\n", argv[0]);
         free(s);
         return argc == 2 && !strcmp(argv[1], "--help") ? 0 : 2;

@@ -83,20 +83,32 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
   requests, replies and matches. They retain no question names or answers.
 - Public DNS endpoint grouping keeps `119.29.29.29:53/UDP` and `223.5.5.5:53/UDP` as separate provider records while preserving source ports in detail rows.
 
+## Offline rule updates
+
+Download the [signed FlowLoom rule bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/flowloom.flb)
+on a computer that has internet access. In LuCI r20 or later, open
+**应用识别 → 规则与诊断**, select `flowloom.flb` and upload it for verification.
+Review the verified version, service count, rule count and image SHA-256,
+then confirm installation. The router needs no internet access for this
+operation. Keep the bundle intact. Raw `.flr` images and OAF files cannot
+be installed through this form. See [update and recovery](docs/OPENWRT.md#optional-rule-updates).
+
 ## Rule coverage
 
 The built-in **v14** catalogue covers **323 services in 27 categories**.
 It contains 1,118 distinct hostnames, 1,469 host conditions and 66 public DNS
 endpoint conditions (1,535 total). It retains all v13 rules and covers 39
 [education-network mirror hosts](docs/RULE_SOURCES_V14_V15.md) over TLS/443
-and HTTP/80. HTTP sampling is optional. The signed **v16** update retains
-the 20 hosts added in v15 and adds [two more](docs/RULE_SOURCES_V16.md).
-This brings coverage to 61 mirror hosts and the full catalogue to 1,140
-distinct hostnames and 1,579 conditions.
+and HTTP/80. HTTP sampling is optional. Signed v15 adds 20 hosts and
+[v16](docs/RULE_SOURCES_V16.md) adds two more, bringing the total to 61
+mirror hosts. USTC and Tsinghua keep their existing service IDs.
 
-Upgrade the core package to r19 before applying v16. The new catalogue
-introduces a service for education-network mirrors. USTC and Tsinghua keep
-their existing service IDs. Restoring the built-in rules selects v14 offline.
+The signed **v17** update adds [eight TCP/443 endpoints](docs/RULE_SOURCES_V17.md)
+for Alibaba Cloud and Google Public DNS. It covers 1,140 distinct hostnames,
+1,513 host conditions and 74 endpoints (1,587 total conditions). Use core r20
+for TCP/443 fallback when no hostname is available. An endpoint identifies
+the provider without proving a DoH query or enabling address learning.
+Restoring the built-in rules selects v14 offline.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
@@ -104,7 +116,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v16).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v17).
 
 ## Repository layout
 

@@ -24,14 +24,16 @@ transport and port. DNS health counters do not supply hostnames.
 The optional [five-minute HTTP diagnostics](../docs/HTTP_DIAGNOSTICS.md)
 can show up to 64 first-request summaries in memory.
 
-For TCP/53 and TCP/853 a listed DNS endpoint can identify the provider
-when the observer reports `FL_MIDSTREAM` without a sample. This flag
-also covers SYN packets carrying data. A FIN or RST before the first meter
-scan preserves that match. Any other accompanying flag prevents it.
-For TCP/853 the lookup also applies to a complete ClientHello
-without SNI. The result carries `endpoint` evidence and cannot be learned.
-A hostname, ECH, invalid data, missing fragments, copy failures or
-unverified sequences prevent this fallback.
+For TCP/53, /443 and /853 a listed DNS endpoint can identify the
+provider on a midstream flow with no sample. A FIN or RST preserves that
+match. TCP/443 and /853 also allow a complete ClientHello with no SNI,
+a final with no issued prefix or a verified sampling attempt where every
+issued fragment is missing. The counters `fragments_absent`,
+`fragments_mismatched` and `fragments_endpoint` expose missing, partial
+and recovered attempts. Any observed hostname, ECH, conflicting or partial
+sample, loss flag or unverified sequence prevents IP fallback. Exact
+`endpoint` evidence cannot be learned. It identifies the service without
+confirming a specific encrypted request.
 
 Each `status.protocols` entry has an `id`, `label`, `confidence`, `flows`,
 `up_bytes` and `down_bytes`. A flow contributes at most one protocol entry.
@@ -101,7 +103,9 @@ flow table eviction, which is reported by `stats.evicted`.
 The privileged rpcd adapter calls `flowloomd --records-page --state-dir DIR`.
 The six newline-terminated stdin fields are cursor, limit, scope
 (`all`, `known`, `unknown`), service IDs as CSV, client addresses as CSV,
-and a space-separated search query. Leave optional filters empty. The
+and a space-separated search query. A seventh and eighth field can
+optionally restrict `last` to a half-open interval of Unix seconds
+`[since,until)` up to seven days long. Leave optional filters empty. The
 client filter requires `IP@ifindex` for multiple LANs and plain IP for a
 single LAN. The daemon checks the peer UID, lease and pending control files
 over the private `records.sock` AF_UNIX sequenced-packet socket. At most
@@ -126,12 +130,12 @@ lease returns `error=expired`, malformed requests return `error=invalid`
 and failed allocations return `error=unavailable`. Discard a partial export
 on error.
 
-With an empty cursor and no service or client filter, the response also
+With an empty cursor and no service, client or time filter, the response also
 includes up to 168 descending nonempty entries in `hours`. These network-wide
 totals are independent of scope and text filters. Each entry contains the
 Unix hour start in seconds, known and unknown flow counts, then four decimal
 strings for known upload, known download, unknown upload and unknown download
-byte deltas. L2 has no addresses or hostnames. It resets on stop, expiry,
+byte deltas. This anonymous series has no addresses or hostnames. It resets on stop, expiry,
 restart, backward hour changes and jumps of at least 168 hours. Restoring
 individual rows cannot reconstruct historical hourly totals.
 
@@ -181,3 +185,41 @@ The daemon atomically replaces the mapping at startup and on the next snapshot
 after new addresses appear. A write failure leaves traffic accounting running.
 The next new address triggers another attempt. Clean shutdown removes the file
 and clears the epoch. Offline replay leaves the epoch empty and skips the map.
+
+## Hourly device and service history
+
+A live detail lease also owns a sparse in-memory table keyed by hour,
+client address (plus interface on multi-LAN installations) and service.
+The first verdict increments the flow count. Subsequent cumulative meters
+contribute only new bytes in the hour they arrive, including after the
+L0 row is overwritten. The table retains up to 168 hours and 512 to 16,384
+keys according to available RAM. A full table drops the oldest complete hour.
+A full current hour still accepts updates to existing keys. A lost key,
+untracked client or missing part of the requested interval makes the result
+partial. The 128-address mapping applies across both address families.
+
+Linux `--history --state-dir DIR` reads six LF-terminated fields from stdin
+over the same owner-only control path as paging. Send period, since, until,
+scope, service ID list and client list. Send zero for both bounds with
+`today`, `24h` or `7d`. Today starts at the router's local midnight, which
+must fall on a UTC hour boundary. Rolling periods include the current hour.
+For `hours` supply a half-open interval of whole UTC hours up to seven days.
+All filters intersect. A nonmatching address or ID returns an empty result.
+The response includes byte and flow totals, hourly rows, the top 128 services
+and top 15 client addresses, with separate truncation flags for the rankings.
+`covered_from` and `covered_until` bound the collection window.
+`detail_from` and `detail_until` describe the shorter L0 window.
+
+`--visits` takes the same six fields plus an initially empty cursor. This
+independent ring holds only verified same-flow HTTP Host or TLS SNI evidence,
+including names with no matching rule. It holds at most one quarter as many
+rows as the hourly table has keys. Long names can fill the shared string pool
+earlier. Follow `next` with unchanged filters to retrieve up to 32 rows per
+call. Concurrent overwrites set `gap` and leave surviving rows readable.
+Neither history is persisted. Ending the lease, restarting the daemon or
+moving the wall clock backwards clears them. Restored L0 rows never synthesize
+hourly counters or visits.
+
+Run `make -C app test-history-bounds` on Linux for simulated UTC+8 midnight,
+clock changes and memory pressure. Run `python3 -B app/tests/history.py app/flowloomd`
+for socket, expiry, intersection and pagination checks.

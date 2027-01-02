@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Reproduce v9 through v15 and verify the cumulative v16 TLS/HTTP update."""
+"""Reproduce v9 through v16 and verify cumulative v17 DNS endpoint additions."""
 import argparse
 import hashlib
 import json
@@ -21,19 +21,24 @@ V13_SHA256 = "1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161"
 V14_SHA256 = "d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08"
 V15_SHA256 = "a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46"
 V16_SHA256 = "7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52"
+V17_SHA256 = "b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6"
+V17_ADDRESSES = {
+    2002: ("223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"),
+    2003: ("8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"),
+}
 NEW_SERVICES = set(range(1186, 1319))
 NEW_RULES = set(range(150336, 150596))
 V12_RULES = set(range(160001, 160035)) - {160020}  # Unconfirmed Workspace TURN ownership.
 V13_RULES = set(range(170001, 170019))
 
 
-def check_image(catalog, image, version, hosts, size, digest):
+def check_image(catalog, image, version, hosts, size, digest, endpoints=66):
     assert catalog["version"] == version
     count = 323 if version >= 14 else 322
-    assert len(catalog["services"]) == count and len(catalog["endpoints"]) == 66
+    assert len(catalog["services"]) == count and len(catalog["endpoints"]) == endpoints
     assert sum(len(s["rules"]) for s in catalog["services"]) == hosts
     header = struct.unpack_from("<4s15I", image)
-    assert header[:7] == (b"FLR1", 1, size, 4, count, 66, hosts)
+    assert header[:7] == (b"FLR1", 1, size, 4, count, endpoints, hosts)
     assert header[13] == version
     assert len(image) == size <= 1 << 20
     assert hashlib.sha256(image).hexdigest() == digest, f"v{version} image changed"
@@ -149,16 +154,58 @@ def check_additions(previous, current, hosts):
     return added
 
 
+def check_dns_endpoints(v16, v17, image17, endpoints):
+    pairs = [(sid, ip) for sid, group in V17_ADDRESSES.items() for ip in group]
+    expected = [dict(id=210001 + i, address=ip, protocol="tcp", port=443, service=sid)
+                for i, (sid, ip) in enumerate(pairs)]
+    assert endpoints == expected
+    assert v17 == dict(v16, version=17, endpoints=v16["endpoints"] + expected)
+    for service in v17["services"]:
+        if service["id"] in V17_ADDRESSES:
+            assert service["category"] == "DNS" and not service["learnable"]
+    patch = dict(base=16, version=17, hosts=[], endpoints=endpoints)
+    assert merge(v16, patch) == (v17, image17)
+    assert merge(v16, dict(patch, endpoints=endpoints[::-1]))[1] == image17
+    check_rejected(v16, dict(patch, endpoints=[]), "empty update")
+    check_rejected(v16, dict(patch, endpoints={}), "expected update arrays")
+    first = expected[0]
+    wrong = "unreviewed DNS address or service"
+    for change in ({"learnable": True}, {"category": "Web"}):
+        altered = [dict(s, **change) if s["id"] == 2002 else s for s in v16["services"]]
+        check_rejected(dict(v16, services=altered), patch, wrong)
+    swapped = [dict(e, address="223.5.5.6") if e["id"] == 200209 else e for e in v16["endpoints"]]
+    check_rejected(dict(v16, endpoints=swapped), patch, wrong)
+    check_rejected(dict(v16, endpoints=swapped),
+                   dict(patch, endpoints=[dict(first, address="223.5.5.6")]), wrong)
+    for rows, reason in (
+            ([dict(first, address="223.5.5.6")], wrong),
+            ([dict(first, address="223.5.5.5/32")], wrong),
+            ([dict(first, address="2400:3200::1%eth0")], wrong),
+            ([dict(first, address="2400:3200:BABA::1")], wrong),
+            ([dict(first, address="119.29.29.29", service=2001)], wrong),
+            ([dict(first, address="1.1.1.1", service=2004)], wrong),
+            ([dict(first, service=2003)], wrong),
+            ([dict(first, service=2100)], wrong),
+            ([dict(first, evidence="doh")], "expected exactly these fields: id address protocol port service"),
+            ([dict(first, protocol="udp")], "expected a TCP/443 endpoint"),
+            ([dict(first, port=8443)], "expected a TCP/443 endpoint"),
+            ([dict(first, port=443.0)], "invalid port"),
+            ([dict(first, id=200001)], "duplicate rule ID"),
+            ([dict(first, id=200209)], "duplicate rule ID"),
+            ([first, dict(first, id=210009)], "ambiguous or duplicate endpoint")):
+        check_rejected(v16, dict(patch, endpoints=rows), reason)
+
+
 def main():
     if not __debug__:
         raise SystemExit("update checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, help="compare against a staged release directory")
-    parser.add_argument("--previous-dir", type=Path, help="write v9 through v15 files for replay")
+    parser.add_argument("--previous-dir", type=Path, help="write v9 through v16 files for replay")
     args = parser.parse_args()
     v14 = read(RULES / "services.json")
     update = read(RULES / "update.json")
-    assert update["base"] == 14 and update["version"] == 16
+    assert update["base"] == 14 and update["version"] == 17
     image14 = build(v14)
     check_image(v14, image14, 14, 1469, 107071, V14_SHA256)
     base, patch = split_v14(v14)
@@ -217,7 +264,8 @@ def main():
     # Clients download a complete image. Building v16 directly from the
     # built-in catalogue must give the same bytes as upgrading v15.
     previous_hosts, new_hosts = update["hosts"][:40], update["hosts"][40:]
-    v15, image15 = merge(v14, dict(update, version=15, hosts=previous_hosts))
+    mirrors = dict(base=14, version=16, hosts=update["hosts"])
+    v15, image15 = merge(v14, dict(mirrors, version=15, hosts=previous_hosts))
     check_image(v15, image15, 15, 1509, 108404, V15_SHA256)
     check_mirrors(v14, v15, 15, {1131: 6, 1132: 7, 2100: 46})
     assert new_hosts == [
@@ -226,10 +274,15 @@ def main():
         dict(id=200003, service=2100, domain="mirrors.scau.edu.cn"),
         dict(id=200004, service=2100, domain="mirrors.scau.edu.cn", evidence="http"),
     ]
-    v16, image16 = merge(v14, update)
+    v16, image16 = merge(v14, mirrors)
     check_image(v16, image16, 16, 1513, 108530, V16_SHA256)
     check_mirrors(v15, v16, 16, {1131: 6, 1132: 7, 2100: 48})
-    assert merge(v15, dict(update, base=15, hosts=new_hosts)) == (v16, image16)
+    assert merge(v15, dict(mirrors, base=15, hosts=new_hosts)) == (v16, image16)
+    v17, image17 = merge(v14, update)
+    check_image(v17, image17, 17, 1513, 108786, V17_SHA256, endpoints=74)
+    assert merge(v15, dict(update, base=15, hosts=new_hosts)) == (v17, image17)
+    check_dns_endpoints(v16, v17, image17, update["endpoints"])
+    check_rejected(v16, update, "wrong base revision")
     check_rejected(v15, update, "wrong base revision")
     check_rejected(current, update, "wrong base revision")
     check_rejected(v14, patch, "wrong base revision")
@@ -247,18 +300,19 @@ def main():
             ([dict(http, domain="www.soulapp.cn")], "host belongs to another service")):
         check_rejected(v14, dict(update, hosts=rows), reason)
     if args.stable:
-        expected = f"FLOWLOOM-FLR1 16 108530 323 1579 {V16_SHA256}\n".encode("ascii")
+        expected = f"FLOWLOOM-FLR1 17 108786 323 1587 {V17_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
-        for digest, data in ((V15_SHA256, image15), (V16_SHA256, image16)):
+        for digest, data in ((V15_SHA256, image15), (V16_SHA256, image16), (V17_SHA256, image17)):
             assert (args.stable / f"{digest}.flr").read_bytes() == data, f"FLR mismatch: {digest}"
     if args.previous_dir:
         args.previous_dir.mkdir(parents=True, exist_ok=True)
         for catalog, data in ((v9, image9), (base, builtin), (v11, image11),
-                              (v12, image12), (current, image), (v14, image14), (v15, image15)):
+                              (v12, image12), (current, image), (v14, image14),
+                              (v15, image15), (v16, image16)):
             path = args.previous_dir / f"v{catalog['version']}"
             path.with_suffix(".flr").write_bytes(data)
             path.with_suffix(".json").write_bytes(json.dumps(catalog, ensure_ascii=False).encode())
-    print(f"v9-v15 reproduced, v16 verified, 61 mirror hosts with TLS and HTTP, {len(image16)} bytes")
+    print(f"v9-v16 reproduced, v17 verified, 61 mirror hosts, 74 DNS endpoints, {len(image17)} bytes")
 
 
 if __name__ == "__main__":

@@ -96,16 +96,72 @@
 
   // Canonical address keys also make two spellings of one IPv6 address
   // collide in the ownership index. Anonymous client IDs never qualify.
-  function addressKey(ip) {
+  function addressKey(ip, multicast = false) {
     if (typeof ip !== 'string' || !ip || ip.length > 39) return '';
     if (validIPv4(ip)) return ip !== '0.0.0.0' && +ip.split('.')[0] < 224 ? ip : '';
-    if (!/^[0-9a-f:]+$/i.test(ip) || !ip.includes(':') || /^ff[0-9a-f]{2}:/i.test(ip)) return '';
+    if (!/^[0-9a-f:]+$/i.test(ip) || !ip.includes(':') || (!multicast && /^ff[0-9a-f]{2}:/i.test(ip))) return '';
     const halves = ip.split('::').map(half => half ? half.split(':') : []);
     const fields = halves.flat();
     if (!(halves.length === 1 ? fields.length === 8 : halves.length === 2 && fields.length < 8) ||
         !fields.every(x => /^[0-9a-f]{1,4}$/i.test(x)) || !fields.some(x => parseInt(x, 16))) return '';
     if (halves.length === 2) fields.splice(halves[0].length, 0, ...Array(8 - fields.length).fill('0'));
     return fields.map(x => parseInt(x, 16).toString(16)).join(':');
+  }
+
+  // The trace filter has no wildcard address. Preserve IPv4-mapped IPv6
+  // identity even when inet_ntop chooses dotted decimal for the final bytes.
+  function traceAddress(value, destination) {
+    if (typeof value !== 'string' || !value || value.length > 45 || /[^0-9a-f:.]/i.test(value)) return '';
+    if (validIPv4(value)) return destination || !value.startsWith('0.') && addressKey(value) ? value : '';
+    if (value.includes('.')) {
+      const pos = value.lastIndexOf(':') + 1, tail = value.slice(pos);
+      if (!pos || !validIPv4(tail)) return '';
+      const b = tail.split('.').map(Number);
+      value = value.slice(0, pos) + (b[0] * 256 + b[1]).toString(16) + ':' + (b[2] * 256 + b[3]).toString(16);
+    }
+    // SSDP targets can be multicast. Only the source must be unicast.
+    return addressKey(value, !!destination);
+  }
+
+  function tracePort(mode, port) {
+    return ['http', 'udp', 'both'].includes(mode) && Number.isInteger(port) &&
+      (port === 0 || mode !== 'http' && (port === 53 || port === 123 || (port >= 1024 && port <= 65535 &&
+        ![1194, 4433, 4500, 5349, 8443, 8853, 41641, 51820].includes(port))));
+  }
+
+  function traceFilter(mode, client, port) {
+    return !!traceAddress(client) && tracePort(mode, port);
+  }
+
+  function tracePage(page, session, before) {
+    const number = n => Number.isSafeInteger(n) && n >= 0;
+    const text = (s, max) => typeof s === 'string' && s.length <= max && !/[^\x20-\x7e]/.test(s);
+    const size = (n, enabled) => enabled ? [32, 64, 128].includes(n) : n === 0;
+    if (!page || page.ok !== true || page.epoch !== session.epoch || !number(page.left) || page.left < 1 ||
+        page.left > 60 || !traceFilter(page.mode, page.client, page.port) ||
+        !size(page.http_capacity, page.mode !== 'udp') || !size(page.udp_capacity, page.mode !== 'http') ||
+        page.capacity !== page.http_capacity + page.udp_capacity || page.capacity !== session.capacity ||
+        ![page.http_evicted, page.udp_evicted, page.udp_dequeued, page.udp_rejected, page.udp_dropped,
+          page.udp_limited, page.next].every(number) ||
+        !number(page.count) || page.count > page.capacity || !Array.isArray(page.rows) ||
+        page.rows.length > 16 || page.rows.length > page.count) return false;
+    const filter = session.filter;
+    if (filter && (filter.mode !== page.mode || filter.port !== page.port ||
+        traceAddress(filter.client) !== traceAddress(page.client))) return false;
+    let prior = before || Infinity;
+    for (const r of page.rows) {
+      if (!r || !number(r.seq) || !r.seq || r.seq >= prior || !number(r.last) || r.client !== page.client ||
+          !traceAddress(r.dst, true) || !number(r.sport) || r.sport > 65535 || !number(r.port) || r.port > 65535 ||
+          !text(r.host, 253) || !text(r.summary, 95) || typeof r.detail !== 'string' || r.detail.length > 599 ||
+          /[^\x20-\x7e\n]/.test(r.detail) || typeof r.truncated !== 'boolean' || typeof r.redacted !== 'boolean') return false;
+      if (r.proto === 'tcp') {
+        if (!page.http_capacity || r.port !== 80 || r.protocol !== 'HTTP') return false;
+      } else if (r.proto !== 'udp' || !page.udp_capacity ||
+          !(page.port ? r.port === page.port : [53, 123, 1900, 3478].includes(r.port)) ||
+          !['DNS', 'STUN', 'TURN', 'NTP', 'SSDP', 'UDP JSON', 'UDP KV'].includes(r.protocol)) return false;
+      prior = r.seq;
+    }
+    return page.next === 0 || (page.rows.length === 16 && page.next === prior);
   }
 
   // A link-local IPv6 address, or the same private subnet, can appear on
@@ -172,6 +228,7 @@
   }
 
   function categoryIds(c, catalog) {
+    if (c.type === 'otherApps') return new Set((c.ids || []).map(String));
     const entries = Array.isArray(catalog && catalog.services) ? catalog.services : [];
     const categories = new Set(c.categories || [c.category]);
     return new Set(entries.filter(item => item && known(item) &&
@@ -192,6 +249,17 @@
       ids = c.type === 'service' ? String(c.id) : Array.from(categoryIds(c, catalog)).sort().join(',');
       if (!/^[1-9]\d*(,[1-9]\d*)*$/.test(ids) || ids.length > 4096) throw Error('应用编号列表不可用');
     }
+    if (c.drill) {
+      const sub = pageFilters('all', '', c.drill, catalog);
+      if (sub[2] || sub[0] === 'all' || (scope !== 'all' && sub[0] !== scope))
+        throw Error('应用筛选范围已失效');
+      if (scope === 'known') {
+        const original = new Set(ids.split(','));
+        ids = sub[1].split(',').filter(id => original.has(id)).join(',');
+        if (!ids) throw Error('该应用不属于所选类别');
+      } else ids = sub[1];
+      scope = sub[0];
+    }
     const query = String(search || '').trim().replace(/\s+/g, ' ');
     let octets = 0;
     for (const char of query) {
@@ -201,17 +269,25 @@
     }
     if (/[\x00-\x1f\x7f]/.test(query) || octets > 256)
       throw Error('关键词需在 256 字节以内，且不含控制字符。');
-    return [scope, ids, clients, query];
+    if (c.range && !historyRange(c.range[0], c.range[1])) throw Error('时间范围已失效');
+    return [scope, ids, clients, query].concat(c.range || []);
   }
 
   function detailRows(rows, context, catalog) {
-    const list = Array.isArray(rows) ? rows : [], c = context || {};
+    let list = Array.isArray(rows) ? rows : [];
+    const c = context || {};
+    if (c.range) {
+      if (!historyRange(c.range[0], c.range[1])) return [];
+      list = list.filter(row => row && Number.isSafeInteger(row.last) &&
+        row.last >= c.range[0] && row.last < c.range[1]);
+    }
+    if (c.drill) list = detailRows(list, c.drill, catalog);
     if (c.type === 'device')
       return list.filter(row => row && c.addresses &&
         c.addresses.has(scopedKey(addressKey(row.client), row.ifindex)));
     if (c.type === 'service')
       return list.filter(row => row && known(row) && String(row.id) === String(c.id));
-    if (c.type === 'category' || c.type === 'other') {
+    if (c.type === 'category' || c.type === 'other' || c.type === 'otherApps') {
       const ids = categoryIds(c, catalog);
       return list.filter(row => row && known(row) && ids.has(String(row.id)));
     }
@@ -312,6 +388,101 @@
       series.push({ time: row[0], known: values[2] + values[3], unknown: values[4] + values[5] });
     }
     return { totals, series };
+  }
+
+  // History is an independent, sparse hourly ledger. Validate the entire
+  // envelope before it reaches a dialog so an empty result cannot silently
+  // become an unscoped all-client query.
+  function historyCounter(value) {
+    return typeof value === 'string' && /^\d{1,20}$/.test(value) ? read(value) : null;
+  }
+  function historyStamp(value, zero) {
+    return Number.isSafeInteger(value) && value >= (zero ? 0 : 1) && value <= 8640000000000 ? value : null;
+  }
+  function historyRange(since, until) {
+    return historyStamp(since) !== null && historyStamp(until) !== null &&
+      since < until && until - since <= 604800;
+  }
+  function historyEnvelope(result, request, status) {
+    if (!result || !request || !status || result.ok !== true || !status.detail_epoch ||
+        result.epoch !== status.detail_epoch || result.period !== request.period ||
+        result.scope !== request.scope || result.ids !== request.ids || result.clients !== request.clients ||
+        !historyRange(result.since, result.until) || result.since % 3600 || result.until % 3600 ||
+        typeof result.partial !== 'boolean' ||
+        (request.period === '24h' && result.until - result.since !== 86400) ||
+        (request.period === '7d' && result.until - result.since !== 604800) ||
+        (request.period === 'today' && result.until - result.since > 90000) ||
+        (request.period === 'hours' && (result.since !== request.since || result.until !== request.until)) ||
+        !Number.isSafeInteger(result.capacity) || result.capacity <= 0 ||
+        !Number.isSafeInteger(result.evicted) || result.evicted < 0 || !Array.isArray(result.rows)) return false;
+    return (result.covered_from === 0 && result.covered_until === 0) ||
+      (historyStamp(result.covered_from) !== null && historyStamp(result.covered_until) !== null &&
+        result.covered_from >= result.since && result.covered_until <= result.until &&
+        result.covered_until > result.covered_from);
+  }
+  function visitsResult(result, request, status, context, catalog) {
+    if (!historyEnvelope(result, request, status) || !Number.isSafeInteger(result.total) || result.total < 0 ||
+        result.total > result.capacity || result.rows.length > Math.min(result.total, 32) ||
+        (result.next && result.rows.length !== 32) || !context || !context.range ||
+        result.since !== context.range[0] || result.until !== context.range[1] ||
+        typeof result.gap !== 'boolean' || typeof result.next !== 'string' || !/^[\w.:-]{0,160}$/.test(result.next) ||
+        detailRows(result.rows, context, catalog).length !== result.rows.length) return false;
+    let prev = null;
+    for (const row of result.rows) {
+      if (!row || typeof row.host !== 'string' || !row.host || row.host.length > 255 ||
+          !['tls_sni', 'http_host'].includes(row.evidence) || row.proto !== 'tcp' ||
+          !Number.isSafeInteger(row.id) || row.id < 0 || !addressKey(row.client) || !traceAddress(row.dst, true) ||
+          ![row.sport, row.port].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 65535) ||
+          !scopedKey(row.client, row.ifindex) || typeof row.seq !== 'string' || !/^[1-9]\d{0,19}$/.test(row.seq) ||
+          (prev && (row.seq.length > prev.length || (row.seq.length === prev.length && row.seq >= prev)))) return false;
+      prev = row.seq;
+    }
+    return true;
+  }
+  function historyResult(result, request, status) {
+    if (!historyEnvelope(result, request, status) || !['today', '24h', '7d', 'hours'].includes(result.period) ||
+        !Number.isSafeInteger(result.buckets) || result.buckets < 0 ||
+        result.buckets > result.capacity ||
+        typeof result.partial !== 'boolean' || typeof result.services_partial !== 'boolean' ||
+        typeof result.clients_partial !== 'boolean' ||
+        result.rows.length > 168 || !Array.isArray(result.services) || result.services.length > 128 ||
+        !Array.isArray(result.clients_rank) || result.clients_rank.length > 15) return false;
+    if (status && status.device_epoch && result.device_epoch &&
+        String(status.device_epoch) !== String(result.device_epoch)) return false;
+    if (result.covered_until && result.covered_until < result.covered_from) return false;
+    const group = row => row && historyCounter(row.up) !== null && historyCounter(row.down) !== null &&
+      historyCounter(row.flows) !== null && historyStamp(row.first, true) !== null &&
+      historyStamp(row.last, true) !== null && ((!row.last && !row.first) ||
+        (row.first >= result.since && row.last < result.until && row.last >= row.first));
+    if (!group(result.total) || historyStamp(result.detail_from, true) === null ||
+        historyStamp(result.detail_until, true) === null ||
+        (result.detail_until && result.detail_until < result.detail_from)) return false;
+    let previous = 0;
+    for (const row of result.rows) {
+      if (!row || !Number.isSafeInteger(row.hour) || row.hour <= 0 || row.hour % 3600 ||
+          row.hour < result.since || row.hour >= result.until || row.first < row.hour || row.last >= row.hour + 3600 ||
+          row.hour <= previous || !group(row)) return false;
+      previous = row.hour;
+    }
+    const serviceIds = new Set(), clients = new Set();
+    const requestedIds = result.ids ? new Set(result.ids.split(',').map(Number)) : null;
+    for (const row of result.services) {
+      if (!row || !Number.isSafeInteger(row.id) || row.id < 0 || !group(row) ||
+          (requestedIds && !requestedIds.has(row.id)) ||
+          (result.scope === 'unknown' && row.id !== 0) ||
+          (result.scope === 'known' && row.id === 0) || serviceIds.has(row.id)) return false;
+      serviceIds.add(row.id);
+    }
+    const allowed = result.clients ? new Set(result.clients.split(',')) : null;
+    for (const row of result.clients_rank) {
+      if (!row || typeof row.client !== 'string' || !row.client ||
+          row.client.length > 64 || !group(row)) return false;
+      const parts = row.client.split('@');
+      const key = scopedKey(addressKey(parts[0]), parts.length === 1 ? null : Number(parts[1]));
+      if (!key || parts.length > 2 || (allowed && !allowed.has(key)) || clients.has(key)) return false;
+      clients.add(key);
+    }
+    return true;
   }
 
   // Interface counters also cover packets without a final decision. An
@@ -546,9 +717,93 @@
     return result;
   }
 
+  // HTTP LuCI can lack SubtleCrypto. This fallback provides the local file
+  // fingerprint for display. The router always verifies the signed manifest.
+  function sha256Hex(bytes) {
+    bytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    const k = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    const total = Math.ceil((bytes.length + 9) / 64) * 64;
+    const padded = new Uint8Array(total), view = new DataView(padded.buffer);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    view.setUint32(total - 8, Math.floor(bytes.length / 0x20000000));
+    view.setUint32(total - 4, bytes.length * 8);
+    const rotate = (x, n) => (x >>> n) | (x << (32 - n));
+    const state = new Uint32Array([
+      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ]);
+    const w = new Uint32Array(64);
+    for (let p = 0; p < total; p += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getUint32(p + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        const sx = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3);
+        const sy = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
+        w[i] = w[i - 16] + sx + w[i - 7] + sy;
+      }
+      let [a, b, c, d, e, f, g, h] = state;
+      for (let i = 0; i < 64; i++) {
+        const s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
+        const choose = (e & f) ^ (~e & g);
+        const t1 = (h + s1 + choose + k[i] + w[i]) >>> 0;
+        const s0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22);
+        const majority = (a & b) ^ (a & c) ^ (b & c);
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + s0 + majority) >>> 0;
+      }
+      state[0] += a; state[1] += b; state[2] += c; state[3] += d;
+      state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+    }
+    return Array.from(state, x => x.toString(16).padStart(8, '0')).join('');
+  }
+
+  const ruleBundleMax = 1048576 + 256 + 512, ruleChunk = 8192;
+  // Parse only the bounded envelope and fixed FLR header. The router owns
+  // signature verification, complete FLR validation and catalogue checks.
+  function ruleBundle(data) {
+    if (!data || data.length < 64 || data.length > ruleBundleMax) return null;
+    const header = data.subarray(0, 768);
+    const end = header.indexOf(10), comment = header.indexOf(10, end + 1);
+    const sig = header.indexOf(10, comment + 1), start = sig + 1;
+    if (end < 0 || end >= 256 || comment <= end + 1 || sig <= comment + 1 ||
+        sig - end > 512 || start + 64 > data.length) return null;
+    const line = String.fromCharCode(...header.subarray(0, end));
+    const m = /^FLOWLOOM-FLR1 ([1-9]\d{0,9}) ([1-9]\d{0,6}) ([1-9]\d{0,3}) ([1-9]\d{0,6}) ([0-9a-f]{64})$/.exec(line);
+    if (!m || +m[1] > 2147483647 || +m[2] > 1048576 || +m[3] > 4096 || +m[4] > 1000000 ||
+        +m[2] !== data.length - start) return null;
+    const flr = new DataView(data.buffer, data.byteOffset + start, 64);
+    const word = at => flr.getUint32(at, true);
+    if (flr.getUint32(0) !== 0x464c5231 || word(4) !== 1 || word(8) !== +m[2] ||
+        word(16) !== +m[3] || word(20) + word(24) !== +m[4] || word(52) !== +m[1]) return null;
+    return { version: +m[1], bytes: +m[2], services: +m[3], count: +m[4], sha256: m[5] };
+  }
+
+  function rulePreview(info, upload) {
+    const p = info && info.upload;
+    return !!(upload && upload.meta && p && info.supported === true && info.upload_supported === true &&
+      info.busy === false && info.action === 'upload' && info.result === 'success' &&
+      Number.isInteger(info.version) && p.version > info.version &&
+      p.session === upload.session && /^[0-9a-f]{32}$/.test(p.session) &&
+      ['version', 'bytes', 'count', 'services', 'sha256'].every(k => p[k] === upload.meta[k]) &&
+      Number.isSafeInteger(p.expires_at) && p.expires_at > 0 &&
+      Number.isInteger(p.left) && p.left > 0 && p.left <= 300);
+  }
+
   const model = { fields, known, reason, gapLabel, protocolLabel, evidence, matchRecords, endpoints, serialize, duration,
+    ruleBundleMax, ruleChunk, ruleBundle, rulePreview, sha256Hex,
     bytes, integer, buildPolicy, policyInfo, observationLoss, repeatedUnknown, deviceAddresses, detailRows,
-    detailSizes, detailBudget, pageFilters, addressKey, bytePair, hourSummary, traffic, rates };
+    detailSizes, detailBudget, pageFilters, addressKey, bytePair, hourSummary, traffic, rates,
+    traceAddress, tracePort, traceFilter, tracePage, historyResult, visitsResult };
   if (typeof module !== 'undefined' && module.exports) module.exports = model;
   else scope.FlowLoomModel = model;
 })(typeof window === 'undefined' ? null : window);

@@ -16,6 +16,8 @@ BUILTIN = ROOT / "engine/build/services.flr"
 OUTPUT = ROOT / "rulesets/stable"
 MAX_BYTES = 1 << 20
 MAX_VERSION = 2147483647
+BUNDLE = "flowloom.flb"
+SIGNATURE = re.compile(rb"untrusted comment: [ -~]*\n[A-Za-z0-9+/]{99}=\n")
 FORMAT = re.compile(rb"FLOWLOOM-FLR1 ([1-9][0-9]{0,9}) ([1-9][0-9]{1,6}) "
                     rb"([1-9][0-9]{0,3}) ([1-9][0-9]{0,6}) ([0-9a-f]{64})\n")
 
@@ -65,13 +67,26 @@ def verify_signature(args, folder):
     return raw, int(parsed[1]), parsed[5].decode("ascii")
 
 
-def verify(args, folder):
+def verified_files(args, folder):
     signed, version, digest = verify_signature(args, folder)
+    signature = read(folder / "manifest.sig", 512)
+    require(SIGNATURE.fullmatch(signature), "Expected a two-line LF-terminated usign signature")
     require(version > metadata(args.daemon, args.builtin)["version"],
             "Release version must exceed the built-in version")
     image = folder / (digest + ".flr")
     require(manifest(args.daemon, image, args.builtin) == signed,
             "Manifest does not match the compatible image")
+    # The first three LF-terminated lines are the original signed files.
+    # The remaining bytes are exactly the FLR, including any embedded LF.
+    data = read(image, MAX_BYTES)
+    require(hashlib.sha256(data).hexdigest() == digest, "Image changed during verification")
+    return signed, signed + signature + data
+
+
+def verify(args, folder):
+    signed, bundle = verified_files(args, folder)
+    require(read(folder / BUNDLE, MAX_BYTES + 256 + 512) == bundle,
+            "Upload bundle does not match the signed release")
     return signed
 
 
@@ -86,8 +101,14 @@ def publish(args):
     out = args.output
     require(not out.is_symlink(), "Invalid output directory")
     read(args.public, 512)
-    if args.verify:
+    if args.verify or args.bundle_only:
         require(args.secret is None and args.image is None, "Verification never uses a secret or input")
+        if args.bundle_only:
+            _, data = verified_files(args, out)
+            with tempfile.TemporaryDirectory(dir=out) as temporary:
+                bundle = Path(temporary) / BUNDLE
+                write(bundle, data)
+                bundle.replace(out / BUNDLE)
         return verify(args, out)
     require(args.secret is not None and args.image is not None, "Provide --secret and IMAGE.flr")
     secret = args.secret.resolve(strict=True)
@@ -116,13 +137,15 @@ def publish(args):
         subprocess.run([args.usign, "-S", "-s", secret, "-m", stage / "manifest",
                         "-x", stage / "manifest.sig", "-c", "FlowLoom stable rules"],
                        check=True, timeout=30)
+        _, bundle = verified_files(args, stage)
+        write(stage / BUNDLE, bundle)
         verify(args, stage)
         target = out / image.name
         if target.exists():
             require(read(target, MAX_BYTES) == data, "Existing content-addressed image was modified")
         else:
             image.replace(target)
-        for name in ("manifest.sig", "manifest"):
+        for name in (BUNDLE, "manifest.sig", "manifest"):
             (stage / name).replace(out / name)
     return verify(args, out)
 
@@ -130,7 +153,10 @@ def publish(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", nargs="?", type=Path)
-    parser.add_argument("--verify", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify", action="store_true", help="check all release files, including the upload bundle")
+    modes.add_argument("--bundle-only", action="store_true",
+                       help="repack an existing verified release for offline upload without signing it again")
     parser.add_argument("--daemon", type=Path, default=ROOT / "app/flowloomd")
     parser.add_argument("--builtin", type=Path, default=BUILTIN)
     parser.add_argument("--secret", type=Path)

@@ -1,4 +1,63 @@
-# Short-lived HTTP diagnostics
+# Short-lived plaintext diagnostics
+
+The **采集与隐私** page offers two independent windows. **HTTP 诊断**
+collects a minimal five-minute summary for all observed clients. **明文诊断**
+collects a more detailed, filtered view of a single source address for
+60 seconds. Both require write access. Opening the page starts neither
+window. A status refresh reads no samples.
+
+## Single-client trace
+
+Select a device address or enter one IPv4 or IPv6 address. Select HTTP,
+UDP or both, then choose **开启 60 秒**. HTTP requires the saved HTTP Host
+setting. UDP works independently. Leaving the UDP port blank selects
+53, 123, 1900 and 3478. See [UDP diagnostics](UDP_DIAGNOSTICS.md) for
+port restrictions, supported structures, loss counters and socket costs.
+The source filter spans the selected LANs. On overlapping networks the
+same IP can identify more than one client.
+
+Choose **查看样本** to load at most 16 recent entries. Expand one entry
+to inspect its summary. Turning pages uses a sequence boundary. New writes
+can evict unseen entries while the browser keeps previously read pages
+until refresh, hide, expiry or loss of access. Choose **停止并清空** to end
+the daemon session immediately. Closing or hiding the page clears the local
+view and leaves the router timer running. A copy made with **复制本条摘要**
+can remain in clipboard history beyond expiry.
+
+The following commands demonstrate a client trace with HTTP and UDP.
+Use an address you administer. The CLI accepts the three filter fields on
+standard input to keep them out of the process argument list.
+
+~~~sh
+printf '%s\n' both 192.0.2.20 0 | flowloomd --trace-diag start --state-dir /var/run/flowloom
+flowloomd --trace-diag read --state-dir /var/run/flowloom
+flowloomd --trace-diag stop --state-dir /var/run/flowloom
+~~~
+
+LuCI uses the private methods <code>trace_diag(seconds, mode, client, port)</code>
+and <code>trace_samples(epoch, before)</code>. Start with 60 seconds and stop
+with 0. Read the first page with an empty epoch and zero cursor. For older
+entries, use the exact epoch and positive next value from the previous
+reply. The public status contains availability, lifetime, epoch, count and
+capacity only.
+
+For HTTP, only the first validated request of a new TCP/80 connection
+qualifies. The daemon projects recognized path components, selected
+header values and permitted form or JSON fields from the sampled prefix.
+Only complete, unencoded HTTP bodies with a supported type and a declared
+length of at most 512 bytes qualify for field parsing. Sensitive or unknown
+values are hidden or omitted. The display text is bounded to 599 bytes.
+It remains sensitive because hosts, addresses and some field values are
+visible. No raw body, response or encrypted session is retained or replayed.
+
+Each selected protocol gets a separate ring. With at least 64 MiB available
+each holds 128 rows. At 24 to 64 MiB each holds 64, and below 24 MiB each
+holds 32. Critical pressure blocks or ends a session. Session metadata and
+both rings together are bounded at 272 KiB before socket queues, allocator
+overhead and request processing. No trace ring or UDP socket is reserved
+when this feature is off.
+
+## Five-minute HTTP summary
 
 FlowLoom can show the first validated plaintext HTTP/1.1 request of a new
 TCP/80 connection. Use this to check whether an unclassified host serves
@@ -6,7 +65,7 @@ an API, a web page or a package download. A file extension is a hint about
 a request target. It cannot establish the content type, response status or
 application identity.
 
-## Start and stop
+### Start and stop
 
 The Linux daemon must be online in observe mode with a loaded rule image
 and HTTP observation enabled on both the daemon and observer. Starting a
@@ -28,7 +87,7 @@ An expired or stopped session returns `expired` on read. The next start
 creates a fresh session. Connections born before its start are excluded,
 including handshakes already being assembled.
 
-## What the daemon keeps
+### What the daemon keeps
 
 The last 64 matching requests share one memory ring. Reads return the newest
 first. Each row contains the Unix time of the verdict, client and destination
@@ -59,7 +118,7 @@ Encrypted HTTPS and HTTP/3 traffic, HTTP responses, requests on reused
 connections after the first one, and incomplete or conflicting samples
 produce no diagnostic rows. FlowLoom does not terminate TLS or intercept DNS.
 
-## Why only the first request?
+### Why only the first request?
 
 The [packetd HTTP/1.1 decoder](https://github.com/packetd/packetd/blob/aa14ed572c5094107b4e2d63755e89dc87cf3c42/protocol/phttp/decoder.go)
 separates header parsing from optional, size-limited response body capture.
@@ -70,7 +129,7 @@ expose private content. Decrypting HTTPS would require access to plaintext
 or session secrets beyond what the passive observer sees. The diagnostic
 session keeps only the summary and leaves encrypted traffic untouched.
 
-## Resource and access limits
+### Resource and access limits
 
 The feature starts off. Disabled operation allocates no diagnostic ring and
 adds no per-flow storage or clock reads. A session allocates one ring capped
