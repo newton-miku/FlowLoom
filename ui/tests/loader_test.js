@@ -15,6 +15,7 @@ assert.ok(release, 'Expected a numeric PKG_RELEASE in openwrt/Makefile');
 
 function harness() {
   const requested = [], removed = [], declared = new Map(), called = [];
+  let menuRenders = 0;
   const prefix = '/luci-static/resources/';
   const timers = new Set();
   let failNextModel = true;
@@ -77,17 +78,20 @@ function harness() {
     clearInterval(fn) { timers.delete(fn); }
   });
   context.window = context;
+  context.mwrtMenu = { rerender() { menuRenders++; return Promise.resolve(); } };
   function read(file) { return fs.readFileSync(path.join(resources, file), 'utf8'); }
   function loadModule(file) {
     return vm.runInContext('(function () {\n' + read(file) + '\n})()', context, { filename: file });
   }
   context.app = loadModule('flowloom/app.js');
   const view = loadModule('view/flowloom/index.js');
-  return { L, view, requested, removed, declared, called, timers };
+  return { L, view, requested, removed, declared, called, timers,
+    get menuRenders() { return menuRenders; } };
 }
 
 async function main() {
-  const { L, view, requested, removed, declared, called, timers } = harness();
+  const harnessState = harness();
+  const { L, view, requested, removed, declared, called, timers } = harnessState;
   const methods = [...contract.read, ...contract.write, 'getNetworkDevices'];
   assert.deepEqual([...declared.keys()].sort(), methods.sort());
   for (const method of methods) {
@@ -100,10 +104,12 @@ async function main() {
   assert.equal(first, view.load());
   await assert.rejects(first, /无法加载 FlowLoom 资源 model\.js/);
   assert.equal(removed.length, 1);
+  assert.equal(harnessState.menuRenders, 0, 'failed resource load must not rerender the host menu');
   assert.deepEqual(requested, ['flowloom/style.css', 'flowloom/model.js']);
   const second = view.load();
   assert.notEqual(first, second);
   await second;
+  assert.equal(harnessState.menuRenders, 1, 'successful resource load must rerender the host menu once');
   assert.equal(view.load(), second);
   assert.deepEqual(requested.slice(2), ['flowloom/style.css', 'flowloom/model.js', 'flowloom/icons.js', 'flowloom/identity.js', 'flowloom/render.js']);
 
