@@ -31,19 +31,22 @@ python3 -B -S tools/rulec.py rules/services.json build/services.flr
 python3 -B -S tests/catalog_test.py
 ```
 
-Revision **v8** contains 189 services, 953 host clauses and 66 public DNS
-endpoint records (1,019 conditions). Revision **v9** adds 131 exact TLS/443
-names to 35 of those services (1,084 host clauses and 1,150 total conditions).
-The catalogue revision is independent of the FLR1 container format.
+Revision **v10** contains 322 services, 906 distinct hostnames, 1,218
+host clauses and 66 public DNS endpoints (1,284 conditions). Revision **v11**
+adds 126 exact TLS/443 names to 83 services, for 1,032 distinct hostnames,
+1,344 host clauses and 1,410 total conditions. The catalogue revision is
+independent of the FLR1 container format.
 
-Run from `engine/` to reproduce the update and verify its staged bytes.
+From `engine/`, expand the additive JSON into a full v11 image and check the
+staged bytes against the reviewed revisions.
 
 ```sh
-python3 -B -S tools/update_rules.py --json ../.local/services-v9.json --flr ../.local/services-v9.flr
+mkdir -p ../.local
+python3 -B -S tools/update_rules.py --json ../.local/services-v11.json --flr ../.local/services-v11.flr
 python3 -B -S tests/update_test.py --stable ../rulesets/stable
 ```
 
-The [replay guide](../docs/RULE_SOURCES.md#reproduce-v8-and-v9) includes
+The [replay guide](../docs/RULE_SOURCES.md#reproduce-v10-and-v11) includes
 compatibility and authentication checks. The [TCP signature experiment](../docs/SIGNATURES.md)
 runs only in tests. The runtime library exports the parser and rule reader.
 The router maps the validated archive read-only. It needs no Python runtime.

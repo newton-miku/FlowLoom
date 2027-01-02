@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const contract = require('./contract.json');
+const { services } = require('../../engine/rules/services.json');
 const resources = path.join(__dirname, '../htdocs/luci-static/resources');
 const makefile = fs.readFileSync(path.join(__dirname, '../../openwrt/Makefile'), 'utf8');
 const release = makefile.match(/^PKG_RELEASE[ \t]*:=[ \t]*(\d+)[ \t]*\r?$/m);
@@ -64,6 +65,8 @@ function harness() {
       return () => { called.push(method);
         if (method === 'status') return { device_epoch: '1-1', devices: [{ client: 'device-001' }] };
         if (method === 'devices') return { device_epoch: '1-1', devices: [] };
+        if (method === 'catalog') return { services: services.map(({ id, name, category, learnable }) =>
+          ({ id, name, category, learnable })) };
         return {}; };
     }
   };
@@ -134,6 +137,14 @@ async function main() {
       { reason: 'turn_control', flows: 8 }
     ];
     const diagnostics = app.rules();
+    assert.equal((diagnostics.match(/class="fl-rule-row"/g) || []).length, services.length);
+    app.ruleSearch = '#' + services.at(-1).id;
+    assert.equal((app.rules().match(/class="fl-rule-row"/g) || []).length, 1);
+    app.ruleSearch = '';
+    app.state.status.services = services.map(({ id }) => ({
+      id, flows: 1, up_bytes: '1', down_bytes: '1'
+    }));
+    assert.equal((app.services().match(/class="fl-table-primary"/g) || []).length, services.length);
     assert.ok(diagnostics.includes('UDP 53') && diagnostics.includes('缺少主机名'));
     assert.match(diagnostics, /STUN Binding 请求/);
     assert.match(diagnostics, /TURN 控制请求/);

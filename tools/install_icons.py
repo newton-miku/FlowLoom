@@ -143,10 +143,14 @@ echo 'Icon pack installed'
 def remote_command(archive, count, previous=None, added=()):
     cases = []
     old_names = []
-    for name in sorted(added):
+    additions = sorted(added)
+    for name in additions:
         if not build_icons.FILENAME.fullmatch(name) or name in (previous or {}):
             raise ValueError(f"invalid new icon for {name}")
-        cases.append(f"""                {name})
+    # These literal names share a single case body. Repeating it per app
+    # would exceed the Windows command-line limit for an ordinary SSH call.
+    if additions:
+        cases.append(f"""                {'|'.join(additions)})
                     if [ -e "logos/$file" ]; then
                         echo "$hash  $file"
                     else

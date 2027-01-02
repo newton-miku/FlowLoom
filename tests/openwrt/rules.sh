@@ -26,9 +26,9 @@ cat >"$t/bin/core" <<'EOF'
 [ "$1" = --check-rules ] || exit 1
 read -r version <"$2"
 services=2
-if [ "$version" -ge 8 ]; then
+if [ "$version" -ge 10 ]; then
     services=3
-elif [ "${3:-}" = --compatible-with ] && [ "$(cat "$4")" -ge 8 ]; then
+elif [ "${3:-}" = --compatible-with ] && [ "$(cat "$4")" -ge 10 ]; then
     exit 1
 fi
 printf '{"valid":true,"version":%s,"bytes":128,"services":%s,"count":5}\n' "$version" "$services"
@@ -185,9 +185,9 @@ rmdir "$t/run/active.flr"
 task restore success
 version 2
 
-# A package upgrade can supersede a valid signed v7 slot with a v8
+# A package upgrade can supersede a valid signed v9 slot with a v10
 # catalogue containing new services. The old slot must never be activated
-# against that catalogue. A fresh v9 check still has a useful result.
+# against that catalogue. A fresh v11 check still has a useful result.
 rm "$t/offline" "$t/disabled"
 offer() {
     echo "$1" >"$t/input/image"
@@ -197,46 +197,46 @@ offer() {
     echo "FLOWLOOM-FLR1 $1 128 $2 5 $digest" >"$t/input/manifest"
     cp "$t/input/manifest" "$t/input/manifest.sig"
 }
-offer 7 2
+offer 9 2
 task apply success
-version 7
-cp "$t/store/state" "$t/v7-state"
+version 9
+cp "$t/store/state" "$t/v9-state"
 rm "$t/contacted"
-echo 8 >"$t/base/services.flr"
+echo 10 >"$t/base/services.flr"
 rules prepare
-echo '{"rules":{"version":8,"generation":1,"reload_error":""}}' >"$t/run/status.json"
-version 8
+echo '{"rules":{"version":10,"generation":1,"reload_error":""}}' >"$t/run/status.json"
+version 10
 [ "$(field source)" = builtin ] && [ "$(field updated_at)" = 0 ] || exit 1
 [ ! -e "$t/contacted" ]
 task check error
 [ "$(field message)" = '拒绝旧版规则' ]
-offer 9 3
+offer 11 3
 echo damaged >"$t/input/manifest.sig"
 task check error
 [ "$(field message)" = '清单格式或签名无效' ]
 cp "$t/input/manifest" "$t/input/manifest.sig"
 task check success
-[ "$(field available)" = true ] && [ "$(field remote_version)" = 9 ] || exit 1
+[ "$(field available)" = true ] && [ "$(field remote_version)" = 11 ] || exit 1
 [ "$(field message)" = '发现可用的新规则' ]
-cmp "$t/store/state" "$t/v7-state"
-version 8
+cmp "$t/store/state" "$t/v9-state"
+version 10
 
 # Even with an older floor, corrupt files or state remain visible as errors.
 old=$t/store/slot-a
 echo damaged >"$old/manifest.sig"
 [ "$(field result)" = error ]
 cp "$old/manifest" "$old/manifest.sig"
-echo 6 >"$old/services.flr"
+echo 8 >"$old/services.flr"
 [ "$(field result)" = error ]
-echo 7 >"$old/services.flr"
+echo 9 >"$old/services.flr"
 echo broken >"$t/store/state"
 [ "$(field result)" = error ]
-cp "$t/v7-state" "$t/store/state"
+cp "$t/v9-state" "$t/store/state"
 [ "$(field result)" = success ]
 task apply success
-version 9
+version 11
 [ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
 task restore success
-version 8
-[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "9 $digest" ]
+version 10
+[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "11 $digest" ]
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

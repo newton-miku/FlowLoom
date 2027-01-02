@@ -29,8 +29,32 @@ conditions or feature files from OAF or iKuai were imported.
 
 | FLR1 image | Services | Host clauses | Distinct hostnames | DNS endpoints | Total clauses | Bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Built-in v8 | 189 | 953 | 641 | 66 | 1,019 | 62,934 |
-| Update v9 | 189 | 1,084 | 772 | 66 | 1,150 | 77,014 |
+| Historical built-in v8 | 189 | 953 | 641 | 66 | 1,019 | 62,934 |
+| Historical update v9 | 189 | 1,084 | 772 | 66 | 1,150 | 77,014 |
+| Built-in v10 | 322 | 1,218 | 906 | 66 | 1,284 | 96,612 |
+| Signed update v11 | 322 | 1,344 | 1,032 | 66 | 1,410 | 102,204 |
+
+### Evidence for v10 and v11
+
+v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
+v9, including the 131 names previously offered as a separate update.
+It adds 133 services (IDs 1186–1318) with learning disabled. These include
+54 games and eight education services. Each new service starts with one
+exact TLS/443 hostname. The 134th new name, `www.yuanshen.com`, belongs to
+the existing Genshin Impact service (1104). No v9 conditions were removed.
+
+v11 keeps all v10 service metadata and endpoints. The [build-time additions](../engine/rules/update.json)
+supply 126 more exact TLS/443 names for 83 of those services. The
+[host review table](RULE_SOURCES_V10_V11.md) records all 260 additions
+relative to v9 and their first-party references. Rule IDs 150336–150595
+span both revisions. See the version column for the first image containing
+each name.
+
+Upgrade to the core with v10 before applying the complete, signed v11 image.
+The [upgrade and restore guide](OPENWRT.md#optional-rule-updates) explains
+how to return to v10 without network access.
+
+### Evidence for v8 and v9
 
 v8 retains v7's 843 host clauses. It adds 108 exact clauses for 58 new
 services (IDs 1128–1185, learning disabled) and two for existing services.
@@ -40,24 +64,20 @@ over HTTP/80. HTTP sampling is opt-in. The other new HTTP/80 clause covers
 23 TCP/53 and 20 TCP/853 combinations.
 
 v9 adds 131 exact TLS/443 names (IDs 150205–150335) across 35 existing
-services. Both images have identical service metadata and endpoint ownership.
-Install the core with the v8 catalogue before applying v9. Older packages
-with the 131-service catalogue require a package upgrade. See the
-[upgrade and restore guide](OPENWRT.md#optional-rule-updates).
+services. Both historical images have identical service metadata and
+endpoint ownership.
 
-### Evidence for v8 and v9
-
-The [catalogue](../engine/rules/services.json) records the v8 names and
+The current [catalogue](../engine/rules/services.json) retains the v8 names and
 matching conditions. Examples include [npmmirror](https://npmmirror.com/),
 [Syncthing](https://syncthing.net/), the [TUNA](https://mirrors.tuna.tsinghua.edu.cn/)
 and [USTC](https://mirrors.ustc.edu.cn/) mirrors, [Microsoft Update Catalog](https://www.catalog.update.microsoft.com/)
 and [Huorong](https://www.huorong.cn/). A valid certificate or an HTTP status
 can support a host check. Neither establishes which program made a request.
 
-The [v9 review list](../engine/rules/update.json) retains the exact name and
-service for each addition. The sources below are the product pages, redirects
-and linked resources used in the review. The first column gives inclusive
-rule IDs. No wildcard permission is inferred from a link.
+The [built-in catalogue](../engine/rules/services.json) retains the exact
+name and service for each v9 addition. The sources below are the product
+pages, redirects and linked resources used in the review. The first column
+gives inclusive rule IDs. No wildcard permission is inferred from a link.
 
 | Rule IDs | First-party references |
 | --- | --- |
@@ -134,36 +154,40 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v8 and v9
+## Reproduce v10 and v11
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
-These commands rebuild both images locally and compare the full v9 image
-against the staged manifest and content-addressed file.
+The checked-in service catalogue rebuilds the v10 built-in image. The update
+checker reconstructs v11 from its additive JSON, verifies the historical v9
+baseline, and checks the staged signed image when `--stable` is supplied.
 
 ```sh
+mkdir -p .local
 make -C app all
 python3 -B -S engine/tests/catalog_test.py
-python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v8.flr
-cmp engine/build/services.flr .local/services-v8.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v9.json --flr .local/services-v9.flr
+python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v10.flr
+cmp engine/build/services.flr .local/services-v10.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v11.json --flr .local/services-v11.flr
 python3 -B -S engine/tests/update_test.py --stable rulesets/stable
-./app/flowloomd --check-rules .local/services-v9.flr --compatible-with engine/build/services.flr
-python3 -B app/tests/catalog_replay.py ./app/flowloomd
-python3 -B app/tests/catalog_replay.py ./app/flowloomd .local/services-v9.flr .local/services-v9.json
+./app/flowloomd --check-rules .local/services-v11.flr --compatible-with engine/build/services.flr
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v11.flr .local/services-v11.json
 ```
 
-The SHA-256 digests below check byte-for-byte reproduction.
+The first two digests are historical references. The last two check the files built above.
 
 ```text
-54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  services-v8.flr
-c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  services-v9.flr
+54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  historical-v8.flr
+c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  historical-v9.flr
+1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8  services-v10.flr
+52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  services-v11.flr
 ```
 
 For publisher authentication, install `usign` and run
-`python3 tools/publish_rules.py --verify` against the pinned public key.
-The router receives a complete FLR image. The additive JSON stays on the
-build host. Replay checks expected decisions for synthetic examples.
-Measuring accuracy requires independently labelled traffic.
+`python3 tools/publish_rules.py --verify --daemon ./app/flowloomd` against the
+pinned public key. The router receives a complete FLR image. The additive JSON
+stays on the build host. Replay checks expected decisions for synthetic
+examples. Measuring accuracy requires independently labelled traffic.
 
 ## Earlier additions
 

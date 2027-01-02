@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 10,
   "namespace": 4,
   "services": [
     {
@@ -314,6 +314,13 @@
         {
           "id": 150112,
           "domain": "shurufa.doubao.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150205,
+          "domain": "lf-flow-web-cdn.doubao.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -3204,6 +3211,13 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150206,
+          "domain": "shop.battle.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -3752,6 +3766,20 @@
         {
           "id": 140013,
           "domain": "chat.deepseek.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150207,
+          "domain": "cdn.deepseek.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150208,
+          "domain": "fe-static.deepseek.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -4502,6 +4530,62 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150209,
+          "domain": "al.flv.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150210,
+          "domain": "al.hls.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150211,
+          "domain": "hs.flv.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150212,
+          "domain": "hs.hls.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150213,
+          "domain": "tx.flv.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150214,
+          "domain": "tx.hls.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150215,
+          "domain": "open.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150216,
+          "domain": "fileserver.cdn.huya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -5649,6 +5733,55 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150217,
+          "domain": "assets-xbxweb.xbox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150218,
+          "domain": "assets.xboxservices.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150219,
+          "domain": "cms-assets.xboxservices.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150220,
+          "domain": "gear.xbox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150221,
+          "domain": "news.xbox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150222,
+          "domain": "support.xbox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150223,
+          "domain": "xboxdesignlab.xbox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -5699,6 +5832,69 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150224,
+          "domain": "assets.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150225,
+          "domain": "my.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150226,
+          "domain": "play.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150227,
+          "domain": "support.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150228,
+          "domain": "mysupport.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150229,
+          "domain": "en-americas-support.nintendo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150230,
+          "domain": "www.nintendo.co.kr",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150231,
+          "domain": "www.nintendo.com.hk",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150232,
+          "domain": "www.nintendo.tw",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -5799,6 +5995,34 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150233,
+          "domain": "lol.lv.game.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150234,
+          "domain": "lpl.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150235,
+          "domain": "tr.lol.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150236,
+          "domain": "yz.lol.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -5878,6 +6102,13 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150592,
+          "domain": "www.yuanshen.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -5950,6 +6181,41 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150237,
+          "domain": "education.minecraft.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150238,
+          "domain": "feedback.minecraft.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150239,
+          "domain": "help.minecraft.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150240,
+          "domain": "mc.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150241,
+          "domain": "shop.minecraft.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -6008,6 +6274,13 @@
           "match": "exact",
           "evidence": "http",
           "port": 80
+        },
+        {
+          "id": 150242,
+          "domain": "valorantesports.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -6897,6 +7170,20 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150243,
+          "domain": "docs.syncthing.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150244,
+          "domain": "forum.syncthing.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -6955,6 +7242,20 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150245,
+          "domain": "mirrors4.tuna.tsinghua.edu.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150246,
+          "domain": "mirrors6.tuna.tsinghua.edu.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -6992,6 +7293,41 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150247,
+          "domain": "m.kugou.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150248,
+          "domain": "download.kugou.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150249,
+          "domain": "vip.kugou.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150250,
+          "domain": "singerimg.kugou.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150251,
+          "domain": "staticssl.kugou.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7014,6 +7350,41 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150252,
+          "domain": "m.kuwo.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150253,
+          "domain": "h5app.kuwo.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150254,
+          "domain": "h5static.kuwo.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150255,
+          "domain": "pkgdown.kuwo.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150256,
+          "domain": "vip1.kuwo.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7033,6 +7404,34 @@
         {
           "id": 113502,
           "domain": "ximalaya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150257,
+          "domain": "m.ximalaya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150258,
+          "domain": "car.ximalaya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150259,
+          "domain": "open.ximalaya.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150260,
+          "domain": "studio.ximalaya.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7065,6 +7464,20 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150261,
+          "domain": "lf-luna.qishui.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150262,
+          "domain": "lf-luna-release.qishui.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7094,6 +7507,34 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150263,
+          "domain": "m.qtfm.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150264,
+          "domain": "app.qingting.fm",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150265,
+          "domain": "open.qingting.fm",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150266,
+          "domain": "pic.qtfm.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7116,6 +7557,69 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150267,
+          "domain": "pcweb.api.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150268,
+          "domain": "pcweb2.api.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150269,
+          "domain": "pcweb3.api.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150270,
+          "domain": "player.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150271,
+          "domain": "nuc.api.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150272,
+          "domain": "img.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150273,
+          "domain": "js.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150274,
+          "domain": "web-disp.titan.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150275,
+          "domain": "web-disp2.titan.mgtv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7135,6 +7639,55 @@
         {
           "id": 113902,
           "domain": "acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150276,
+          "domain": "live.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150277,
+          "domain": "m.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150278,
+          "domain": "member.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150279,
+          "domain": "message.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150280,
+          "domain": "ali-imgs.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150281,
+          "domain": "tx-free-imgs.acfun.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150282,
+          "domain": "tx-free-imgs2.acfun.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7182,6 +7735,55 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150283,
+          "domain": "app.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150284,
+          "domain": "news.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150285,
+          "domain": "sports.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150286,
+          "domain": "time.tv.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150287,
+          "domain": "v.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150288,
+          "domain": "livechina.cctv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150289,
+          "domain": "tv.cctv.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7201,6 +7803,27 @@
         {
           "id": 114202,
           "domain": "yangshipin.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150290,
+          "domain": "m.yangshipin.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150291,
+          "domain": "s.yangshipin.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150292,
+          "domain": "sapi.yangshipin.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7245,6 +7868,48 @@
         {
           "id": 114402,
           "domain": "douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150293,
+          "domain": "m.douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150294,
+          "domain": "book.douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150295,
+          "domain": "movie.douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150296,
+          "domain": "music.douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150297,
+          "domain": "read.douban.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150298,
+          "domain": "time.douban.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7311,6 +7976,20 @@
         {
           "id": 114702,
           "domain": "vip.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150299,
+          "domain": "list.vip.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150300,
+          "domain": "fav.vip.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7439,6 +8118,41 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150301,
+          "domain": "m.zhipin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150302,
+          "domain": "app.zhipin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150303,
+          "domain": "cv.zhipin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150304,
+          "domain": "res.zhipin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150305,
+          "domain": "static.zhipin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7473,6 +8187,69 @@
         {
           "id": 115501,
           "domain": "www.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150306,
+          "domain": "app.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150307,
+          "domain": "car.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150308,
+          "domain": "club.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150309,
+          "domain": "cmsin.api.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150310,
+          "domain": "jiage.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150311,
+          "domain": "live.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150312,
+          "domain": "sou.api.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150313,
+          "domain": "sou.autohome.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150314,
+          "domain": "v.autohome.com.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7525,6 +8302,13 @@
         {
           "id": 115801,
           "domain": "weread.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150315,
+          "domain": "cdn.weread.qq.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7603,6 +8387,13 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150316,
+          "domain": "cfhd.cf.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7640,6 +8431,13 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150317,
+          "domain": "juequling.mihoyo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7652,6 +8450,27 @@
         {
           "id": 116601,
           "domain": "id5.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150318,
+          "domain": "id5.res.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150319,
+          "domain": "id5.v.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150320,
+          "domain": "id5.cbg.163.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7670,6 +8489,20 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150321,
+          "domain": "yys.res.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150322,
+          "domain": "yys.v.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7682,6 +8515,27 @@
         {
           "id": 116801,
           "domain": "party.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150323,
+          "domain": "party.res.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150324,
+          "domain": "party.v.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150325,
+          "domain": "www.eggyparty.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7707,6 +8561,41 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150326,
+          "domain": "yjwujian.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150327,
+          "domain": "m.yjwujian.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150328,
+          "domain": "yjwujian.res.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150329,
+          "domain": "yjwujian.v.netease.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150330,
+          "domain": "yjwujian.cbg.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7729,6 +8618,13 @@
           "match": "exact",
           "evidence": "tls",
           "port": 443
+        },
+        {
+          "id": 150331,
+          "domain": "www.taptap.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
         }
       ]
     },
@@ -7748,6 +8644,13 @@
         {
           "id": 117102,
           "domain": "roblox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150332,
+          "domain": "www.roblox.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -7836,6 +8739,13 @@
         {
           "id": 117502,
           "domain": "linkedin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150333,
+          "domain": "www.linkedin.cn",
           "match": "exact",
           "evidence": "tls",
           "port": 443
@@ -8056,6 +8966,2015 @@
         {
           "id": 118502,
           "domain": "down-tencent.huorong.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150334,
+          "domain": "bbs.huorong.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        },
+        {
+          "id": 150335,
+          "domain": "cdn-www.huorong.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1186,
+      "name": "Soul",
+      "category": "社交",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150336,
+          "domain": "home.soulapp.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1187,
+      "name": "探探",
+      "category": "社交",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150338,
+          "domain": "tantanapp.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1188,
+      "name": "陌陌",
+      "category": "社交",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150339,
+          "domain": "web.immomo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1189,
+      "name": "脉脉",
+      "category": "社交",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150343,
+          "domain": "maimai.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1190,
+      "name": "语雀",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150344,
+          "domain": "www.yuque.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1191,
+      "name": "石墨文档",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150346,
+          "domain": "ws.shimo.im",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1192,
+      "name": "monday.com",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150349,
+          "domain": "monday.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1193,
+      "name": "Trello",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150350,
+          "domain": "trello.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1194,
+      "name": "Asana",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150351,
+          "domain": "app.asana.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1195,
+      "name": "腾讯元宝",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150353,
+          "domain": "yuanbao.tencent.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1196,
+      "name": "ima",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150355,
+          "domain": "ima.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1197,
+      "name": "可灵AI",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150356,
+          "domain": "klingai.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1198,
+      "name": "腾讯混元",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150361,
+          "domain": "api.hunyuan.tencent.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1199,
+      "name": "百度文心助手",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150363,
+          "domain": "chat.baidu.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1200,
+      "name": "智谱清言",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150365,
+          "domain": "chatglm.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1201,
+      "name": "学信网",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150367,
+          "domain": "my.chsi.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1202,
+      "name": "研招网",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150370,
+          "domain": "yz.chsi.com.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1203,
+      "name": "中国大学MOOC",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150371,
+          "domain": "mooc.study.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1204,
+      "name": "学堂在线",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150373,
+          "domain": "www.xuetangx.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1205,
+      "name": "超星",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150376,
+          "domain": "pc.chaoxing.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1206,
+      "name": "作业帮",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150378,
+          "domain": "www.zuoyebang.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1207,
+      "name": "猿辅导",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150379,
+          "domain": "www.yuanfudao.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1208,
+      "name": "智慧树",
+      "category": "教育",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150380,
+          "domain": "smartcourse.zhihuishu.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1209,
+      "name": "前程无忧",
+      "category": "生活",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150384,
+          "domain": "jobs.51job.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1210,
+      "name": "猎聘",
+      "category": "生活",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150388,
+          "domain": "m.liepin.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1211,
+      "name": "应届生求职",
+      "category": "生活",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150390,
+          "domain": "m.yingjiesheng.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1212,
+      "name": "看准网",
+      "category": "生活",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150392,
+          "domain": "www.kanzhun.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1213,
+      "name": "CSDN",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150393,
+          "domain": "web-api.csdn.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1214,
+      "name": "博客园",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150397,
+          "domain": "www.cnblogs.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1215,
+      "name": "SegmentFault",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150399,
+          "domain": "segmentfault.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1216,
+      "name": "Codeberg",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150401,
+          "domain": "codeberg.org",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1217,
+      "name": "Postman",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150403,
+          "domain": "www.postman.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1218,
+      "name": "Vercel",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150405,
+          "domain": "vercel.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1219,
+      "name": "Netlify",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150407,
+          "domain": "app.netlify.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1220,
+      "name": "Replit",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150411,
+          "domain": "replit.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1221,
+      "name": "TeamViewer",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150414,
+          "domain": "web.teamviewer.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1222,
+      "name": "向日葵",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150417,
+          "domain": "console.sunlogin.oray.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1223,
+      "name": "ToDesk",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150419,
+          "domain": "console.todesk.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1224,
+      "name": "RustDesk",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150422,
+          "domain": "rustdesk.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1225,
+      "name": "Splashtop",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150423,
+          "domain": "www.splashtop.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1226,
+      "name": "腾讯微云",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150424,
+          "domain": "user.weiyun.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1227,
+      "name": "坚果云",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150427,
+          "domain": "workspace.jianguoyun.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1228,
+      "name": "蓝奏云",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150430,
+          "domain": "up.woozooo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1229,
+      "name": "115生活",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150432,
+          "domain": "115.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1230,
+      "name": "123云盘",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150436,
+          "domain": "www.123pan.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1231,
+      "name": "迅雷",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150438,
+          "domain": "pan.xunlei.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1232,
+      "name": "MEGA",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150444,
+          "domain": "mega.nz",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1233,
+      "name": "硅基流动",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150446,
+          "domain": "cloud.siliconflow.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1234,
+      "name": "Manus",
+      "category": "AI",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150448,
+          "domain": "api.manus.im",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1235,
+      "name": "Apifox",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150451,
+          "domain": "app.apifox.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1236,
+      "name": "ProcessOn",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150455,
+          "domain": "smart.processon.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1237,
+      "name": "boardmix",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150458,
+          "domain": "boardmix.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1238,
+      "name": "Miro",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150460,
+          "domain": "miro.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1239,
+      "name": "Linear",
+      "category": "办公",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150462,
+          "domain": "client-api.linear.app",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1240,
+      "name": "JSFiddle",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150465,
+          "domain": "mcp.jsfiddle.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1241,
+      "name": "Render",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150467,
+          "domain": "dashboard.render.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1242,
+      "name": "Railway",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150470,
+          "domain": "railway.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1243,
+      "name": "Fly.io",
+      "category": "开发者",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150471,
+          "domain": "fly.io",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1244,
+      "name": "Parsec",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150473,
+          "domain": "dash.parsec.app",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1245,
+      "name": "DWService",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150475,
+          "domain": "www.dwservice.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1246,
+      "name": "Box",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150476,
+          "domain": "cloud.app.box.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1247,
+      "name": "MediaFire",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150479,
+          "domain": "www.mediafire.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1248,
+      "name": "Sync.com",
+      "category": "存储",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150481,
+          "domain": "cp.sync.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1249,
+      "name": "酷安",
+      "category": "软件",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150483,
+          "domain": "m.coolapk.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1250,
+      "name": "明日方舟",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150488,
+          "domain": "ak.hypergryph.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1251,
+      "name": "明日方舟：终末地",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150490,
+          "domain": "endfield.gryphline.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1252,
+      "name": "鸣潮",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150492,
+          "domain": "mc.kurogames.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1253,
+      "name": "蔚蓝档案",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150494,
+          "domain": "www.bluearchive-cn.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1254,
+      "name": "冒险岛",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150496,
+          "domain": "maplestory.nexon.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1255,
+      "name": "碧蓝幻想",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150497,
+          "domain": "game.granbluefantasy.jp",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1256,
+      "name": "公主连结Re:Dive",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150498,
+          "domain": "priconne-redive.jp",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1257,
+      "name": "赛马娘",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150499,
+          "domain": "umamusume.jp",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1258,
+      "name": "碧蓝航线",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150500,
+          "domain": "blhx.biligame.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1259,
+      "name": "崩坏3",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150502,
+          "domain": "honkaiimpact3.hoyoverse.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1260,
+      "name": "未定事件簿",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150504,
+          "domain": "tot.hoyoverse.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1261,
+      "name": "魔兽世界",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150506,
+          "domain": "worldofwarcraft.blizzard.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1262,
+      "name": "暗黑破坏神IV",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150508,
+          "domain": "d4.blizzard.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1263,
+      "name": "炉石传说",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150510,
+          "domain": "hearthstone.blizzard.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1264,
+      "name": "守望先锋",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150512,
+          "domain": "overwatch.blizzard.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1265,
+      "name": "星际战甲",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150514,
+          "domain": "wf.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1266,
+      "name": "流放之路",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150517,
+          "domain": "poe.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1267,
+      "name": "无限暖暖",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150519,
+          "domain": "infinitynikki.infoldgames.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1268,
+      "name": "恋与深空",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150521,
+          "domain": "loveanddeepspace.infoldgames.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1269,
+      "name": "重返未来：1999",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150522,
+          "domain": "re1999.bluepoch.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1270,
+      "name": "少女前线2：追放",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150523,
+          "domain": "gf2.sunborngame.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1271,
+      "name": "魔灵召唤",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150525,
+          "domain": "summonerswar.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1272,
+      "name": "使命召唤",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150526,
+          "domain": "www.callofduty.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1273,
+      "name": "绝地求生",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150527,
+          "domain": "pubg.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1274,
+      "name": "宝可梦大集结",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150529,
+          "domain": "unite.pokemon.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1275,
+      "name": "Pokémon GO",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150530,
+          "domain": "pokemongo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1276,
+      "name": "Dota 2",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150532,
+          "domain": "www.dota2.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1277,
+      "name": "反恐精英",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150534,
+          "domain": "www.counter-strike.net",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1278,
+      "name": "最终幻想14",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150536,
+          "domain": "ff.web.sdo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1279,
+      "name": "失落的方舟",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150538,
+          "domain": "www.playlostark.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1280,
+      "name": "星战前夜",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150539,
+          "domain": "evepc.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1281,
+      "name": "云顶之弈",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150541,
+          "domain": "teamfighttactics.leagueoflegends.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1282,
+      "name": "Legends of Runeterra",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150542,
+          "domain": "playruneterra.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1283,
+      "name": "Monster Hunter Now",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150543,
+          "domain": "monsterhunternow.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1284,
+      "name": "命运/冠位指定",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150544,
+          "domain": "fate-go.us",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1285,
+      "name": "英雄联盟手游",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150547,
+          "domain": "lolm.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1286,
+      "name": "QQ飞车",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150548,
+          "domain": "speed.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1287,
+      "name": "QQ炫舞",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150549,
+          "domain": "x5.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1288,
+      "name": "使命召唤手游",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150550,
+          "domain": "codm.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1289,
+      "name": "火影忍者手游",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150551,
+          "domain": "hyrz.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1290,
+      "name": "剑网3",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150552,
+          "domain": "jx3.xoyo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1291,
+      "name": "梦幻西游",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150553,
+          "domain": "xyq.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1292,
+      "name": "大话西游2",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150555,
+          "domain": "dh2.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1293,
+      "name": "率土之滨",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150556,
+          "domain": "stzb.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1294,
+      "name": "荒野行动",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150557,
+          "domain": "hy.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1295,
+      "name": "天涯明月刀",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150558,
+          "domain": "wuxia.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1296,
+      "name": "诛仙",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150559,
+          "domain": "zhuxian.wanmei.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1297,
+      "name": "幻塔",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150560,
+          "domain": "ht.wanmei.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1298,
+      "name": "逆水寒",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150561,
+          "domain": "n.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1299,
+      "name": "战双帕弥什",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150566,
+          "domain": "pns.kurogames.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1300,
+      "name": "新倩女幽魂",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150567,
+          "domain": "xqn.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1301,
+      "name": "燕云十六声",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150569,
+          "domain": "www.yysls.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1302,
+      "name": "穿越火线手游",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150570,
+          "domain": "cfm.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1303,
+      "name": "咪咕视频",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150571,
+          "domain": "www.miguvideo.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1304,
+      "name": "搜狐视频",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150573,
+          "domain": "m.tv.sohu.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1305,
+      "name": "YY直播",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150575,
+          "domain": "www.yy.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1306,
+      "name": "花椒直播",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150576,
+          "domain": "www.huajiao.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1307,
+      "name": "映客直播",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150578,
+          "domain": "www.inke.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1308,
+      "name": "乐视视频",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150579,
+          "domain": "movie.le.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1309,
+      "name": "PPTV聚力",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150582,
+          "domain": "www.pptv.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1310,
+      "name": "风行视频",
+      "category": "视频",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150583,
+          "domain": "m.fun.tv",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1311,
+      "name": "猫耳FM",
+      "category": "音乐",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150585,
+          "domain": "fm.missevan.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1312,
+      "name": "全民K歌",
+      "category": "音乐",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150587,
+          "domain": "kg.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1313,
+      "name": "快看漫画",
+      "category": "社区",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150588,
+          "domain": "www.kuaikanmanhua.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1314,
+      "name": "腾讯动漫",
+      "category": "社区",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150589,
+          "domain": "ac.qq.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1315,
+      "name": "网易大神",
+      "category": "社区",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150591,
+          "domain": "ds.163.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1316,
+      "name": "米游社",
+      "category": "社区",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150593,
+          "domain": "www.miyoushe.com",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1317,
+      "name": "小黑盒",
+      "category": "社区",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150594,
+          "domain": "xiaoheihe.cn",
+          "match": "exact",
+          "evidence": "tls",
+          "port": 443
+        }
+      ]
+    },
+    {
+      "id": 1318,
+      "name": "元梦之星",
+      "category": "游戏",
+      "learnable": false,
+      "rules": [
+        {
+          "id": 150595,
+          "domain": "ymzx.qq.com",
           "match": "exact",
           "evidence": "tls",
           "port": 443

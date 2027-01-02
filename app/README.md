@@ -22,12 +22,14 @@ HTTP prefixes may include private headers and content. A listed endpoint
 can identify a service such as a public DNS provider by exact address,
 transport and port. DNS health counters do not supply hostnames.
 
-For TCP/853 the daemon can look up a listed DNS provider by address,
-transport and port when there is no sample, including a clean midstream
-observation, or after a complete ClientHello without SNI. The result
-carries `endpoint` evidence and cannot be learned. A hostname, ECH,
-invalid data, missing fragments, copy failures or unverified sequences
-prevent this fallback.
+For TCP/53 and TCP/853 a listed DNS endpoint can identify the provider
+when the observer reports `FL_MIDSTREAM` without a sample. This flag
+also covers SYN packets carrying data. A FIN or RST before the first meter
+scan preserves that match. Any other accompanying flag prevents it.
+For TCP/853 the lookup also applies to a complete ClientHello
+without SNI. The result carries `endpoint` evidence and cannot be learned.
+A hostname, ECH, invalid data, missing fragments, copy failures or
+unverified sequences prevent this fallback.
 
 Each `status.protocols` entry has an `id`, `label`, `confidence`, `flows`,
 `up_bytes` and `down_bytes`. A flow contributes at most one protocol entry.

@@ -1,7 +1,12 @@
 # Optional local artwork
 
-FlowLoom resolves 189 application names and 56 device brands to 241 distinct
-original images. Four brands reuse their application icon. The public
+FlowLoom r18 maps 322 applications and 56 device brands to 374 distinct
+original images. Apple, Google, Microsoft and Nintendo each reuse their
+application icon for the device brand. The built-in v10 and signed v11
+rules share this catalogue and the same icon map. A rule update leaves
+the installed artwork unchanged.
+
+The public
 [manifest](../tools/icon_sources.json) records source URLs, file names, sizes
 and SHA-256 hashes. Sources include vendor sites, their CDNs and publishers'
 app store listings. Original artwork and trademarks belong to their respective
@@ -38,6 +43,27 @@ to package an existing `ui/htdocs/luci-static/resources/flowloom/logos` path.
 
 ## Install on a router
 
+On a router with limited flash, skip the optional artwork pack. Recognition,
+traffic totals and the service list work without it. LuCI can use matching
+firmware icons for 57 applications and shows placeholders for missing images.
+An existing r17 pack can stay in place until there is room to upgrade.
+
+Check free space with `df -k /tmp /overlay` on a standard OpenWrt installation.
+The installer stages the **full pack** even when adding files to an older
+version. The transfer and staging areas are in use at the same time.
+
+| Space used by the r18 pack | Bytes |
+| --- | ---: |
+| Tar archive in `/tmp` during the transfer | 4,730,880 |
+| 374 staged originals on the writable overlay | 4,388,579 |
+| Additional image data retained after upgrading a complete r17 pack | 1,603,064 |
+
+The overlay also needs space for directory entries, checksum lists and
+filesystem overhead. For example, rounding each image up to a 4 KiB block
+gives 5,328,896 bytes before metadata. Actual allocation depends on the
+filesystem. Leave headroom for the router's other services, especially
+when `/tmp` uses RAM. If both paths share a filesystem, budget for both.
+
 Install `luci-app-flowloom` first. Use a trusted OpenSSH host alias or plain
 `[user@]hostname` and verify its host key independently in advance. The
 installer requires `StrictHostKeyChecking=yes`. Configure the port, key and
@@ -45,9 +71,7 @@ any IPv6 address in the workstation's SSH configuration. The remote account
 needs write access to `/www/luci-static/resources/flowloom`. The router needs
 a POSIX shell, `mktemp`, `tar`, `sha256sum` with checksum-file support and
 ordinary file utilities. An upgrade also needs hard links in the target
-filesystem and a shell supporting `test file1 -ef file2`. Allow 3.1 MB in
-`/tmp` for the full transfer and another 2.8 MB plus filesystem overhead for
-the staged originals on the writable overlay, even for an upgrade.
+filesystem and a shell supporting `test file1 -ef file2`.
 
 ```sh
 python3 tools/install_icons.py --cache .local/icon-cache --apply --host root@router
@@ -58,15 +82,17 @@ before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a
-no-op. The installer adds 58 application icons (461,032 bytes) to a verified
-previous pack. Older installations also receive OOPZ (2,809 bytes) and
-five updated originals (340,212 bytes).
-The installer retains the previous files under their old names.
-It also accepts an otherwise complete previous pack
-with some of those additions already present and verified. Interrupted
-additions are rolled back when possible. Symlinks, unrelated files, incomplete
-packs and unrecognized versions are refused. The installer never removes
-an existing nonempty pack. A connection
+no-op. Upgrading the r17 pack for v8/v9 adds 133 application icons
+(IDs 1186–1318) to its 241 current originals. The installer links only
+missing additions into the verified directory and removes the staging area.
+An older installation may also retain five previous filenames as fallbacks,
+giving 379 images in total. The empty `.installed` marker is excluded from
+these counts.
+
+The installer accepts a verified base pack with any subset of the known
+additions. It rolls back interrupted additions when possible and refuses
+symlinks, unrelated files, incomplete base packs and unrecognized versions.
+It never removes an existing nonempty pack. A connection
 loss after publication can leave the new pack in place. Check the result and
 retry the same command when necessary. If the process was killed, verify that
 no installer is running before clearing any stale `.flowloom-icon-install`

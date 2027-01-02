@@ -239,12 +239,14 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [v9 image](RULE_SOURCES.md#reviewed-revisions) requires the 189-service
-catalogue in the v8 core package. Upgrade the core first if the router has
-the older 131-service catalogue. A valid older external image superseded by
-the new built-in image remains stored but inactive. The status page shows
-the built-in selection and retains the last job result. Damaged or invalid
-slots still report an error.
+The [signed v11 update](RULE_SOURCES.md#reviewed-revisions) is a complete
+FLR image. Its 322-service catalogue requires the matching metadata in
+`flowloom-core` r18 (built-in v10). Upgrade the core first on routers with
+an older catalogue, including v8 and v9. Choose **恢复内置** to return to
+v10 offline. A valid older external image superseded by the new built-in
+image remains stored but inactive. The status page shows the built-in
+selection and retains the last job result. Damaged or invalid slots still
+report an error.
 
 For network updates, install `curl` with HTTPS support and `ca-bundle` on
 the router. Check its clock and the runtime commands below. BusyBox applets

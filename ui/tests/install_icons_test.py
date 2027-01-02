@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise the production icon installer in a temporary tree without SSH or artwork."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -26,6 +27,12 @@ command = installer.remote_command(archive, len(images))
 args = installer.ssh_command("root@router", command)
 assert args[-3:] == ["--", "root@router", command]
 assert "StrictHostKeyChecking=yes" in args
+manifest = json.loads(installer.build_icons.MANIFEST.read_text(encoding="utf-8"))
+catalogue = installer.build_icons.sources(manifest)
+previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previous" in row}
+added = [row["file"] for row in manifest["apps"] if row.get("added")]
+full_command = installer.remote_command(archive, len(catalogue), previous, added)
+assert len(subprocess.list2cmdline(installer.ssh_command("root@router", full_command))) < 32767
 for unsafe in ("-oProxyCommand=bad", "root@-o", "root@example -p22", "", "user@router\n"):
     try:
         installer.ssh_command(unsafe, command)
@@ -138,9 +145,9 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
     assert snapshot() == {**complete, **additions}
     # An entirely new service must work both after an in-place upgrade
     # retaining the previous pack and after a clean install of that release.
-    new = {"1127.png": b"new app"}
+    new = {"1127.png": b"new app", "1186.png": b"another app"}
     latest = installer.make_archive({**additions, **new})
-    extend = installer.remote_command(latest, len(additions) + 1, history, new)
+    extend = installer.remote_command(latest, len(additions) + len(new), history, new)
     for bad in ("../1127.png", "2001.png"):
         try:
             installer.remote_command(latest, 3, history, [bad])
@@ -169,6 +176,8 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
         (logos / name).write_bytes(data)
     for name in additions:
         (logos / name).unlink()
+    for name in new:
+        (logos / name).unlink(missing_ok=True)
     previous = work / "previous"
     logos.rename(previous)
     logos.write_bytes(b"unrelated file")

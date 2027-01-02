@@ -144,7 +144,7 @@ def check_dns(binary, state):
 
 
 def check_protocols(binary, state):
-    cases = [
+    listed_cases = [
         # flags 1 and 2 mean request evidence only for UDP to port 3478.
         ("udp", 3478, 1, b"", "stun_binding"),
         ("udp", 3478, 2, b"", "turn_control"),
@@ -152,7 +152,24 @@ def check_protocols(binary, state):
         ("udp", 3478, 5, b"", "udp_other"),
         ("udp", 3479, 1, b"", "udp_other"),
         ("tcp", 3478, 2, b"", "tcp_other"),
+        # A midstream DNS connection can close before finalization. Only
+        # MIDSTREAM (32), optionally with CLOSED (4), is eligible here.
+        ("tcp", 53, 32, b"", "endpoint"),
+        ("tcp", 53, 36, b"", "endpoint"),
+        ("tcp", 53, 40, b"", "truncated"),
+        ("tcp", 53, 48, b"", "budget"),
+        ("tcp", 53, 160, b"", "budget"),
+        ("tcp", 53, 100, b"", "midstream"),
+        ("tcp", 53, 36, b"x", "midstream"),
+        ("tcp", 443, 36, b"", "midstream"),
         ("tcp", 853, 32, b"", "endpoint"),
+        ("tcp", 853, 36, b"", "endpoint"),
+        ("tcp", 853, 40, b"", "truncated"),
+        ("tcp", 853, 48, b"", "budget"),
+        ("tcp", 853, 160, b"", "budget"),
+        ("tcp", 853, 37, b"", "midstream"),
+        ("tcp", 853, 100, b"", "midstream"),
+        ("tcp", 853, 36, b"x", "midstream"),
         ("tcp", 853, 96, b"", "midstream"),
         ("tcp", 853, 65, b"", "seq_unverified"),
         ("tcp", 853, 32, b"x", "midstream"),
@@ -161,11 +178,19 @@ def check_protocols(binary, state):
         ("tcp", 853, 3, b"invalid", "malformed"),
         ("tcp", 853, 3, client_hello("name.test")[:52] + b"\xfe\x0d" +
          client_hello("name.test")[54:], "ech_outer_only"),
-        ("tcp", 853, 32, b"", "midstream"),  # unlisted address
     ]
+    # A matching transport and port alone cannot identify the provider.
+    unlisted_cases = [
+        ("tcp", 53, 32, b"", "midstream"),
+        ("tcp", 53, 36, b"", "midstream"),
+        ("tcp", 853, 32, b"", "midstream"),
+        ("tcp", 853, 36, b"", "midstream"),
+    ]
+    cases = listed_cases + unlisted_cases
     events = []
     for i, (proto, port, flags, payload, want) in enumerate(cases, 1):
-        key = dict(abi=1, client="192.0.2.10", dst="223.5.5.5" if i < len(cases) else "192.0.2.1",
+        listed = i <= len(listed_cases)
+        key = dict(abi=1, client="192.0.2.10", dst="223.5.5.5" if listed else "192.0.2.1",
                    proto=proto, sport=53001, port=port, cookie=i, born=3000 + i)
         if payload:
             events.append(dict(key, event="fragment", fragment=payload.hex(), offset=0, ordinal=1))

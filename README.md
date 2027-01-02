@@ -85,16 +85,18 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 ## Rule coverage
 
-The built-in v8 catalogue covers **189 services** with 953 host and 66
-public DNS endpoint conditions (1,019 total). The signed v9 update adds
-131 exact TLS/443 names for 35 existing services, for 1,084 host and 66
-endpoint conditions (1,150 total). Install a core with v8 before applying v9.
+The built-in **v10** catalogue covers **322 services in 27 categories**.
+It has 906 distinct hostnames, 1,218 host conditions and 66 public DNS endpoint
+conditions (1,284 total). The optional **v11** update adds 126 exact TLS/443
+names for 83 services, bringing the totals to 1,032 distinct hostnames,
+1,344 host conditions and 1,410 total conditions. Upgrade the core to r18 (v10) before applying the signed
+v11 image. Restoring the built-in image selects v10 again.
 
 For a low recognition rate, first check how many unknown bytes have a visible
-hostname. Host rules can help those flows. QUIC, ECH and midstream samples
-may offer no usable host. Hardware forwarding can bypass observation entirely.
-See the [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v8-and-v9).
+hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
+hardware forwarding can leave no usable evidence at the observer. See the
+[coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md) and
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v10-and-v11).
 
 ## Repository layout
 

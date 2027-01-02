@@ -456,10 +456,11 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     if (flags & (FL_LIMIT | FL_EXHAUSTED)) return "budget";
     if (flags & FL_LOST) return "truncated";
     if (flags & (FL_MIDSTREAM | FL_NO_COPY)) {
-        /* An already established TCP/853 connection may have no visible
-         * handshake. An exact endpoint can identify its DNS provider only.
-         * Keep all partial, unverified or conflicting samples unknown. */
-        if (k->proto == 6 && k->port == 853 && flags == FL_MIDSTREAM &&
+        /* A midstream connection may close before the first meter scan.
+         * Only a listed TCP DNS endpoint can identify the provider in this
+         * case. Reject all other flags and any trace of a partial sample. */
+        if (k->proto == 6 && (k->port == 53 || k->port == 853) &&
+            (flags & ~FL_CLOSED) == FL_MIDSTREAM &&
             !e->value[E_ISSUED] && !f->ordinal &&
             fl_endpoint(&s->rules, k->family, k->remote, k->proto, k->port, r) == FL_HIT)
             return NULL;
