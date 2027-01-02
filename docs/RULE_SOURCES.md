@@ -40,6 +40,10 @@ conditions or feature files from OAF or iKuai were imported.
 | Signed update v16 | 323 | 1,513 | 1,140 | 66 | 1,579 | 108,530 |
 | Signed update v17 | 323 | 1,513 | 1,140 | 74 | 1,587 | 108,786 |
 | Signed update v18 | 323 | 1,693 | 1,216 | 74 | 1,767 | 114,288 |
+| Built-in v19 | 1,727 | 7,886 | 4,287 | 74 | 7,960 | 488,513 |
+| Signed update v20 | 1,727 | 9,905 | 6,116 | 74 | 9,979 | 640,002 |
+
+See [v19 and v20 sources and download groups](RULE_SOURCES_V19.md) for the expanded catalogue.
 
 One hostname can have separate clauses for TLS SNI, HTTP Host, exact
 matches and strict subdomains. Totals include every DNS endpoint in each image.
@@ -194,40 +198,41 @@ The build runs offline and does not fetch upstream lists.
 
 <a id="reproduce-v9-through-v17"></a>
 
-## Reproduce v9 through v18
+## Reproduce v9 through v20
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
-The checked-in service catalogue rebuilds the v14 built-in image. The update
-checker reconstructs the earlier images through v17 from release ID ranges.
-It builds v18 from the [reviewed update](../engine/rules/update.json), checks
-historical hashes and verifies that all earlier conditions survive. Pass
-`--stable` to compare the staged v18 image and manifest. The daemon checks
-catalogue compatibility separately.
+The current source builds v19. The [transfer boundaries](../engine/tools/game_downloads.py)
+restore historical rule ownership when reconstructing the v14 catalogue.
+The [v18 patch](../engine/rules/update-v18.json) is retained separately from
+the [v20 patch](../engine/rules/update.json). The checker verifies historical
+digests and both channels. Use the daemon to check compatibility and replay
+the expected decisions across catalogue generations.
 
 ```sh
 mkdir -p .local
 make -C engine build/services.flr PYTHON=python3
 make -C app all
 python3 -B -S engine/tests/catalog_test.py
-python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v14.flr
-cmp engine/build/services.flr .local/services-v14.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v18.json --flr .local/services-v18.flr
-python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
+python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v19.flr
+cmp engine/build/services.flr .local/services-v19.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v20.json --flr .local/services-v20.flr
+python3 -B -S engine/tests/update_test.py --stable rulesets/catalog-19 --previous-dir .local
 python3 -B -S engine/tests/game_lists_test.py
+./app/flowloomd --check-rules .local/services-v20.flr --compatible-with .local/services-v19.flr
 for before in 14 15 16 17; do
-  ./app/flowloomd --check-rules .local/services-v18.flr --compatible-with ".local/v$before.flr"
+  ./app/flowloomd --check-rules .local/v18.flr --compatible-with ".local/v$before.flr"
 done
 for before in 10 11 12; do
   ./app/flowloomd --check-rules .local/v13.flr --compatible-with ".local/v$before.flr"
 done
-for v in v9 v10 v11 v12 v13 v15 v16 v17 services-v18; do
+for v in v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 services-v20; do
   python3 -B -S app/tests/catalog_replay.py ./app/flowloomd ".local/$v.flr" ".local/$v.json"
 done
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
 ```
 
-The first SHA-256 digest is a historical reference. The remaining ten
-correspond to the files built above. Replay without file arguments uses v14.
+The first SHA-256 digest is a historical reference. The remaining twelve
+correspond to the files built above. Replay without file arguments uses v19.
 
 ```text
 54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  historical-v8.flr
@@ -236,16 +241,18 @@ c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  v9.flr
 52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  v11.flr
 637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92  v12.flr
 1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161  v13.flr
-d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08  services-v14.flr
+d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08  v14.flr
 a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46  v15.flr
 7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52  v16.flr
 b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6  v17.flr
-c4dc77e57d18a18d4cca5141cde70e46ae6e2c642f11527ca7c837b7a98ecf1a  services-v18.flr
+c4dc77e57d18a18d4cca5141cde70e46ae6e2c642f11527ca7c837b7a98ecf1a  v18.flr
+bce8af0c7cc0d012a9e4cfa6407f625f40f8b58922e6d2e6390b5839ec91ef33  services-v19.flr
+e20c202934849c6a9572e38ed0fe3b9b9ddba5fabff7f668fab71a06b632c375  services-v20.flr
 ```
 
 For publisher authentication, install `usign` and run
 `python3 tools/publish_rules.py --verify --daemon ./app/flowloomd` against the
-pinned public key. This also checks that `rulesets/stable/flowloom.flb`
+pinned public key. This also checks that `rulesets/catalog-19/flowloom.flb`
 contains the original manifest, signature and complete FLR in order. The additive JSON
 stays on the build host. Replay checks expected decisions for synthetic
 examples. Measuring accuracy requires independently labelled traffic.

@@ -4,7 +4,10 @@
 #ifndef FLOWLOOM_RECORDS_PAGE_H
 #define FLOWLOOM_RECORDS_PAGE_H
 
-#define PAGE_REQUEST 11000u
+/* A grouped category can include the whole 1,701-service catalogue.
+ * Allow 2,048 four-digit IDs, the existing client list and framing. */
+#define PAGE_IDS_BYTES 10240u
+#define PAGE_REQUEST 17408u
 #define PAGE_BYTES 65536u
 #define PAGE_LIMIT 64u
 #define PAGE_SCAN 512u
@@ -117,7 +120,7 @@ static int page_filters(struct page_query *q, char *p, size_t n, int multiple,
                         const char **cursor)
 {
     char *fields[8], *end = p + n;
-    static const unsigned sizes[] = {160, 2, 7, 4096, 6144, 256, 20, 20};
+    static const unsigned sizes[] = {160, 2, 7, PAGE_IDS_BYTES, 6144, 256, 20, 20};
     if (!n || n > PAGE_REQUEST || memchr(p, 0, n) ||
         !page_split(fields, sizes, 6, &p, end)) return 0;
     if (p != end && (!page_split(fields+6, sizes+6, 2, &p, end) || p != end ||

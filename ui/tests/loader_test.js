@@ -146,7 +146,8 @@ async function main() {
       { reason: 'turn_control', flows: 8 }
     ];
     const diagnostics = app.rules();
-    assert.equal((diagnostics.match(/class="fl-rule-row"/g) || []).length, services.length);
+    assert.equal((diagnostics.match(/class="fl-rule-row"/g) || []).length, Math.min(48, services.length));
+    assert.match(diagnostics, /data-fl-rule-page/);
     app.ruleSearch = '#' + services.at(-1).id;
     assert.equal((app.rules().match(/class="fl-rule-row"/g) || []).length, 1);
     app.ruleSearch = '';

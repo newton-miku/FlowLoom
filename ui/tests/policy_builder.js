@@ -44,13 +44,14 @@ async function test() {
   try {
     await new Promise(resolve => setImmediate(resolve));
     app.state.tab = 'routes';
+    app.state.catalog = require('../../engine/rules/services.json');
     app.render();
     const form = {};
     for (const [tag, name] of root.innerHTML.matchAll(/<input [^>]*data-fl-p="([^"]+)"[^>]*>/g)) {
       form[name] = tag.includes('type="checkbox"') ? /\bchecked\b/.test(tag) : tag.match(/\bvalue="([^"]*)"/)[1];
     }
     for (const [, name, body] of root.innerHTML.matchAll(/<select data-fl-p="([^"]+)">([\s\S]*?)<\/select>/g)) {
-      const options = Array.from(body.matchAll(/<option value="([^"]+)"[^>]*>/g));
+      const options = Array.from(body.matchAll(/<option value="([^"]*)"[^>]*>/g));
       form[name] = (options.find(option => option[0].includes('selected')) || options[0])[1];
     }
     const editorText = () => root.innerHTML.match(/<textarea [^>]*data-fl-route-config[^>]*>([\s\S]*?)<\/textarea>/)[1];
@@ -70,6 +71,21 @@ async function test() {
     assert.match(built, /^wan 2 line2 wan1 203\.0\.113\.1 203\.0\.113\.2 0\.0\.0\.0\/0 100 3$/m);
     const plan = validate(built);
     assert.match(plan, /wans 2 groups 2 rules 1 services 1/);
+    const seen = Object.keys(form).filter(k => k.startsWith('game-'));
+    assert.equal(seen.length, 51);
+    assert.match(root.innerHTML, /Steam · #1039.*Steam 下载 · #5001/);
+    assert.match(root.innerHTML, /WeGame · #3342.*WeGame 下载 · #5002/);
+    const split = { ...form, service: false, 'game-1039': 'wan2', 'game-5001': 'wan1',
+      'game-3342': 'wan2', 'game-5002': 'wan1', 'game-5026': 'dual' };
+    const games = model.buildPolicy(split);
+    assert.match(games, /^group wan1 main random 1:10:1$/m);
+    assert.match(games, /^group wan2 main random 2:10:1$/m);
+    assert.match(games, /^service 1039 wan2\nservice 5001 wan1\nservice 3342 wan2\nservice 5002 wan1\nservice 5026 dual$/m);
+    assert.match(validate(games), /wans 2 groups 4 rules 1 services 5/);
+    assert.throws(() => model.buildPolicy({ ...split, service: true, serviceid: '1039' }), /重复/);
+    assert.throws(() => model.buildPolicy({ ...split, 'game-5001': 'wan1\nservice 1039 wan1' }), /游戏线路/);
+    assert.throws(() => model.buildPolicy({ ...split, 'game-1\n': 'wan1' }), /游戏服务编号/);
+    validate(built);
     assert.match(plan, /wan 2 .*metric=100 weight=3/);
     const defaultRoutes = execFileSync(policy, ['ip', config], { encoding: 'utf8' });
     assert.equal((defaultRoutes.match(/route add /g) || []).length, 2);

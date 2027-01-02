@@ -45,14 +45,15 @@ jobs:
         run: make test-core
       - name: Test the offline coverage report with synthetic exports
         run: make test-coverage
-      - name: Replay catalogues v9 through v18 and check cumulative update compatibility
+      - name: Replay catalogues v9 through v20 and check cumulative update compatibility
         run: |
-          python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir "$RUNNER_TEMP"
+          python3 -B -S engine/tests/update_test.py --stable rulesets/catalog-19 --previous-dir "$RUNNER_TEMP"
           python3 -B -S engine/tests/game_lists_test.py
           python3 -B -S engine/tools/update_rules.py \
             --flr "$RUNNER_TEMP/latest.flr" --json "$RUNNER_TEMP/latest.json"
-          cmp engine/build/services.flr "$RUNNER_TEMP/v14.flr"
-          ./app/flowloomd --check-rules "$RUNNER_TEMP/v15.flr" --compatible-with engine/build/services.flr
+          cmp engine/build/services.flr "$RUNNER_TEMP/v19.flr"
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with engine/build/services.flr
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/v15.flr" --compatible-with "$RUNNER_TEMP/v14.flr"
           for before in 14 15; do
             ./app/flowloomd --check-rules "$RUNNER_TEMP/v16.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
@@ -60,9 +61,15 @@ jobs:
             ./app/flowloomd --check-rules "$RUNNER_TEMP/v17.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
           for before in 14 15 16 17; do
-            ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
+            ./app/flowloomd --check-rules "$RUNNER_TEMP/v18.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
-          for image in v14 v15 v16 v17 latest; do
+          for image in v19 latest; do
+            if ./app/flowloomd --check-rules "$RUNNER_TEMP/$image.flr" --compatible-with "$RUNNER_TEMP/v18.flr"; then
+              echo "r20 must not install an incompatible service catalogue" >&2
+              exit 1
+            fi
+          done
+          for image in v14 v15 v16 v17 v18 v19 latest; do
             ./engine/tests/fl_test "$RUNNER_TEMP/$image.flr"
           done
           for before in 10 11 12; do
@@ -71,14 +78,14 @@ jobs:
           for before in 10 11; do
             ./app/flowloomd --check-rules "$RUNNER_TEMP/v12.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
-          for image in v14 v15 v16 v17 latest; do
+          for image in v14 v15 v16 v17 v18 v19 latest; do
             if ./app/flowloomd --check-rules "$RUNNER_TEMP/$image.flr" --compatible-with "$RUNNER_TEMP/v13.flr"; then
               echo "An expanded catalogue must require a core upgrade" >&2
               exit 1
             fi
           done
-          # make test-core already replays the v14 built-in catalogue.
-          for revision in v9 v10 v11 v12 v13 v15 v16 v17 latest; do
+          # make test-core already replays the v19 built-in catalogue.
+          for revision in v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 latest; do
             python3 -B app/tests/catalog_replay.py ./app/flowloomd \
               "$RUNNER_TEMP/$revision.flr" "$RUNNER_TEMP/$revision.json"
           done

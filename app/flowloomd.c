@@ -462,6 +462,47 @@ static void fragment(struct state *s, struct flow *f, const struct ev_event *e)
     release_sample(s, f);
 }
 
+/* The public WeGame installers also live on shared Tencent hosts. Use only
+ * a validated first HTTP request. Never export the path or learn a route
+ * from it, and never infer a TLS path from another connection. */
+static int wegame_installer(const struct fl_rules *rules, const struct flowloom_engine *h,
+                            struct fl_result *r)
+{
+    if (rules->version < 19 || strcmp(r->evidence, "http_host")) return 0;
+    const unsigned char *p = h->bytes, *end = p + h->max_end;
+    if (end - p < 5 || memcmp(p, "GET /", 5)) return 0;
+    p += 4;
+    const char *prefix, *suffix;
+    int mac = !strcmp(r->host, "down.qq.com");
+    if (!strcmp(r->host, "dldir1.qq.com")) {
+        prefix = "/tgc/wegame/miniloader/WeGameMiniLoader.";
+        suffix = ".exe";
+    } else if (mac) {
+        prefix = "/wg/wegamemac/distribution/";
+        suffix = ".dmg";
+    } else return 0;
+    size_t n = strlen(prefix);
+    if ((size_t)(end - p) <= n + 4 || memcmp(p, prefix, n)) return 0;
+    p += n;
+    const unsigned char *q = p;
+    for (; q < end && *q != '?' && *q != ' '; ++q) {
+        if ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') ||
+            (*q >= '0' && *q <= '9') || *q == '-' || *q == '_') continue;
+        if (*q == '.' && q > p && q[-1] != '.' && q[-1] != '/') continue;
+        if (mac && *q == '/' && q > p && q[-1] != '/' && q[-1] != '.') continue;
+        return 0;
+    }
+    struct fl_service item;
+    if (q == end || q - p <= 4 || memcmp(q - 4, suffix, 4) ||
+        !fl_service_by_id(rules, 5002, &item) || strcmp(item.service, "WeGame 下载")) return 0;
+    r->service_id = item.service_id;
+    strcpy(r->service, item.service);
+    strcpy(r->category, item.category);
+    r->status = FL_HIT;
+    r->learnable = 0;
+    return 1;
+}
+
 static const char *classify(struct state *s, struct flow *f, const struct ev_event *e,
                             struct fl_result *r, enum gap *gap)
 {
@@ -546,6 +587,10 @@ static const char *classify(struct state *s, struct flow *f, const struct ev_eve
     /* A valid prefix is provisional until the final ordinal check above.
      * Parse in place once. finalize() clears the slot immediately afterwards. */
     int rc = fl_finish(&s->rules, &s->samples[f->slot - 1].handshake, r);
+    if (rc == FL_UNKNOWN && k->port == 80 && !strcmp(r->reason, "no_rule") &&
+        wegame_installer(&s->rules, &s->samples[f->slot - 1].handshake.core, r)) return NULL;
+    if (rc == FL_HIT && r->service_id == 3342 && !strcmp(r->host, "wegame.gtimg.com"))
+        r->learnable = 0; /* Web assets and some promotional installers coexist. */
     if (rc == FL_HIT && r->service_id) return NULL;
     if (rc < 0) return "malformed";
     /* The TLS parser reserves no_evidence for a complete ClientHello

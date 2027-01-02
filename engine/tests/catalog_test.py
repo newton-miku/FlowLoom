@@ -1,15 +1,50 @@
 #!/usr/bin/env python3
 """Structural and conservative ownership checks for the public catalogue."""
 import collections
+import csv
 import json
 from pathlib import Path
 import struct
+import sys
+import unicodedata
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from game_downloads import DOWNLOADS  # noqa: E402
+
+
+def check_expansion(path, services):
+    with path.with_name("sources-v19.tsv").open(encoding="utf-8", newline="") as f:
+        provenance = list(csv.DictReader(f, delimiter="\t"))
+    new = {s["id"]: s for s in services if s["id"] >= 3001 and s["id"] not in DOWNLOADS}
+    assert len(provenance) == len(new) >= 1000
+    assert {int(row["id"]) for row in provenance} == new.keys()
+    assert len({row["primary"] for row in provenance}) == len(provenance)
+    # Extra guard against inflating coverage by splitting one site's
+    # subdomains. This deliberately collapses all *.com.cn and *.co.uk too.
+    def tail(host):
+        return tuple(host.split(".")[-2:])
+    old = {tail(r["domain"]) for s in services if s["id"] < 3001 for r in s["rules"]}
+    old.update(tail(r["domain"]) for s in services if s["id"] in DOWNLOADS
+               for r in s["rules"] if r["id"] < 300000)
+    assert len({tail(row["primary"]) for row in provenance} - old) >= 1000
+    assert len({unicodedata.normalize("NFKC", "".join(s["name"].split())).casefold()
+                for s in services}) == len(services)
+    parents = {p for p, _, _ in DOWNLOADS.values() if p}
+    for row in provenance:
+        s = new[int(row["id"])]
+        assert row["name"] == s["name"] and row["category"] == s["category"] != "游戏下载"
+        assert s["learnable"] == (s["id"] in parents)
+        assert all(key.partition(":")[0] in {"dlc", "2fa", "clash", "cache", "top", "vendor"}
+                   and key.partition(":")[2] for key in row["sources"].split(","))
+        assert {(r["match"], r["evidence"], r["port"]) for r in s["rules"]
+                if r["domain"] == row["primary"]} >= {("exact", "tls", 443), ("exact", "http", 80)}
 
 
 def main() -> None:
     path = Path(__file__).parents[1] / "rules" / "services.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     services = data["services"]
+    check_expansion(path, services)
     assert len({s["id"] for s in services}) == len(services)
 
     rule_ids = [r["id"] for s in services for r in s["rules"]]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Reproduce v9 through v17 and verify the cumulative v18 download rules."""
+"""Rebuild every catalogue generation and check both signed release channels."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "engine" / "tools"))
+from game_downloads import DOWNLOADS  # noqa: E402
 from rulec import build  # noqa: E402
 from update_rules import RULES, merge, read  # noqa: E402
 
@@ -23,6 +24,8 @@ V15_SHA256 = "a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46"
 V16_SHA256 = "7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52"
 V17_SHA256 = "b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6"
 V18_SHA256 = "c4dc77e57d18a18d4cca5141cde70e46ae6e2c642f11527ca7c837b7a98ecf1a"
+V19_SHA256 = "bce8af0c7cc0d012a9e4cfa6407f625f40f8b58922e6d2e6390b5839ec91ef33"
+V20_SHA256 = "e20c202934849c6a9572e38ed0fe3b9b9ddba5fabff7f668fab71a06b632c375"
 V17_ADDRESSES = {
     2002: ("223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"),
     2003: ("8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"),
@@ -35,7 +38,7 @@ V13_RULES = set(range(170001, 170019))
 
 def check_image(catalog, image, version, hosts, size, digest, endpoints=66):
     assert catalog["version"] == version
-    count = 323 if version >= 14 else 322
+    count = 1727 if version >= 19 else 323 if version >= 14 else 322
     assert len(catalog["services"]) == count and len(catalog["endpoints"]) == endpoints
     assert sum(len(s["rules"]) for s in catalog["services"]) == hosts
     header = struct.unpack_from("<4s15I", image)
@@ -43,6 +46,24 @@ def check_image(catalog, image, version, hosts, size, digest, endpoints=66):
     assert header[13] == version
     assert len(image) == size <= 1 << 20
     assert hashlib.sha256(image).hexdigest() == digest, f"v{version} image changed"
+
+
+def split_v19(base, update):
+    """Return moved legacy rules to the parent before replaying historical patches."""
+    additions = {r["id"] for r in update["hosts"] + update["endpoints"]}
+    parents = {parent for parent, _, _ in DOWNLOADS.values() if parent}
+    old = {s["id"]: dict(s, rules=[]) for s in base["services"] if s["id"] < 3001}
+    for s in base["services"]:
+        sid = s["id"]
+        owner = DOWNLOADS[sid][0] if sid in DOWNLOADS else sid
+        if owner in old:
+            old[owner]["rules"].extend(r for r in s["rules"] if r["id"] not in additions and r["id"] < 600000)
+    for sid in parents & old.keys():
+        old[sid]["learnable"] = sid in (1039, 1040, 1041)
+        old[sid]["rules"].sort(key=lambda r: r["id"])
+    return dict(base, version=14,
+                services=list(old.values()),
+                endpoints=[r for r in base["endpoints"] if r["id"] not in additions])
 
 
 def split_v14(base):
@@ -252,10 +273,15 @@ def main():
         raise SystemExit("update checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, help="compare against a staged release directory")
-    parser.add_argument("--previous-dir", type=Path, help="write v9 through v17 files for replay")
+    parser.add_argument("--previous-dir", type=Path, help="write v9 through v19 files for replay")
     args = parser.parse_args()
-    v14 = read(RULES / "services.json")
-    update = read(RULES / "update.json")
+    v19 = read(RULES / "services.json")
+    image19 = build(v19)
+    check_image(v19, image19, 19, 7886, 488513, V19_SHA256, endpoints=74)
+    v20, image20 = merge(v19, read(RULES / "update.json"))
+    check_image(v20, image20, 20, 9905, 640002, V20_SHA256, endpoints=74)
+    update = read(RULES / "update-v18.json")
+    v14 = split_v19(v19, update)
     assert update["base"] == 14 and update["version"] == 18
     image14 = build(v14)
     check_image(v14, image14, 14, 1469, 107071, V14_SHA256)
@@ -264,7 +290,7 @@ def main():
     builtin = build(base)
     check_image(base, builtin, 10, 1218, 96612, V10_SHA256)
     built_in_hosts, v9, image9 = check_baseline(base)
-    assert (RULES.parent / "build" / "services.flr").read_bytes() == image14, "stale built-in FLR"
+    assert (RULES.parent / "build" / "services.flr").read_bytes() == image19, "stale built-in FLR"
 
     # The reconstructed historical patch starts with the v11 update.
     # Compile each revision and compare it with its published digest.
@@ -336,6 +362,14 @@ def main():
     assert merge(v15, dict(dns, base=15, hosts=new_hosts)) == (v17, image17)
     check_dns_endpoints(v16, v17, image17, update["endpoints"])
     v18, image18 = merge(v14, update)
+    # No legacy evidence or rule IDs lost in a change of attribution.
+    retained = {r["id"]: (s["id"], r) for s in v19["services"] for r in s["rules"]}
+    for before, after in zip(v18["services"], v19["services"]):
+        assert all(before[k] == after[k] for k in ("id", "name", "category"))
+        for r in before["rules"]:
+            owner, row = retained[r["id"]]
+            assert r == row and (owner == before["id"] or DOWNLOADS[owner][0] == before["id"])
+    assert v18["endpoints"] == v19["endpoints"] == v20["endpoints"]
     check_image(v18, image18, 18, 1693, 114288, V18_SHA256, endpoints=74)
     assert merge(v15, dict(update, base=15, hosts=new_hosts + downloads)) == (v18, image18)
     assert merge(v16, dict(update, base=16, hosts=downloads)) == (v18, image18)
@@ -359,20 +393,26 @@ def main():
             ([dict(http, domain="www.soulapp.cn")], "host belongs to another service")):
         check_rejected(v14, dict(update, hosts=rows), reason)
     if args.stable:
-        expected = f"FLOWLOOM-FLR1 18 114288 323 1767 {V18_SHA256}\n".encode("ascii")
+        expected = f"FLOWLOOM-FLR1 20 640002 1727 9979 {V20_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
+        assert (args.stable / f"{V20_SHA256}.flr").read_bytes() == image20
+        previous = ROOT / "rulesets/stable"
+        expected = f"FLOWLOOM-FLR1 18 114288 323 1767 {V18_SHA256}\n".encode("ascii")
+        assert (previous / "manifest").read_bytes() == expected, "legacy manifest"
         for digest, data in ((V15_SHA256, image15), (V16_SHA256, image16),
                              (V17_SHA256, image17), (V18_SHA256, image18)):
-            assert (args.stable / f"{digest}.flr").read_bytes() == data, f"FLR mismatch: {digest}"
+            assert (previous / f"{digest}.flr").read_bytes() == data, f"FLR mismatch: {digest}"
     if args.previous_dir:
         args.previous_dir.mkdir(parents=True, exist_ok=True)
         for catalog, data in ((v9, image9), (base, builtin), (v11, image11),
                               (v12, image12), (current, image), (v14, image14),
-                              (v15, image15), (v16, image16), (v17, image17)):
+                              (v15, image15), (v16, image16), (v17, image17),
+                              (v18, image18), (v19, image19)):
             path = args.previous_dir / f"v{catalog['version']}"
             path.with_suffix(".flr").write_bytes(data)
             path.with_suffix(".json").write_bytes(json.dumps(catalog, ensure_ascii=False).encode())
-    print(f"v9-v17 reproduced, v18 verified, 180 new game clauses, 74 DNS endpoints, {len(image18)} bytes")
+    print(f"v9-v19 reproduced, v20 verified, {len(v19['services']) - len(v18['services']) - len(DOWNLOADS)} "
+          f"new services and {len(DOWNLOADS)} download entries, {len(image20)} bytes")
 
 
 if __name__ == "__main__":

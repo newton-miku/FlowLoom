@@ -16,7 +16,7 @@ import build_icons
 
 def measure(folder, row):
     path = folder / row["file"]
-    if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+    if hashlib.sha256(path.read_bytes()).hexdigest() != row.get("raster_sha256", row["sha256"]):
         raise ValueError(f"check the pinned original for {path.name}")
     with Image.open(path) as image:
         alpha = image.convert("RGBA").getchannel("A").histogram()
@@ -30,11 +30,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="write the audit to this CSV")
     args = parser.parse_args()
     manifest = json.loads(build_icons.MANIFEST.read_text(encoding="utf-8"))
-    build_icons.sources(manifest)
+    files = build_icons.sources(manifest)
     data = []
     for app in manifest["apps"]:
-        if app.get("added"):
-            after = measure(args.current, app)
+        if app.get("added") or "shared" in app:
+            after = measure(args.current, files[app["file"]])
             data.append([app["id"], app["name"], "", app["file"], "", f"{after:.3%}",
                          None, after > 0.02, "New service"])
             continue

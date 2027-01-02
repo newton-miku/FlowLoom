@@ -97,16 +97,17 @@ static void test_steam_downloads(const struct fl_rules *rules)
     struct fl_result out = {0};
     const char *host = "DL.Steam.Clngaa.COM.";
     const char *child = "cache1-syd1.steamcontent.com";
+    unsigned sid = rules->version >= 19u ? 5001u : 1039u;
     int expected = rules->version >= 18u ? FL_HIT : FL_UNKNOWN;
     assert(fl_host(rules, host, strlen(host), 443, FL_TLS, &out) == expected);
     if (expected == FL_HIT) {
-        assert(out.service_id == 1039u && out.rule_id == 220001u && !strcmp(out.service, "Steam"));
+        assert(out.service_id == sid && out.rule_id == 220001u && out.learnable);
         assert(!strcmp(out.host, "dl.steam.clngaa.com"));
     }
     assert(fl_host(rules, host, strlen(host), 80, FL_HTTP, &out) == expected);
-    if (expected == FL_HIT) assert(out.service_id == 1039u && out.rule_id == 220002u);
+    if (expected == FL_HIT) assert(out.service_id == sid && out.rule_id == 220002u);
     assert(fl_host(rules, child, strlen(child), 443, FL_TLS, &out) == expected);
-    if (expected == FL_HIT) assert(out.service_id == 1039u);
+    if (expected == FL_HIT) assert(out.service_id == sid);
     assert(fl_host(rules, host, strlen(host), 443, FL_HTTP, &out) == FL_UNKNOWN);
     assert(fl_host(rules, child, strlen(child), 80, FL_TLS, &out) == FL_UNKNOWN);
     assert(fl_host(rules, child, strlen(child), 8443, FL_TLS, &out) == FL_UNKNOWN);

@@ -33,7 +33,8 @@ def domain_cases(services):
                 children = {sid for (root, evidence, p), sid in owners["subdomains"].items()
                             if (evidence, p) == (rule["evidence"], port)
                             and (host == root or host.endswith("." + root))}
-                assert not children or children == {service["id"]}, rule
+                # An exact download exception never delegates its descendants.
+                assert len(children) <= 1, rule
                 child_id = next(iter(children), 0)
                 cases = ((host, service["id"]), ("fl-test." + host, child_id),
                          (host + ".invalid", 0))
@@ -77,6 +78,27 @@ def endpoint_cases(endpoints):
             yield (addr, "tcp", port, client_hello(other), other, 0, "tls_sni")
 
 
+# Independent expectations for old names that changed owner in v19.
+TRANSFER_OWNERS = {
+    host: owner for owner, names in (
+        (5001, """dl.steam.clngaa.com dl.steam.ksyna.com st.dl.bscstorage.net st.dl.eccdnx.com
+                  st.dl.pinyuncloud.com steampipe.steamcontent.tnkjmec.com cdn-ali.content.steamchina.com
+                  cdn-qc.content.steamchina.com cdn-ws.content.steamchina.com steamcontent.com
+                  steampipe.akamaized.net xz.pphimalayanrt.com client-update.queniuqe.com
+                  cache1-syd1.steamcontent.com alibaba.cdn.steampipe.steamcontent.com
+                  client-download.steampowered.com"""),
+        (5003, "download.epicgames.com epicgames-download1.akamaized.net"),
+        (5004, "us.cdn.blizzard.com"), (5007, "gs2.ww.prod.dl.playstation.net"),
+        (5008, "assets1.xboxlive.com xvcf2.xboxlive.com"), (5009, "atum.hac.lp1.d4c.nintendo.net"),
+        (5010, "resources.download.minecraft.net piston-data.mojang.com libraries.minecraft.net"),
+        (5016, "valorant.secure.dyn.riotcdn.net"), (5018, "patchcdn.pathofexile.com"),
+        (5019, "patch-dl.ffxiv.com"), (5020, "d90.gdl.netease.com"), (5021, "ma79.gdl.netease.com"),
+        (5022, "xyq.gdl.netease.com"), (5023, "nsh.gdl.netease.com nshlite.gdl.netease.com"),
+        (5024, "qnupdate.gdl.netease.com"),
+    ) for host in names.split()
+}
+
+
 def game_download_cases(version):
     # Pin all 23 Steam entries in Game_dl.list independently of the importer.
     # The shared tuple also checks that an earlier hit cannot label a different
@@ -102,7 +124,8 @@ def game_download_cases(version):
         ("other.dl.steam.clngaa.com", 0), ("other.clngaa.com", 0), ("clngaa.com", 0),
         ("other.dl.eccdnx.com", 0), ("other.wmsj.cn", 0), ("other.8686c.com", 0),
         ("other.akamaihd.net", 0), ("other.akamaized.net", 0), ("other.pphimalayanrt.com", 0),
-        ("szbdyd.com", 0), ("cdn.ubi.com", 0), ("pin-river.data.ea.com", 0),
+        ("szbdyd.com", 0), ("cdn.ubi.com", 3001 if version >= 19 else 0),
+        ("pin-river.data.ea.com", 3002 if version >= 19 else 0),
         ("download.epicgames.com", 1040), ("epicgames-download1.akamaized.net", 1040),
         ("us.cdn.blizzard.com", 1041), ("gs2.ww.prod.dl.playstation.net", 1098),
         ("assets1.xboxlive.com", 1099), ("xvcf2.xboxlive.com", 1099),
@@ -112,15 +135,64 @@ def game_download_cases(version):
         ("patchcdn.pathofexile.com", 1266), ("cod-assets.cdn.callofduty.com", 1272),
         ("patch-dl.ffxiv.com", 1278),
     )
+    if version >= 19:
+        others += (
+            ("store.steampowered.com", 1039), ("api.steampowered.com", 1039),
+            ("chat.steamcommunity.com", 1039), ("login.steamchina.com", 1039),
+            ("other.cdn-qc.content.steamchina.com", 1039), ("dir-update.wegame.com.cn", 5002),
+            ("www.wegame.com.cn", 3342), ("ptlogin2.wegame.com.cn", 3342),
+            ("wegame.gtimg.com", 3342), ("keepalive.wegame.com.cn", 3342),
+            ("gamedl.qq.com", 5026), ("downloadtpt.gamedl.qq.com", 5026),
+            ("stat.gamedl.qq.com", 0), ("dldir1.qq.com", 0), ("down.qq.com", 0),
+            ("dir-update.wegame.com.cn.invalid", 0), ("cdn.qq.com", 0),
+            ("account.battle.net", 1041), ("blzdist-wow.necdn.leihuo.netease.com", 5004),
+            ("store.epicgames.com", 1040), ("account.xboxlive.com", 1099),
+            ("uplaypc-s-ubisoft.cdn.ubi.com", 5005), ("ubiservices.cdn.ubi.com", 3001),
+            ("prod.cloudflare.cdn.ea.com", 5006), ("gog-cdn.akamaized.net", 5011),
+            ("gamedownloads-rockstargames-com.akamaized.net", 5012), ("content.cdp.bethesda.net", 5013),
+            ("riot-client.dyn.riotcdn.net", 5014), ("lol.dyn.riotcdn.net", 5015),
+            ("wildrift.dyn.riotcdn.net", 5017), ("cdn-patch.swtor.com", 5025),
+        )
     dst = "198.51.100.20"
     for host, owner in tuple((name, 1039) for name in steam) + others:
         sid = owner if version >= 18 else 0
+        if version >= 19:
+            sid = TRANSFER_OWNERS.get(host, sid)
         request = f"GET /depot/1 HTTP/1.1\r\nHost: {host.upper()}:80\r\n\r\n".encode("ascii")
         yield (dst, "tcp", 80, request, host, sid, "http_host")
         yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
         yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
     yield (dst, "tcp", 443, no_sni_hello(), "", 0, "none")
     yield (dst, "udp", 443, b"", "", 0, "none")
+
+
+def expanded_cases(version):
+    # Hand-selected client requests, false friends and shared-host boundaries.
+    # Exercise the same tuple across applications and catalogue generations.
+    dst = "198.51.100.20"
+    for host, minimum, sid in (
+            ("static3.cdn.ubi.com", 19, 3001), ("ubistatic1-a.akamaihd.net", 19, 3001),
+            ("lvlt.cdn.ea.com", 19, 5006), ("origin-a.akamaihd.net", 19, 5006),
+            ("win.uu.163.com", 19, 3035), ("fnnas.com", 19, 3318),
+            ("ugnas.com", 19, 3319), ("ha.api.io.mi.com", 19, 3323),
+            ("wegame.com.cn", 19, 3342), ("api.individual.githubcopilot.com", 19, 3349),
+            ("code.visualstudio.com", 19, 3354), ("zerotier.com", 19, 3397),
+            ("leetcode.cn", 19, 3701), ("nordlayer.com", 19, 4378),
+            ("pkgupdate7.synology.com", 20, 3404), ("update.qnap.com", 20, 3406),
+            ("downloads.marketplace.jetbrains.com", 20, 3561),
+            ("clientconfig.rpg.riotgames.com", 20, 3824),
+            ("notcdn.ubi.com", 0, 0), ("elsewhere.ubi.com", 0, 0),
+            ("other.data.ea.com", 0, 0), ("other.163.com", 0, 0),
+            ("customer.synology.me", 0, 0), ("tenant.quickconnect.to", 0, 0),
+            ("home.myqnapcloud.com", 0, 0), ("tenant.github.io", 0, 0),
+            ("random.cloudfront.net", 0, 0), ("unrelated.azurewebsites.net", 0, 0),
+            ("other.s3.amazonaws.com", 0, 0), ("other.blob.core.windows.net", 0, 0),
+            ("other.mi.com", 0, 0), ("cdn.ubi.com.invalid", 0, 0)):
+        expected = sid if version >= minimum else 0
+        yield (dst, "tcp", 443, client_hello(host), host, expected, "tls_sni")
+        request = f"GET / HTTP/1.1\r\nHost: {host.upper()}:80\r\n\r\n".encode("ascii")
+        yield (dst, "tcp", 80, request, host, expected, "http_host")
+        yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
 
 
 def attribution_cases(version):
@@ -421,10 +493,14 @@ def attribution_cases(version):
                            (14, reviewed_v14), (15, reviewed_v15),
                            (16, reviewed_v16)):
         for host, sid in cases:
+            if version >= 19 and host in TRANSFER_OWNERS:
+                sid = TRANSFER_OWNERS[host]
             yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
             yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
             request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
             http_sid = 1130 if version >= 8 and host == "ctldl.windowsupdate.com" else 0
+            if version >= 19 and host in TRANSFER_OWNERS:
+                http_sid = sid
             if version >= max(14, minimum) and sid in (1131, 1132, 2100):
                 http_sid = sid
             yield (dst, "tcp", 80, request, host, http_sid, "http_host")
@@ -518,6 +594,61 @@ def replay_gaps(run, rules, work):
     print("Aggregate gap diagnostics passed with details disabled")
 
 
+def replay_game_learning(run, rules, work):
+    """Distinct targets can use distinct groups. A conflicting tuple loses its lease."""
+    events, owners, expected = [], [], set()
+
+    def connect(host, target, sid, *, port=443, path="/", client="192.0.2.10", lease=True):
+        index = len(owners) + 1
+        owners.append(sid)
+        dst = f"198.51.100.{target}"
+        key = dict(abi=1, client=client, dst=dst, proto="tcp", sport=51000 + index,
+                   port=port, cookie=index, born=index + 2000)
+        payload = (client_hello(host) if port == 443 else
+                   f"GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii"))
+        events.append(event(**key, event="fragment", offset=0, ordinal=1, fragment=payload.hex()))
+        events.append(event(**key, event="final", issued=1, flags=3, up_bytes=50, down_bytes=90))
+        if lease:
+            expected.add((client, dst, "tcp", str(port), str(sid)))
+
+    for target, (host, sid) in enumerate((("store.steampowered.com", 1039), ("dl.steam.clngaa.com", 5001),
+                                          ("ptlogin2.wegame.com.cn", 3342), ("dir-update.wegame.com.cn", 5002),
+                                          ("downloadtpt.gamedl.qq.com", 5026)), 1):
+        for port in (443, 80):
+            connect(host, target, sid, port=port)
+    # Same client, IP and port, different SNI. A third observation must
+    # not reinstate a conflicting lease. Other clients and ports are isolated.
+    for host, sid in [("dl.steam.clngaa.com", 5001), ("store.steampowered.com", 1039),
+                      ("dl.steam.clngaa.com", 5001)]:
+        connect(host, 6, sid, lease=False)
+    connect("dl.steam.clngaa.com", 6, 5001, port=80)
+    connect("store.steampowered.com", 6, 1039, client="192.0.2.11")
+    connect("dir-update.wegame.com.cn", 7, 5002, lease=False)
+    connect("unlisted.invalid", 7, 0, lease=False)
+    connect("wegame.gtimg.com", 8, 3342, lease=False)
+    win = "/tgc/wegame/miniloader/WeGameMiniLoader.std.8.12.28.1027.exe"
+    mac = "/wg/wegamemac/distribution/1.0.7/arm64/example/WeGame-1.0.7-arm64.dmg"
+    for target, (host, path, owner) in enumerate((
+            ("dldir1.qq.com", win + "?private-sentinel", 5002), ("down.qq.com", mac, 5002),
+            ("down.qq.com", win, 0), ("dldir1.qq.com", mac, 0), ("other.qq.com", win, 0),
+            ("dldir1.qq.com", win + ".html", 0), ("dldir1.qq.com", "/?url=" + win, 0),
+            ("down.qq.com", mac.replace("arm64", ".."), 0),
+            ("dldir1.qq.com", "/other.exe", 0)), 9):
+        connect(host, target, owner, port=80, path=path, lease=False)
+    with tempfile.TemporaryDirectory(dir=work, prefix="fl-games-") as tmp:
+        state = Path(tmp) / "state"
+        run("--input", "-", "--state-dir", state, "--rules", rules, "--http", "--learning",
+            "--detail-seconds", "60", "--profile", "tiny", input="\n".join(events) + "\n")
+        leases = [line.split() for line in (state / "learn.txt").read_text().splitlines()]
+        assert {tuple(row[:5]) for row in leases} == expected, leases
+        assert all(0 < int(row[5]) <= 60 for row in leases)
+        raw = (state / "records.json").read_bytes()
+        assert b"private-sentinel" not in raw and b"WeGameMiniLoader" not in raw
+        got = [r["id"] for r in reversed(json.loads(raw)["rows"])]
+        assert got == owners, (got, owners)
+    print(f"Game learning: {len(owners)} connections, {len(expected)} isolated leases and shared-host checks passed")
+
+
 def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
     if not __debug__:
         raise SystemExit("catalogue checks require Python assertions")
@@ -525,12 +656,15 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
     names = {s["id"]: s["name"] for s in data["services"]}
     names[0] = ""
     cases = (list(attribution_cases(data["version"])) + list(game_download_cases(data["version"])) +
+             list(expanded_cases(data["version"])) +
              list(domain_cases(data["services"])) + list(endpoint_cases(data["endpoints"])))
     totals = Counter()
     work = ROOT / ".local" if sys.platform == "win32" else None
     if work is not None:
         work.mkdir(exist_ok=True)
     replay_gaps(run, rules, work)
+    if data["version"] >= 19:
+        replay_game_learning(run, rules, work)
     # Use one source port for every domain and deliberately reuse tuples
     # across unrelated applications. Only the connection generation changes.
     # Stay below the 256-row detail ring so every result can be inspected.

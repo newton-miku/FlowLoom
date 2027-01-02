@@ -6,6 +6,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
+from game_downloads import EXACT_DOWNLOADS
 from index import canonical_name, require
 from rulec import MAX_INPUT, build, decode, integer, keys, publish
 
@@ -83,11 +84,20 @@ def merge(base, patch):
     result["version"] = version
     services = {s["id"]: s["rules"] for s in result["services"]}
     owners, seen = {}, set()
+    exceptions = set()
+    original_children = suffix_owners(services)
     for sid, rules in services.items():
         for rule in rules:
             domain = canonical_name(rule["domain"])
             require(owners.setdefault(domain, sid) == sid, "ambiguous host owner")
             seen.add((domain, rule["match"], rule["evidence"], rule["port"]))
+    if base["version"] >= 19:
+        for host, (parent, download) in EXACT_DOWNLOADS.items():
+            if not parent or owners.get(host) != download or host in original_children:
+                continue
+            if all((host, "exact", evidence, port) in seen for evidence, port in
+                   (("http", 80), ("tls", 443))):
+                exceptions.add((host, parent, download))
     for row in patch["hosts"]:
         # Legacy three-field entries remain TLS/443. There is no arbitrary port,
         # wildcard or protocol inference in a reviewed domain update.
@@ -116,7 +126,17 @@ def merge(base, patch):
     # and hosts added before their parent in this patch, across both protocols.
     children = suffix_owners(services)
     for host, sid in owners.items():
-        require(not covered_by_other_service(host, sid, children), "host belongs to another service")
+        if not covered_by_other_service(host, sid, children):
+            continue
+        # Exact first, then the longest suffix. A parent introduced by
+        # this patch, an extra suffix or a sibling never gets an exception.
+        ancestor = host.partition(".")[2]
+        while "." in ancestor:
+            owner = children.get(ancestor, sid)
+            if owner != sid:
+                require((host, owner, sid) in exceptions and original_children.get(ancestor) == owner
+                        and host not in children, "host belongs to another service")
+            ancestor = ancestor.partition(".")[2]
     if endpoints:
         add_endpoints(result, endpoints)
     image = build(result)

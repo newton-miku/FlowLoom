@@ -55,7 +55,7 @@ for value do
     previous=$value
 done
 case "$previous" in
-    https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/*) ;;
+    https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19/*) ;;
     *) exit 1 ;;
 esac
 touch "$TEST/contacted"

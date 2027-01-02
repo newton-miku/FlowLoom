@@ -13,6 +13,7 @@ import re
 from index import canonical_name, require
 from rulec import build, publish
 from update_rules import merge, read, suffix_owners
+from game_downloads import EXACT_DOWNLOADS
 
 DOMAIN_RE = re.compile(r"(?:DOMAIN|DOMAIN-SUFFIX),([^,\s]+)(?:,.*)?")
 GAME_LISTS = ("Game_dl.list", "SteamCN_DL.list", "Game_platform.list", "Game.list", "Xbox.list")
@@ -41,6 +42,8 @@ LISTS = (
     ("clash", "Xbox.list", 1099, {"xbox.com", "www.xbox.com", "news.xbox.com",
                                  "xboxlive.com", "xboxlive.cn", "xboxservices.com"}),
     ("clash", "Game_dl.list", 1039, STEAM_DOWNLOADS | {"store.steampowered.com", "steamcommunity.com"}),
+    ("clash", "Game_dl.list", 3001, {"cdn.ubi.com"}),
+    ("clash", "Game_dl.list", 3002, {"pin-river.data.ea.com"}),
     ("clash", "SteamCN_DL.list", 1039, {"api.steampowered.com", "help.steampowered.com",
                                        "cm.steampowered.com", "steamserver.net"}),
     ("clash", "Game_platform.list", 1039, {"s.team", "steam-chat.com", "steamcommunity.com",
@@ -124,8 +127,13 @@ def stage(data, sources, pending, endpoints=()):
             # same owner. This tool only proposes uncovered exact names.
             if host in seen or any(host.endswith("." + root) for root in children):
                 continue
-            services[sid].append(dict(id=next_id, domain=host, match="exact", evidence="tls", port=443))
-            imported.append(dict(file=filename, service=sid, domain=host, id=next_id))
+            owner = sid
+            if data["version"] >= 19 and host in EXACT_DOWNLOADS:
+                parent, owner = EXACT_DOWNLOADS[host]
+                if parent != sid or owner not in services:
+                    continue
+            services[owner].append(dict(id=next_id, domain=host, match="exact", evidence="tls", port=443))
+            imported.append(dict(file=filename, service=owner, domain=host, id=next_id))
             seen.add(host)
             next_id += 1
     build(data)

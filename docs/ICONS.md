@@ -1,8 +1,8 @@
 # Optional local artwork
 
-FlowLoom r19 maps 323 applications and 56 device brands to 375 distinct
-original images. Apple, Google, Microsoft and Nintendo each reuse their
-application icon for the device brand. The built-in v14 and signed updates v15 through v18 share an icon map.
+FlowLoom r21 maps 1,727 service IDs and 56 device brands to 1,753 distinct
+local images. Game downloads can share the corresponding platform mark.
+The built-in v19 and signed v20 catalogue use the same map.
 The education-network mirror group uses the transparent 96 × 96 PNG from
 [MirrorZ Help](https://help.mirrors.cernet.edu.cn/). Tsinghua and USTC retain
 their own images. Rule updates leave installed artwork unchanged.
@@ -10,7 +10,11 @@ their own images. Rule updates leave installed artwork unchanged.
 The public
 [manifest](../tools/icon_sources.json) records source URLs, file names, sizes
 and SHA-256 hashes. Sources include vendor sites, their CDNs and publishers'
-app store listings. Original artwork and trademarks belong to their respective
+app store listings. Additional marks come from
+[2factorauth](licenses/twofactorauth.txt), [Simple Icons](https://github.com/simple-icons/simple-icons/tree/e191011f357a7db54f884b7aa33ccd4b6e50a490),
+vendor GitHub profiles and cached site favicons. For SVG sources, cache the
+original as `ID.svg`. The builder checks the original digest and renders a PNG
+with resvg-py. A second digest pins the PNG. No SVG is installed. Original artwork and trademarks belong to their respective
 owners. Review the relevant usage terms before downloading or distributing
 artwork. The repository and public IPKs exclude these third-party files.
 
@@ -21,7 +25,7 @@ downloads. From the project root, run the following commands in a Python
 environment of your choice.
 
 ```sh
-python3 -m pip install Pillow certifi
+python3 -m pip install Pillow certifi resvg-py==0.6.0
 python3 tools/build_icons.py --check
 python3 tools/install_icons.py --cache .local/icon-cache --download
 ```
@@ -53,16 +57,17 @@ Check free space with `df -k /tmp /overlay` on a standard OpenWrt installation.
 The installer stages the **full pack** even when adding files to an older
 version. The transfer and staging areas are in use at the same time.
 
-| Space used by the r19 pack | Bytes |
+| Space used by the r21 pack | Bytes |
 | --- | ---: |
-| Tar archive in `/tmp` during the transfer | 4,730,880 |
-| 375 staged originals on the writable overlay | 4,393,743 |
-| Additional image data retained after upgrading a complete r17 pack | 1,608,228 |
-| Additional image data retained after upgrading a complete r18 pack | 5,164 |
+| Tar archive in `/tmp` during the transfer | 11,929,600 |
+| 1,753 staged images on the writable overlay | 10,415,993 |
+| Additional image data retained after upgrading a complete r17 pack | 7,630,478 |
+| Additional image data retained after upgrading a complete r18 pack | 6,027,414 |
+| Additional image data retained after upgrading r19 or r20 | 6,022,250 |
 
 The overlay also needs space for directory entries, checksum lists and
 filesystem overhead. For example, rounding each image up to a 4 KiB block
-gives 5,337,088 bytes before metadata. Actual allocation depends on the
+gives 14,938,112 bytes before metadata. Actual allocation depends on the
 filesystem. Leave headroom for the router's other services, especially
 when `/tmp` uses RAM. If both paths share a filesystem, budget for both.
 
@@ -84,12 +89,12 @@ before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a
-no-op. Upgrading the r17 pack for v8/v9 adds 134 application icons
-(IDs 1186–1318 and 2100) to its 241 current originals. An r18 pack needs
-only `2100.png`. The installer links only
+no-op. Upgrading a complete r19 or r20 pack adds 1,378 images.
+The r17 and r18 packs also require additions from previous revisions.
+The installer links only
 missing additions into the verified directory and removes the staging area.
 An older installation may also retain five previous filenames as fallbacks,
-giving 380 images in total. The empty `.installed` marker is excluded from
+giving 1,758 images in total. The empty `.installed` marker is excluded from
 these counts.
 
 The installer accepts a verified base pack with any subset of the known

@@ -2,6 +2,11 @@
 (function (scope) {
   'use strict';
   var M = scope.FlowLoomModel || {};
+  var rulePageSize = 48;
+  var ruleCollator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('zh') : null;
+  function compareRuleText(a, b) {
+    return ruleCollator ? ruleCollator.compare(a || '', b || '') : String(a || '').localeCompare(b || '');
+  }
   // Only the standalone demo needs to draw its own navigation.
   var tabs = [["overview","仪表盘"],["services","服务与设备"],["unknown","其他 / 未识别"],["rules","规则与诊断"],["capture","采集与隐私"],["routes","线路与分流"]];
   function privatePage(page) { return ['unknown', 'capture', 'routes'].indexOf(page) !== -1; }
@@ -250,7 +255,7 @@
     this.deviceInfoAt = 0;
     this.refreshing = false;
     this.deviceFilter = 'all'; this.deviceSearch = '';
-    this.ruleCategory = 'all'; this.ruleSearch = '';
+    this.ruleCategory = 'all'; this.ruleSearch = ''; this.rulePage = 0;
     this.ruleInfo = null; this.ruleReadAt = 0; this.rulePoll = null;
     this.rulePending = ''; this.ruleError = ''; this.ruleEpoch = 0;
     this.ruleUpload = { phase: 'idle' };
@@ -408,6 +413,7 @@
       }
       if (e.target.matches('[data-fl-rule-search]')) {
         self.ruleSearch = e.target.value;
+        self.rulePage = 0;
         self.renderRuleCatalogBody();
       }
       if (e.target.matches('[data-fl-record-search]')) {
@@ -438,7 +444,12 @@
       if (e.target.matches('[data-fl-setting]')) self.stageSetting(e.target);
       if (e.target.matches('[data-fl-rule-category]')) {
         self.ruleCategory = e.target.value;
+        self.rulePage = 0;
         self.renderRuleCatalogBody();
+      }
+      if (e.target.matches('[data-fl-rule-page]')) {
+        self.rulePage = Number(e.target.value) || 0;
+        self.renderRuleCatalogBody('[data-fl-rule-page]');
       }
       if (e.target.matches('[data-fl-rule-upload]')) self.selectRuleFile(e.target);
     });
@@ -1303,7 +1314,7 @@
         started < this.ruleReadAt || started - this.ruleReadAt >= 45000 || !this.ruleReadAt);
     var needsWan = tab === 'overview' && (force === true || !this.wan ||
       started < this.wanReadAt || started - this.wanReadAt >= 30000);
-    var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules';
+    var needsCatalog = !this.page || tab === 'overview' || tab === 'services' || tab === 'rules' || tab === 'routes';
     var needsDevices = this.canWrite && (!this.page || tab === 'overview' || tab === 'services' || tab === 'capture');
     var needsSettings = this.canWrite && (!this.page || tab === 'unknown' || tab === 'capture');
     var needsInterfaces = this.canWrite && tab === 'capture';
@@ -1433,6 +1444,10 @@
     }
     if (name.indexOf('http-') === 0) return this.httpAction(name.slice(5));
     if (name.indexOf('trace-') === 0) return this.traceAction(name.slice(6));
+    if (s.tab === 'rules' && (name === 'rule-prev' || name === 'rule-next')) {
+      this.rulePage += name === 'rule-next' ? 1 : -1;
+      return this.renderRuleCatalogBody('[data-fl-action="' + name + '"]');
+    }
     if ((name === 'share-apps' || name === 'share-categories') && s.tab === 'overview' && !s.detailContext) {
       this.shareMode = name.slice(6);
       this.render();
@@ -1944,6 +1959,7 @@
     var restoreRuleSearch = focused && focused.matches && focused.matches('[data-fl-rule-search]');
     var ruleCursor = restoreRuleSearch && [focused.selectionStart, focused.selectionEnd];
     var restoreCategory = focused && focused.matches && focused.matches('[data-fl-rule-category]');
+    var restoreRulePage = focused && focused.matches && focused.matches('[data-fl-rule-page]');
     var restoreReason = focused && focused.matches && focused.matches('[data-fl-reason-group]') &&
       focused.getAttribute('data-fl-reason-group');
     var ruleAction = focused && focused.matches && focused.matches('[data-fl-action^="rule-"]') &&
@@ -1984,6 +2000,8 @@
       }
       var category = restoreCategory && this.root.querySelector('[data-fl-rule-category]');
       if (category && category.focus) category.focus({ preventScroll: true });
+      var pagePicker = restoreRulePage && this.root.querySelector('[data-fl-rule-page]');
+      if (pagePicker && pagePicker.focus) pagePicker.focus({ preventScroll: true });
       var group = restoreReason && this.root.querySelector('[data-fl-reason-group="' + restoreReason + '"]');
       if (group && group.focus) group.focus({ preventScroll: true });
       if (ruleAction || restoreUpdate) {
@@ -1999,7 +2017,10 @@
         if (protocols && focused === protocols) nextProtocols.focus({ preventScroll: true });
       }
       var nextRuleCatalog = this.root.querySelector('[data-fl-rule-catalog]');
-      if (nextRuleCatalog) nextRuleCatalog.scrollTop = ruleScroll;
+      if (nextRuleCatalog) {
+        nextRuleCatalog.scrollTop = ruleScroll;
+        if (ruleCatalog && focused === ruleCatalog) nextRuleCatalog.focus({ preventScroll: true });
+      }
     }
     if (restoreAccess)
       focusAccess(this.root, focused.getAttribute('data-fl-access'), focused.getAttribute('data-fl-access-key'));
@@ -2632,9 +2653,25 @@
       return !query || [x.name, category, '#' + x.id, x.learnable ? '可学习' : '固定'].join(' ')
         .toLowerCase().includes(query);
     }).sort(function (a, b) {
-      return String(a.category || '').localeCompare(String(b.category || ''), 'zh') ||
-        String(a.name || '').localeCompare(String(b.name || ''), 'zh') || Number(a.id || 0) - Number(b.id || 0);
+      return compareRuleText(a.category, b.category) || compareRuleText(a.name, b.name) ||
+        Number(a.id || 0) - Number(b.id || 0);
     });
+  };
+  App.prototype.rulePager = function (total) {
+    if (this.state.loading) return '';
+    var pages = Math.ceil(total / rulePageSize);
+    this.rulePage = Math.max(0, Math.min(this.rulePage, pages - 1));
+    if (pages <= 1) return '';
+    var options = '';
+    for (var i = 0; i < pages; i++) {
+      options += '<option value="' + i + '"' + (i === this.rulePage ? ' selected' : '') +
+        '>第 ' + (i + 1) + ' / ' + pages + ' 页</option>';
+    }
+    return '<button type="button" class="fl-button" data-fl-action="rule-prev"' +
+      (this.rulePage ? '' : ' disabled') + '>上一页</button>' +
+      '<select data-fl-rule-page aria-label="跳至服务目录页">' + options + '</select>' +
+      '<button type="button" class="fl-button" data-fl-action="rule-next"' +
+      (this.rulePage + 1 === pages ? ' disabled' : '') + '>下一页</button>';
   };
   App.prototype.ruleCatalogRows = function (rows) {
     var self = this;
@@ -2642,7 +2679,8 @@
       ('<div class="fl-rule-row">' + skeleton('100%') + skeleton('75%') + '</div>').repeat(20) + '</div>';
     if (!rows.length) return empty(this.failed ? '暂时无法读取目录' :
       this.ruleSearch || this.ruleCategory !== 'all' ? '没有符合条件的服务' : '暂无服务条目');
-    return '<div class="fl-rule-list">' + rows.map(function (x) {
+    var start = this.rulePage * rulePageSize;
+    return '<div class="fl-rule-list">' + rows.slice(start, start + rulePageSize).map(function (x) {
       var title = esc(x.name || ('服务 #' + x.id));
       return '<div class="fl-rule-row"><span class="fl-rule-icon">' + appIcon(x, self.opts.iconOptions) +
         '</span><span class="fl-rule-name"><b title="' + title + '">' + title + '</b>' +
@@ -2650,14 +2688,21 @@
         (x.learnable ? pill('可学习', 'ok') : '') + '</div>';
     }).join('') + '</div>';
   };
-  App.prototype.renderRuleCatalogBody = function () {
+  App.prototype.renderRuleCatalogBody = function (focus) {
     var target = this.root.querySelector && this.root.querySelector('[data-fl-rule-catalog]');
     if (!target) return;
     var services = this.state.catalog.services || [], rows = this.filterRules(services);
+    var pager = this.root.querySelector('[data-fl-rule-pager]'), controls = this.rulePager(rows.length);
+    if (pager) pager.innerHTML = controls;
     target.innerHTML = this.ruleCatalogRows(rows);
     target.scrollTop = 0;
     var count = this.root.querySelector('[data-fl-rule-count]');
     if (count) count.textContent = num(rows.length) + ' / ' + num(services.length) + ' 项';
+    if (focus) {
+      var next = this.root.querySelector(focus);
+      if (!next || next.disabled) next = this.root.querySelector('[data-fl-rule-page]') || target;
+      if (next.focus) next.focus({ preventScroll: true });
+    }
   };
   App.prototype.capacity = function (s, reserve) {
     if (!reserve && (!s.stats || !s.health)) return '';
@@ -2828,6 +2873,37 @@
       if (button) button.focus({ preventScroll: true });
     }
   };
+  function gameRoutes(catalog, selections) {
+    var list = Array.isArray(catalog && catalog.services) ? catalog.services : [];
+    var available = new Map(list.filter(function (s) { return s && s.learnable === true; })
+      .map(function (s) { return [s.id, s]; }));
+    // Stable parent IDs in transfer-ID order, checked against the catalogue.
+    // The shared Tencent downloader is intentionally independent of WeGame.
+    var parents = [1039, 3342, 1040, 1041, 3001, 3002, 1098, 1099, 1100, 1106, 3017,
+      3018, 3021, 3824, 1102, 1108, 1285, 1266, 1278, 1169, 1280, 1291, 1298, 1300, 3839, 0];
+    var count = 0;
+    function picker(service) {
+      if (!service) return '—';
+      var key = 'game-' + service.id;
+      if (selections[key]) count++;
+      return '<label><small>' + esc(service.name) + ' · #' + service.id + '</small><select data-fl-p="' + key + '">' +
+        '<option value="" selected>不指定</option><option value="wan1">WAN 1</option><option value="wan2">WAN 2</option>' +
+        '<option value="dual">按权重分配</option><option value="backup">主备切换</option></select></label>';
+    }
+    var rows = parents.map(function (id, index) {
+      var ordinary = available.get(id), download = available.get(5001 + index);
+      if (!download || download.category !== '游戏下载' || (id && (!ordinary || ordinary.category !== '游戏'))) return '';
+      return '<tr><td>' + picker(ordinary) + '</td><td>' + picker(download) + '</td></tr>';
+    }).join('');
+    if (!rows) return '';
+    return '<details class="fl-builder-group fl-game-routes"' + (count ? ' open' : '') + '>' +
+      '<summary>游戏分流 · 普通连接与下载更新' + (count ? '（已指定 ' + count + ' 项）' : '') + '</summary>' +
+      '<p class="fl-help">两列可以单独选线，不指定时继续匹配其他规则。腾讯公共游戏下载单列。' +
+      '需要开启地址学习，仅影响同一客户端后续访问同一目标地址、协议和端口的新连接。' +
+      '没有可见主机名的对局流量可能无法识别。检测到共享地址冲突时会撤销学习结果。</p>' +
+      '<div class="fl-table-wrap"><table><thead><tr><th>普通连接</th><th>下载与更新</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div></details>';
+  }
   App.prototype.routes = function () {
     var p = this.state.policy || {}, st = p.state || {}, lines = st.lines || [];
     var takeover = p.error ? '接管状态未知。' : (st.active ? '当前已接管。' : '当前未接管。');
@@ -2872,6 +2948,7 @@
       '<label class="fl-switch"><input type="checkbox" data-fl-p="rule"><span></span>加入静态规则</label>' +
       '<label class="fl-switch"><input type="checkbox" data-fl-p="service" checked><span></span>加入应用条件</label>' +
       '<label class="fl-switch"><input type="checkbox" data-fl-p="fallback" checked><span></span>加入兜底规则</label></div></div>' +
+      gameRoutes(this.state.catalog, this.builderValues) +
       '<button class="fl-button primary" data-fl-action="policy-build">生成策略文本</button></div>';
     var preview = this.preview ? '<div data-fl-preview>' + card('策略预览', '<pre class="fl-preview">' + esc(this.preview) + '</pre>') + '</div>' : '';
     return warning + this.heading('线路与分流', '新连接按策略选线，已有连接保留原有连接跟踪标记。' + takeover, '<button class="fl-button" data-fl-action="route-plan">预览</button><button class="fl-button primary" data-fl-action="route-apply">应用</button><button class="fl-button danger" data-fl-action="route-stop">停止接管</button>') + card('线路状态', '<div class="fl-table-wrap"><table><thead><tr><th>线路</th><th>健康</th><th>选路次数</th><th>发送</th><th>接收</th></tr></thead><tbody>' + rows + '</tbody></table></div>') + preview + card('基础配置器', builder) + card('高级策略文本', '<p class="fl-help">先生成或手工编辑，预览成功后再应用。示例使用文档保留网段，请换成实际地址和接口。基础配置未设置主动探测，主备切换需另行添加 probe 行。</p><textarea class="fl-code" data-fl-route-config spellcheck="false">' + esc(cfg) + '</textarea>');
@@ -3011,7 +3088,8 @@
       this.protocols(s.protocols, true) + '</div>' +
       card('服务目录 <small data-fl-rule-count aria-live="polite">' +
         (loading ? '正在读取' : num(rows.length) + ' / ' + num(services.length) + ' 项') + '</small>',
-        toolbar + '<div data-fl-rule-catalog tabindex="0" aria-label="服务列表">' + this.ruleCatalogRows(rows) + '</div>',
+        toolbar + '<div class="fl-rule-pager" data-fl-rule-pager>' + this.rulePager(rows.length) + '</div>' +
+        '<div data-fl-rule-catalog tabindex="0" aria-label="服务列表">' + this.ruleCatalogRows(rows) + '</div>',
         'fl-rule-catalog-card') + this.dnsDiagnostics(s);
   };
   // HTTP samples are private and never part of the normal status poll.

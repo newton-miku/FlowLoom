@@ -247,7 +247,8 @@
     else if (context) {
       scope = 'known';
       ids = c.type === 'service' ? String(c.id) : Array.from(categoryIds(c, catalog)).sort().join(',');
-      if (!/^[1-9]\d*(,[1-9]\d*)*$/.test(ids) || ids.length > 4096) throw Error('应用编号列表不可用');
+      if (ids.length > 10240 || !/^[1-9]\d*(,[1-9]\d*)*$/.test(ids) || ids.split(',').length > 2048)
+        throw Error('应用编号列表不可用');
     }
     if (c.drill) {
       const sub = pageFilters('all', '', c.drill, catalog);
@@ -689,11 +690,28 @@
       if (proto === '*' && port !== '*') throw new Error('指定端口时请选择 TCP 或 UDP');
       lines.push([kind, 4, src, dst, proto, port, token(kind + 'group', '线路组', group)].join(' '));
     }
+    // The per-game fields are opt-in. Leave previously generated policies
+    // byte-for-byte unchanged when no transfer or ordinary group is selected.
+    const games = [];
+    const pinned = new Set();
+    for (const field of Object.keys(form)) {
+      if (!field.startsWith('game-') || form[field] === '') continue;
+      const id = field.slice(5);
+      if (!/^[1-9]\d{0,9}$/.test(id) || +id > 4294967295) throw new Error('请检查游戏服务编号');
+      const target = token(field, '游戏线路', oneOf(['dual', 'backup', 'wan1', 'wan2']));
+      if (target === 'wan1' || target === 'wan2') pinned.add(target);
+      games.push([id, target]);
+    }
+    for (const name of ['wan1', 'wan2']) {
+      if (pinned.has(name)) lines.push('group ' + name + ' main random ' + name.slice(-1) + ':10:1');
+    }
     condition('rule');
     if (form.service) {
       const id = token('serviceid', '服务编号', value => /^[1-9]\d{0,9}$/.test(value) && +value <= 4294967295);
+      if (games.some(item => item[0] === id)) throw new Error('服务 #' + id + ' 已在游戏分流中指定，请取消重复的应用条件');
       lines.push('service ' + id + ' ' + token('servicegroup', '应用线路组', group));
     }
+    for (const [id, target] of games) lines.push('service ' + id + ' ' + target);
     condition('fallback');
     lines.push('default ' + token('defaultgroup', '默认线路组', group));
     return lines.join('\n') + '\n';

@@ -4,7 +4,7 @@
 set -eu
 umask 077
 export LC_ALL=C
-url=https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable
+url=https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19
 root=${FLOWLOOM_RULES_DIR:-/etc/flowloom/rules}
 run=${FLOWLOOM_RUNDIR:-/var/run/flowloom}
 base=${FLOWLOOM_SHARE:-/usr/share/flowloom}

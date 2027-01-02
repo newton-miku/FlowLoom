@@ -88,7 +88,7 @@ usign -G -s "$work/key" -p "$work/key.pub" -c "FlowLoom test key"
 publish_test() {
     python3 -B "$ROOT/tools/publish_rules.py" --output "$work/stage" --public "$work/key.pub" "$@"
 }
-release="$ROOT/rulesets/stable"
+release="$ROOT/rulesets/catalog-19"
 image=$(awk '{print $6}' "$release/manifest").flr
 publish_test --secret "$work/key" "$release/$image"
 cat "$work/stage/manifest" "$work/stage/manifest.sig" "$work/stage/$image" >"$work/expected.flb"
@@ -102,6 +102,6 @@ if publish_test --bundle-only; then echo "Untrusted signature repacked" >&2; exi
 cmp "$work/expected.flb" "$work/stage/flowloom.flb"
 python3 -B -S "$ROOT/engine/tools/update_rules.py" --flr "$work/latest.flr" --json "$work/latest.json"
 sum=$(sha256sum <"$work/latest.flr")
-cmp "$ROOT/rulesets/stable/${sum%% *}.flr" "$work/latest.flr"
-test "${sum%% *}" = "$(awk '{print $6}' "$ROOT/rulesets/stable/manifest")"
+cmp "$release/${sum%% *}.flr" "$work/latest.flr"
+test "${sum%% *}" = "$(awk '{print $6}' "$release/manifest")"
 python3 -B "$ROOT/app/tests/catalog_replay.py" "$ROOT/app/flowloomd" "$work/latest.flr" "$work/latest.json"

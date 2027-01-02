@@ -359,6 +359,7 @@ pair wa pa fl_peer 198.51.100.1/24 198.51.100.2/24
 pair wb pb fl_peer 203.0.113.1/24 203.0.113.2/24
 ip -n fl_client route add default via 192.0.2.129
 ip -n fl_peer addr add 192.0.2.10/32 dev lo
+for suffix in 11 12 13 14; do ip -n fl_peer addr add "192.0.2.$suffix/32" dev lo; done
 echo 1 >/proc/sys/net/ipv4/ip_forward
 for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 > "$f"; done
 nft -f - <<'TEST_NAT'
@@ -393,6 +394,10 @@ group primary main random 1:10:1 2:20:1
 group second main random 2
 group balance balanced random 1:10:1 2:10:3
 service 1001 second
+service 1039 primary
+service 5001 second
+service 3342 primary
+service 5002 second
 default primary
 LIVE
 "$BIN" apply "$CFG.live"
@@ -425,8 +430,10 @@ if [ "$mode" = tcx ]; then
     printf '%s\n' 90 > "$STATE/request.tmp"
     chmod 0600 "$STATE/request.tmp"
     mv "$STATE/request.tmp" "$STATE/detail.request"
+    # The two phases can overlap ten handshakes before the next meter scan.
+    # Use 32 sample slots in this isolated fixture. Tiny has only eight.
     "$ROOT/observer/flowloom-observer" --object "$ROOT/observer/observe.bpf.o" \
-        --interface lanp --socket "$STATE/events.sock" --profile tiny --mode observe --http &
+        --interface lanp --socket "$STATE/events.sock" --profile small --mode observe --http &
     observer=$!
     observer_ready() {
         grep -F '"online":true' "$STATE/status.json" >/dev/null &&

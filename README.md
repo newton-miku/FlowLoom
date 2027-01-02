@@ -85,8 +85,10 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 ## Offline rule updates
 
-Download the [signed FlowLoom rule bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/flowloom.flb)
-on a computer that has internet access. In LuCI r20 or later, open
+Use the [r21 signed bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19/flowloom.flb)
+with the r21 core and LuCI package. The [r20 bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/flowloom.flb)
+stays on the 323-service catalogue. Download the matching file on a connected
+computer. In LuCI, open
 **应用识别 → 规则与诊断**, select `flowloom.flb` and upload it for verification.
 Review the verified version, service count, rule count and image SHA-256,
 then confirm installation. The router needs no internet access for this
@@ -95,21 +97,24 @@ be installed through this form. See [update and recovery](docs/OPENWRT.md#option
 
 ## Rule coverage
 
-The built-in **v14** catalogue covers **323 services in 27 categories**.
-It contains 1,118 distinct hostnames, 1,469 host conditions and 66 public DNS
-endpoint conditions (1,535 total). It retains all v13 rules and covers 39
-[education-network mirror hosts](docs/RULE_SOURCES_V14_V15.md) over TLS/443
-and HTTP/80. HTTP sampling is optional. Signed v15 adds 20 hosts and
-[v16](docs/RULE_SOURCES_V16.md) adds two more, bringing the total to 61
-mirror hosts. USTC and Tsinghua keep their existing service IDs.
+Core r21 ships **v19** and accepts the signed **v20** update. Both have
+**1,701 applications and services plus 26 game download entries** in 40
+categories. The [1,378 additions](engine/rules/sources-v19.tsv) have their
+own service IDs. The download entries are counted separately.
 
-Signed **v17** adds [eight TCP/443 endpoints](docs/RULE_SOURCES_V17.md)
-for Alibaba Cloud and Google Public DNS. Use core r20
-for TCP/443 fallback when no hostname is available. An endpoint identifies
-the provider without proving a DoH query or enabling address learning.
-The cumulative **v18** release adds [Steam and other game downloads](docs/RULE_SOURCES_V18.md).
-It covers 1,216 distinct hostnames, 1,693 host conditions and 74 endpoints
-(1,767 total conditions). Restoring the built-in rules selects v14 offline.
+| Image | Distinct hostnames | Host conditions | Endpoint conditions | Total |
+| --- | ---: | ---: | ---: | ---: |
+| r20 signed v18 | 1,216 | 1,693 | 74 | 1,767 |
+| r21 built-in v19 | 4,287 | 7,886 | 74 | 7,960 |
+| r21 signed v20 | 6,116 | 9,905 | 74 | 9,979 |
+
+Steam storefront and community traffic keep ID 1039. HTTP Host and TLS SNI
+for `dl.steam.clngaa.com` select Steam downloads (5001). WeGame (3342),
+its updater (5002), and shared Tencent game downloads (5026) can also use
+different policies. See the [game boundaries and limits](docs/RULE_SOURCES_V19.md)
+and [policy examples](policy/README.md#game-downloads). Selecting a service
+for routing requires the optional controller and learning. Only subsequent
+connections with a matching lease are eligible. HTTP sampling is optional.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
@@ -117,7 +122,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v18).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v20).
 
 ## Repository layout
 

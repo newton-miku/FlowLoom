@@ -266,6 +266,92 @@
 .fl-app-icon > img[data-fl-loaded] + svg { visibility: hidden; }
 /* The original Signal favicon is white on transparent pixels. */
 .fl-app-icon > img[src$="flowloom/logos/1124.ico"] { background: #3a76f0; }
+/* Contrast for transparent, single-colour marks in the optional pack. */
+.fl-app-icon > img:is(
+  [src$="flowloom/logos/3001.png"], [src$="flowloom/logos/3017.png"], [src$="flowloom/logos/3021.png"],
+  [src$="flowloom/logos/3023.png"], [src$="flowloom/logos/3031.png"], [src$="flowloom/logos/3032.png"],
+  [src$="flowloom/logos/3070.png"], [src$="flowloom/logos/3182.webp"], [src$="flowloom/logos/3185.ico"],
+  [src$="flowloom/logos/3217.ico"], [src$="flowloom/logos/3223.ico"], [src$="flowloom/logos/3254.ico"],
+  [src$="flowloom/logos/3293.ico"], [src$="flowloom/logos/3295.png"], [src$="flowloom/logos/3296.ico"],
+  [src$="flowloom/logos/3322.ico"], [src$="flowloom/logos/3340.png"], [src$="flowloom/logos/3349.png"],
+  [src$="flowloom/logos/3386.png"], [src$="flowloom/logos/3387.png"], [src$="flowloom/logos/3388.png"],
+  [src$="flowloom/logos/3395.png"], [src$="flowloom/logos/3406.png"], [src$="flowloom/logos/3409.png"],
+  [src$="flowloom/logos/3413.png"], [src$="flowloom/logos/3419.png"], [src$="flowloom/logos/3421.png"],
+  [src$="flowloom/logos/3426.png"], [src$="flowloom/logos/3442.png"], [src$="flowloom/logos/3445.png"],
+  [src$="flowloom/logos/3446.png"], [src$="flowloom/logos/3454.png"], [src$="flowloom/logos/3456.png"],
+  [src$="flowloom/logos/3463.png"], [src$="flowloom/logos/3479.png"], [src$="flowloom/logos/3484.png"],
+  [src$="flowloom/logos/3489.png"], [src$="flowloom/logos/3492.png"], [src$="flowloom/logos/3498.png"],
+  [src$="flowloom/logos/3499.png"], [src$="flowloom/logos/3508.png"], [src$="flowloom/logos/3510.png"],
+  [src$="flowloom/logos/3511.png"], [src$="flowloom/logos/3512.png"], [src$="flowloom/logos/3517.ico"],
+  [src$="flowloom/logos/3524.png"], [src$="flowloom/logos/3529.png"], [src$="flowloom/logos/3544.png"],
+  [src$="flowloom/logos/3545.png"], [src$="flowloom/logos/3550.png"], [src$="flowloom/logos/3555.png"],
+  [src$="flowloom/logos/3556.png"], [src$="flowloom/logos/3558.png"], [src$="flowloom/logos/3562.png"],
+  [src$="flowloom/logos/3565.png"], [src$="flowloom/logos/3574.png"], [src$="flowloom/logos/3583.png"],
+  [src$="flowloom/logos/3585.png"], [src$="flowloom/logos/3590.png"], [src$="flowloom/logos/3591.png"],
+  [src$="flowloom/logos/3593.png"], [src$="flowloom/logos/3597.png"], [src$="flowloom/logos/3604.png"],
+  [src$="flowloom/logos/3615.png"], [src$="flowloom/logos/3616.png"], [src$="flowloom/logos/3619.png"],
+  [src$="flowloom/logos/3621.png"], [src$="flowloom/logos/3622.png"], [src$="flowloom/logos/3626.png"],
+  [src$="flowloom/logos/3633.png"], [src$="flowloom/logos/3634.png"], [src$="flowloom/logos/3635.png"],
+  [src$="flowloom/logos/3639.png"], [src$="flowloom/logos/3645.png"], [src$="flowloom/logos/3649.png"],
+  [src$="flowloom/logos/3650.png"], [src$="flowloom/logos/3679.png"], [src$="flowloom/logos/3685.png"],
+  [src$="flowloom/logos/3688.png"], [src$="flowloom/logos/3692.png"], [src$="flowloom/logos/3697.png"],
+  [src$="flowloom/logos/3700.png"], [src$="flowloom/logos/3710.png"], [src$="flowloom/logos/3714.png"],
+  [src$="flowloom/logos/3715.png"], [src$="flowloom/logos/3716.png"], [src$="flowloom/logos/3718.png"],
+  [src$="flowloom/logos/3730.png"], [src$="flowloom/logos/3734.png"], [src$="flowloom/logos/3736.png"],
+  [src$="flowloom/logos/3737.png"], [src$="flowloom/logos/3746.png"], [src$="flowloom/logos/3751.png"],
+  [src$="flowloom/logos/3752.png"], [src$="flowloom/logos/3754.png"], [src$="flowloom/logos/3758.png"],
+  [src$="flowloom/logos/3773.png"], [src$="flowloom/logos/3774.png"], [src$="flowloom/logos/3779.png"],
+  [src$="flowloom/logos/3785.png"], [src$="flowloom/logos/3788.png"], [src$="flowloom/logos/3793.png"],
+  [src$="flowloom/logos/3800.png"], [src$="flowloom/logos/3804.png"], [src$="flowloom/logos/3807.png"],
+  [src$="flowloom/logos/3809.png"], [src$="flowloom/logos/3825.png"], [src$="flowloom/logos/3835.png"],
+  [src$="flowloom/logos/3839.png"], [src$="flowloom/logos/3840.png"], [src$="flowloom/logos/3847.png"],
+  [src$="flowloom/logos/3866.png"], [src$="flowloom/logos/3871.png"], [src$="flowloom/logos/3874.png"],
+  [src$="flowloom/logos/3877.png"], [src$="flowloom/logos/3879.png"], [src$="flowloom/logos/3880.png"],
+  [src$="flowloom/logos/3882.png"], [src$="flowloom/logos/3883.png"], [src$="flowloom/logos/3885.png"],
+  [src$="flowloom/logos/3888.png"], [src$="flowloom/logos/3889.png"], [src$="flowloom/logos/3893.png"],
+  [src$="flowloom/logos/3902.png"], [src$="flowloom/logos/3903.png"], [src$="flowloom/logos/3905.png"],
+  [src$="flowloom/logos/3916.png"], [src$="flowloom/logos/3917.png"], [src$="flowloom/logos/3918.png"],
+  [src$="flowloom/logos/3921.png"], [src$="flowloom/logos/3923.png"], [src$="flowloom/logos/3924.png"],
+  [src$="flowloom/logos/3926.png"], [src$="flowloom/logos/3936.png"], [src$="flowloom/logos/3939.png"],
+  [src$="flowloom/logos/3940.png"], [src$="flowloom/logos/3942.png"], [src$="flowloom/logos/3945.png"],
+  [src$="flowloom/logos/3955.png"], [src$="flowloom/logos/3958.png"], [src$="flowloom/logos/3961.png"],
+  [src$="flowloom/logos/3967.png"], [src$="flowloom/logos/3970.png"], [src$="flowloom/logos/3977.png"],
+  [src$="flowloom/logos/3979.png"], [src$="flowloom/logos/3980.png"], [src$="flowloom/logos/3982.png"],
+  [src$="flowloom/logos/3988.png"], [src$="flowloom/logos/3989.png"], [src$="flowloom/logos/3996.png"],
+  [src$="flowloom/logos/3997.png"], [src$="flowloom/logos/4003.png"], [src$="flowloom/logos/4010.png"],
+  [src$="flowloom/logos/4013.png"], [src$="flowloom/logos/4015.png"], [src$="flowloom/logos/4025.png"],
+  [src$="flowloom/logos/4031.png"], [src$="flowloom/logos/4033.png"], [src$="flowloom/logos/4041.png"],
+  [src$="flowloom/logos/4043.png"], [src$="flowloom/logos/4054.png"], [src$="flowloom/logos/4055.png"],
+  [src$="flowloom/logos/4060.png"], [src$="flowloom/logos/4063.png"], [src$="flowloom/logos/4088.png"],
+  [src$="flowloom/logos/4093.png"], [src$="flowloom/logos/4096.png"], [src$="flowloom/logos/4100.png"],
+  [src$="flowloom/logos/4102.png"], [src$="flowloom/logos/4105.png"], [src$="flowloom/logos/4110.png"],
+  [src$="flowloom/logos/4117.png"], [src$="flowloom/logos/4125.png"], [src$="flowloom/logos/4128.png"],
+  [src$="flowloom/logos/4147.png"], [src$="flowloom/logos/4158.png"], [src$="flowloom/logos/4159.png"],
+  [src$="flowloom/logos/4163.png"], [src$="flowloom/logos/4165.png"], [src$="flowloom/logos/4170.png"],
+  [src$="flowloom/logos/4188.png"], [src$="flowloom/logos/4189.png"], [src$="flowloom/logos/4199.png"],
+  [src$="flowloom/logos/4208.png"], [src$="flowloom/logos/4213.png"], [src$="flowloom/logos/4218.png"],
+  [src$="flowloom/logos/4219.png"], [src$="flowloom/logos/4223.png"], [src$="flowloom/logos/4236.png"],
+  [src$="flowloom/logos/4240.png"], [src$="flowloom/logos/4246.png"], [src$="flowloom/logos/4247.png"],
+  [src$="flowloom/logos/4253.png"], [src$="flowloom/logos/4254.png"], [src$="flowloom/logos/4259.png"],
+  [src$="flowloom/logos/4265.png"], [src$="flowloom/logos/4266.png"], [src$="flowloom/logos/4271.png"],
+  [src$="flowloom/logos/4307.png"], [src$="flowloom/logos/4308.png"], [src$="flowloom/logos/4310.png"],
+  [src$="flowloom/logos/4313.png"], [src$="flowloom/logos/4316.png"], [src$="flowloom/logos/4317.png"],
+  [src$="flowloom/logos/4325.png"], [src$="flowloom/logos/4334.png"], [src$="flowloom/logos/4335.png"],
+  [src$="flowloom/logos/4343.png"], [src$="flowloom/logos/4344.png"], [src$="flowloom/logos/4346.png"],
+  [src$="flowloom/logos/4353.png"], [src$="flowloom/logos/4354.png"], [src$="flowloom/logos/4358.png"],
+  [src$="flowloom/logos/4364.png"], [src$="flowloom/logos/4369.png"], [src$="flowloom/logos/4375.png"]
+) { filter: var(--fl-icon-edge, none); }
+.fl-app-icon > img:is(
+  [src$="flowloom/logos/3033.png"], [src$="flowloom/logos/3415.png"], [src$="flowloom/logos/3522.png"],
+  [src$="flowloom/logos/3525.png"], [src$="flowloom/logos/3528.png"], [src$="flowloom/logos/3572.png"],
+  [src$="flowloom/logos/3653.png"], [src$="flowloom/logos/3720.png"], [src$="flowloom/logos/3765.png"],
+  [src$="flowloom/logos/3778.png"], [src$="flowloom/logos/3801.png"], [src$="flowloom/logos/3852.png"],
+  [src$="flowloom/logos/3858.png"], [src$="flowloom/logos/3859.png"], [src$="flowloom/logos/3913.png"],
+  [src$="flowloom/logos/3943.png"], [src$="flowloom/logos/3956.png"], [src$="flowloom/logos/3975.png"],
+  [src$="flowloom/logos/4076.png"], [src$="flowloom/logos/4126.png"], [src$="flowloom/logos/4138.png"],
+  [src$="flowloom/logos/4172.png"], [src$="flowloom/logos/4272.png"], [src$="flowloom/logos/4311.png"],
+  [src$="flowloom/logos/4319.png"], [src$="flowloom/logos/4338.png"]
+) { background: #34435d; }
 /* These dark symbols have transparent cutouts. Preserve their colors
  * and silhouettes on dark surfaces without adding a rectangle behind them. */
 .fl-app-icon > img:is([src$="flowloom/logos/1001.ico"], [src$="flowloom/logos/1019.ico"],
@@ -605,7 +691,7 @@
 .fl-gap-placeholder { display: grid; gap: 20px; }
 [data-fl-gaps] .fl-empty, [data-fl-protocols] .fl-empty, [data-fl-rule-catalog] .fl-empty { display: grid; place-items: center; height: 100%; font-size: 13px; }
 .fl-rule-tools { display: grid; grid-template-columns: minmax(144px, 18%) minmax(0, 1fr); gap: 10px; margin-bottom: 16px; }
-.fl-shell .fl-rule-tools input, .fl-shell .fl-rule-tools select, .fl-shell .fl-setting select {
+.fl-shell .fl-rule-tools input, .fl-shell .fl-rule-tools select, .fl-shell .fl-setting select, .fl-shell .fl-rule-pager select {
   width: 100%; min-width: 0; max-width: none; height: 38px; margin: 0; padding: 6px 12px;
   border: 1px solid var(--fl-line); border-radius: 9px; background-color: var(--fl-panel);
   color: var(--fl-ink); font-size: 13px; line-height: 20px; text-overflow: ellipsis;
@@ -616,6 +702,10 @@
   outline: 2px solid var(--fl-primary); outline-offset: 2px;
 }
 [data-fl-rule-catalog] { height: 412px; }
+.fl-rule-pager:not(:empty) { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 0 0 12px; }
+.fl-shell .fl-rule-pager select { width: 132px; padding: 4px 20px 4px 8px; min-width: 0; }
+.fl-shell .fl-rule-pager .fl-button { margin: 0; height: 38px; white-space: nowrap; }
+.fl-shell .fl-rule-pager :focus-visible { outline: 2px solid var(--fl-primary); outline-offset: 2px; }
 .fl-rule-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-right: 4px; }
 .fl-rule-row { min-width: 0; height: 62px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--fl-line); border-radius: 11px; }
 .fl-rule-row:hover { border-color: color-mix(in srgb, var(--fl-primary) 48%, var(--fl-line)); background: color-mix(in srgb, var(--fl-primary) 4%, var(--fl-panel)); }
@@ -1072,3 +1162,11 @@
 @media (pointer: coarse) {
   .fl-root .fl-shell .fl-switch-row button { min-height: 44px; }
 }
+.fl-game-routes summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.fl-game-routes .fl-help { margin: 12px 0; }
+.fl-game-routes .fl-table-wrap { max-height: 26rem; overflow: auto; }
+.fl-game-routes table { table-layout: fixed; width: 100%; }
+.fl-game-routes th { position: sticky; top: 0; background: var(--fl-panel); z-index: 1; }
+.fl-game-routes label { display: grid; gap: 6px; }
+.fl-game-routes label small { white-space: normal; overflow-wrap: anywhere; }
+.fl-game-routes select { width: 100%; min-height: 40px; color: var(--fl-ink); background: var(--fl-panel); border: 1px solid var(--fl-line); border-radius: 8px; }

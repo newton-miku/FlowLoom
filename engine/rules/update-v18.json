@@ -1,0 +1,1332 @@
+{
+  "base": 14,
+  "version": 18,
+  "hosts": [
+    {
+      "id": 190001,
+      "service": 1131,
+      "domain": "aosp.tuna.tsinghua.edu.cn"
+    },
+    {
+      "id": 190002,
+      "service": 1131,
+      "domain": "aosp.tuna.tsinghua.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190003,
+      "service": 1131,
+      "domain": "arch-archive.tuna.tsinghua.edu.cn"
+    },
+    {
+      "id": 190004,
+      "service": 1131,
+      "domain": "arch-archive.tuna.tsinghua.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190005,
+      "service": 1131,
+      "domain": "pypi.tuna.tsinghua.edu.cn"
+    },
+    {
+      "id": 190006,
+      "service": 1131,
+      "domain": "pypi.tuna.tsinghua.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190007,
+      "service": 1132,
+      "domain": "cernet.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190008,
+      "service": 1132,
+      "domain": "cernet.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190009,
+      "service": 1132,
+      "domain": "chinanet.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190010,
+      "service": 1132,
+      "domain": "chinanet.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190011,
+      "service": 1132,
+      "domain": "cmcc.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190012,
+      "service": 1132,
+      "domain": "cmcc.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190013,
+      "service": 1132,
+      "domain": "ipv4.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190014,
+      "service": 1132,
+      "domain": "ipv4.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190015,
+      "service": 1132,
+      "domain": "ipv6.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190016,
+      "service": 1132,
+      "domain": "ipv6.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190017,
+      "service": 1132,
+      "domain": "unicom.mirrors.ustc.edu.cn"
+    },
+    {
+      "id": 190018,
+      "service": 1132,
+      "domain": "unicom.mirrors.ustc.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190019,
+      "service": 2100,
+      "domain": "help.mirrors.cernet.edu.cn"
+    },
+    {
+      "id": 190020,
+      "service": 2100,
+      "domain": "help.mirrors.cernet.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190021,
+      "service": 2100,
+      "domain": "mirror4.nyist.edu.cn"
+    },
+    {
+      "id": 190022,
+      "service": 2100,
+      "domain": "mirror4.nyist.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190023,
+      "service": 2100,
+      "domain": "mirror6.nyist.edu.cn"
+    },
+    {
+      "id": 190024,
+      "service": 2100,
+      "domain": "mirror6.nyist.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190025,
+      "service": 2100,
+      "domain": "mirrors4.bfsu.edu.cn"
+    },
+    {
+      "id": 190026,
+      "service": 2100,
+      "domain": "mirrors4.bfsu.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190027,
+      "service": 2100,
+      "domain": "mirrors4.ha.edu.cn"
+    },
+    {
+      "id": 190028,
+      "service": 2100,
+      "domain": "mirrors4.ha.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190029,
+      "service": 2100,
+      "domain": "mirrors4.hit.edu.cn"
+    },
+    {
+      "id": 190030,
+      "service": 2100,
+      "domain": "mirrors4.hit.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190031,
+      "service": 2100,
+      "domain": "mirrors4.sau.edu.cn"
+    },
+    {
+      "id": 190032,
+      "service": 2100,
+      "domain": "mirrors4.sau.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190033,
+      "service": 2100,
+      "domain": "mirrors6.bfsu.edu.cn"
+    },
+    {
+      "id": 190034,
+      "service": 2100,
+      "domain": "mirrors6.bfsu.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190035,
+      "service": 2100,
+      "domain": "mirrors6.ha.edu.cn"
+    },
+    {
+      "id": 190036,
+      "service": 2100,
+      "domain": "mirrors6.ha.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190037,
+      "service": 2100,
+      "domain": "mirrors6.hit.edu.cn"
+    },
+    {
+      "id": 190038,
+      "service": 2100,
+      "domain": "mirrors6.hit.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 190039,
+      "service": 2100,
+      "domain": "mirrors6.sau.edu.cn"
+    },
+    {
+      "id": 190040,
+      "service": 2100,
+      "domain": "mirrors6.sau.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 200001,
+      "service": 2100,
+      "domain": "mirrors.dgut.edu.cn"
+    },
+    {
+      "id": 200002,
+      "service": 2100,
+      "domain": "mirrors.dgut.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 200003,
+      "service": 2100,
+      "domain": "mirrors.scau.edu.cn"
+    },
+    {
+      "id": 200004,
+      "service": 2100,
+      "domain": "mirrors.scau.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 220001,
+      "service": 1039,
+      "domain": "dl.steam.clngaa.com"
+    },
+    {
+      "id": 220002,
+      "service": 1039,
+      "domain": "dl.steam.clngaa.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220003,
+      "service": 1039,
+      "domain": "dl.steam.ksyna.com"
+    },
+    {
+      "id": 220004,
+      "service": 1039,
+      "domain": "dl.steam.ksyna.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220005,
+      "service": 1039,
+      "domain": "st.dl.bscstorage.net"
+    },
+    {
+      "id": 220006,
+      "service": 1039,
+      "domain": "st.dl.bscstorage.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220007,
+      "service": 1039,
+      "domain": "st.dl.eccdnx.com"
+    },
+    {
+      "id": 220008,
+      "service": 1039,
+      "domain": "st.dl.eccdnx.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220009,
+      "service": 1039,
+      "domain": "st.dl.pinyuncloud.com"
+    },
+    {
+      "id": 220010,
+      "service": 1039,
+      "domain": "st.dl.pinyuncloud.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220011,
+      "service": 1039,
+      "domain": "steampipe.steamcontent.tnkjmec.com"
+    },
+    {
+      "id": 220012,
+      "service": 1039,
+      "domain": "steampipe.steamcontent.tnkjmec.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220013,
+      "service": 1039,
+      "domain": "csgo.wmsj.cn"
+    },
+    {
+      "id": 220014,
+      "service": 1039,
+      "domain": "csgo.wmsj.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 220015,
+      "service": 1039,
+      "domain": "dota2.wmsj.cn"
+    },
+    {
+      "id": 220016,
+      "service": 1039,
+      "domain": "dota2.wmsj.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 220017,
+      "service": 1039,
+      "domain": "steampowered.com.8686c.com"
+    },
+    {
+      "id": 220018,
+      "service": 1039,
+      "domain": "steampowered.com.8686c.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220019,
+      "service": 1039,
+      "domain": "steamstatic.com.8686c.com"
+    },
+    {
+      "id": 220020,
+      "service": 1039,
+      "domain": "steamstatic.com.8686c.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220021,
+      "service": 1039,
+      "domain": "steampipe.akamaized.net"
+    },
+    {
+      "id": 220022,
+      "service": 1039,
+      "domain": "steampipe.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220023,
+      "service": 1039,
+      "domain": "steambroadcast.akamaized.net"
+    },
+    {
+      "id": 220024,
+      "service": 1039,
+      "domain": "steambroadcast.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220025,
+      "service": 1039,
+      "domain": "steamcdn-a.akamaihd.net"
+    },
+    {
+      "id": 220026,
+      "service": 1039,
+      "domain": "steamcdn-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220027,
+      "service": 1039,
+      "domain": "steamcommunity-a.akamaihd.net"
+    },
+    {
+      "id": 220028,
+      "service": 1039,
+      "domain": "steamcommunity-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220029,
+      "service": 1039,
+      "domain": "steamstore-a.akamaihd.net"
+    },
+    {
+      "id": 220030,
+      "service": 1039,
+      "domain": "steamstore-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220031,
+      "service": 1039,
+      "domain": "steamusercontent-a.akamaihd.net"
+    },
+    {
+      "id": 220032,
+      "service": 1039,
+      "domain": "steamusercontent-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220033,
+      "service": 1039,
+      "domain": "steamuserimages-a.akamaihd.net"
+    },
+    {
+      "id": 220034,
+      "service": 1039,
+      "domain": "steamuserimages-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220035,
+      "service": 1039,
+      "domain": "steamvideo-a.akamaihd.net"
+    },
+    {
+      "id": 220036,
+      "service": 1039,
+      "domain": "steamvideo-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220037,
+      "service": 1039,
+      "domain": "xz.pphimalayanrt.com"
+    },
+    {
+      "id": 220038,
+      "service": 1039,
+      "domain": "xz.pphimalayanrt.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220039,
+      "service": 1039,
+      "domain": "client-update.queniuqe.com"
+    },
+    {
+      "id": 220040,
+      "service": 1039,
+      "domain": "client-update.queniuqe.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220041,
+      "service": 1039,
+      "domain": "gstore.val.manlaxy.com"
+    },
+    {
+      "id": 220042,
+      "service": 1039,
+      "domain": "gstore.val.manlaxy.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220043,
+      "service": 1039,
+      "domain": "lv.queniujq.cn"
+    },
+    {
+      "id": 220044,
+      "service": 1039,
+      "domain": "lv.queniujq.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 220045,
+      "service": 1039,
+      "domain": "steampipe-kr.akamaized.net"
+    },
+    {
+      "id": 220046,
+      "service": 1039,
+      "domain": "steampipe-kr.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220047,
+      "service": 1039,
+      "domain": "steampipe-partner.akamaized.net"
+    },
+    {
+      "id": 220048,
+      "service": 1039,
+      "domain": "steampipe-partner.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220049,
+      "service": 1039,
+      "domain": "steammobile.akamaized.net"
+    },
+    {
+      "id": 220050,
+      "service": 1039,
+      "domain": "steammobile.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220051,
+      "service": 1039,
+      "domain": "s.team"
+    },
+    {
+      "id": 220052,
+      "service": 1039,
+      "domain": "s.team",
+      "evidence": "http"
+    },
+    {
+      "id": 220053,
+      "service": 1039,
+      "domain": "steamgames.com"
+    },
+    {
+      "id": 220054,
+      "service": 1039,
+      "domain": "steamgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220055,
+      "service": 1039,
+      "domain": "steamcontent.com"
+    },
+    {
+      "id": 220056,
+      "service": 1039,
+      "domain": "steamcontent.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220057,
+      "service": 1039,
+      "domain": "steamserver.net"
+    },
+    {
+      "id": 220058,
+      "service": 1039,
+      "domain": "steamserver.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220059,
+      "service": 1039,
+      "domain": "steamchina.com"
+    },
+    {
+      "id": 220060,
+      "service": 1039,
+      "domain": "steamchina.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220061,
+      "service": 1039,
+      "domain": "steamusercontent.com"
+    },
+    {
+      "id": 220062,
+      "service": 1039,
+      "domain": "steamusercontent.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220063,
+      "service": 1039,
+      "domain": "steam-chat.com"
+    },
+    {
+      "id": 220064,
+      "service": 1039,
+      "domain": "steam-chat.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220065,
+      "service": 1039,
+      "domain": "wmsjsteam.com"
+    },
+    {
+      "id": 220066,
+      "service": 1039,
+      "domain": "wmsjsteam.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220067,
+      "service": 1039,
+      "domain": "steam-chat.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220068,
+      "service": 1039,
+      "domain": "steam-chat.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220069,
+      "service": 1039,
+      "domain": "steamchina.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220070,
+      "service": 1039,
+      "domain": "steamchina.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220071,
+      "service": 1039,
+      "domain": "steamcommunity.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220072,
+      "service": 1039,
+      "domain": "steamcommunity.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220073,
+      "service": 1039,
+      "domain": "steamcontent.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220074,
+      "service": 1039,
+      "domain": "steamcontent.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220075,
+      "service": 1039,
+      "domain": "steampowered.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220076,
+      "service": 1039,
+      "domain": "steampowered.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220077,
+      "service": 1039,
+      "domain": "steamserver.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220078,
+      "service": 1039,
+      "domain": "steamserver.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220079,
+      "service": 1039,
+      "domain": "steamstatic.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220080,
+      "service": 1039,
+      "domain": "steamstatic.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220081,
+      "service": 1039,
+      "domain": "steamusercontent.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220082,
+      "service": 1039,
+      "domain": "steamusercontent.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220083,
+      "service": 1039,
+      "domain": "wmsjsteam.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220084,
+      "service": 1039,
+      "domain": "wmsjsteam.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220085,
+      "service": 1040,
+      "domain": "download.epicgames.com"
+    },
+    {
+      "id": 220086,
+      "service": 1040,
+      "domain": "download.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220087,
+      "service": 1040,
+      "domain": "download2.epicgames.com"
+    },
+    {
+      "id": 220088,
+      "service": 1040,
+      "domain": "download2.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220089,
+      "service": 1040,
+      "domain": "download3.epicgames.com"
+    },
+    {
+      "id": 220090,
+      "service": 1040,
+      "domain": "download3.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220091,
+      "service": 1040,
+      "domain": "download4.epicgames.com"
+    },
+    {
+      "id": 220092,
+      "service": 1040,
+      "domain": "download4.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220093,
+      "service": 1040,
+      "domain": "fastly-download.epicgames.com"
+    },
+    {
+      "id": 220094,
+      "service": 1040,
+      "domain": "fastly-download.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220095,
+      "service": 1040,
+      "domain": "cdn1.epicgames.com"
+    },
+    {
+      "id": 220096,
+      "service": 1040,
+      "domain": "cdn1.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220097,
+      "service": 1040,
+      "domain": "cdn2.epicgames.com"
+    },
+    {
+      "id": 220098,
+      "service": 1040,
+      "domain": "cdn2.epicgames.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220099,
+      "service": 1040,
+      "domain": "cloudflare.epicgamescdn.com"
+    },
+    {
+      "id": 220100,
+      "service": 1040,
+      "domain": "cloudflare.epicgamescdn.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220101,
+      "service": 1040,
+      "domain": "egs-cloudfront-chunks.epicgamescdn.com"
+    },
+    {
+      "id": 220102,
+      "service": 1040,
+      "domain": "egs-cloudfront-chunks.epicgamescdn.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220103,
+      "service": 1040,
+      "domain": "egdownload.fastly-edge.com"
+    },
+    {
+      "id": 220104,
+      "service": 1040,
+      "domain": "egdownload.fastly-edge.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220105,
+      "service": 1040,
+      "domain": "epicgames-download1.akamaized.net"
+    },
+    {
+      "id": 220106,
+      "service": 1040,
+      "domain": "epicgames-download1.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220107,
+      "service": 1041,
+      "domain": "cdn.blizzard.com"
+    },
+    {
+      "id": 220108,
+      "service": 1041,
+      "domain": "cdn.blizzard.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220109,
+      "service": 1041,
+      "domain": "dist.blizzard.com"
+    },
+    {
+      "id": 220110,
+      "service": 1041,
+      "domain": "dist.blizzard.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220111,
+      "service": 1041,
+      "domain": "level3.blizzard.com"
+    },
+    {
+      "id": 220112,
+      "service": 1041,
+      "domain": "level3.blizzard.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220113,
+      "service": 1041,
+      "domain": "nydus.battle.net"
+    },
+    {
+      "id": 220114,
+      "service": 1041,
+      "domain": "nydus.battle.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220115,
+      "service": 1041,
+      "domain": "blzddist1-a.akamaihd.net"
+    },
+    {
+      "id": 220116,
+      "service": 1041,
+      "domain": "blzddist1-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220117,
+      "service": 1041,
+      "domain": "blzddist2-a.akamaihd.net"
+    },
+    {
+      "id": 220118,
+      "service": 1041,
+      "domain": "blzddist2-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220119,
+      "service": 1041,
+      "domain": "blzddist3-a.akamaihd.net"
+    },
+    {
+      "id": 220120,
+      "service": 1041,
+      "domain": "blzddist3-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220121,
+      "service": 1041,
+      "domain": "blzddistkr1-a.akamaihd.net"
+    },
+    {
+      "id": 220122,
+      "service": 1041,
+      "domain": "blzddistkr1-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220123,
+      "service": 1041,
+      "domain": "cdn.blizzard.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220124,
+      "service": 1041,
+      "domain": "cdn.blizzard.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220125,
+      "service": 1098,
+      "domain": "dl.playstation.net"
+    },
+    {
+      "id": 220126,
+      "service": 1098,
+      "domain": "dl.playstation.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220127,
+      "service": 1098,
+      "domain": "gs2-ww-prod.psn.akadns.net"
+    },
+    {
+      "id": 220128,
+      "service": 1098,
+      "domain": "gs2-ww-prod.psn.akadns.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220129,
+      "service": 1098,
+      "domain": "dl.playstation.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220130,
+      "service": 1098,
+      "domain": "dl.playstation.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220131,
+      "service": 1099,
+      "domain": "xboxlive.cn"
+    },
+    {
+      "id": 220132,
+      "service": 1099,
+      "domain": "xboxlive.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 220133,
+      "service": 1099,
+      "domain": "xboxlive.com"
+    },
+    {
+      "id": 220134,
+      "service": 1099,
+      "domain": "xboxlive.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220135,
+      "service": 1099,
+      "domain": "xboxservices.com"
+    },
+    {
+      "id": 220136,
+      "service": 1099,
+      "domain": "xboxservices.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220137,
+      "service": 1099,
+      "domain": "download.xbox.com"
+    },
+    {
+      "id": 220138,
+      "service": 1099,
+      "domain": "download.xbox.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220139,
+      "service": 1099,
+      "domain": "xboxlive.cn",
+      "match": "subdomains"
+    },
+    {
+      "id": 220140,
+      "service": 1099,
+      "domain": "xboxlive.cn",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220141,
+      "service": 1099,
+      "domain": "xboxlive.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220142,
+      "service": 1099,
+      "domain": "xboxlive.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220143,
+      "service": 1099,
+      "domain": "xboxservices.com",
+      "match": "subdomains"
+    },
+    {
+      "id": 220144,
+      "service": 1099,
+      "domain": "xboxservices.com",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220145,
+      "service": 1100,
+      "domain": "ecs-lp1.hac.shop.nintendo.net"
+    },
+    {
+      "id": 220146,
+      "service": 1100,
+      "domain": "ecs-lp1.hac.shop.nintendo.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220147,
+      "service": 1100,
+      "domain": "geisha-wup.cdn.nintendo.net"
+    },
+    {
+      "id": 220148,
+      "service": 1100,
+      "domain": "geisha-wup.cdn.nintendo.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220149,
+      "service": 1100,
+      "domain": "idbe-wup.cdn.nintendo.net"
+    },
+    {
+      "id": 220150,
+      "service": 1100,
+      "domain": "idbe-wup.cdn.nintendo.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220151,
+      "service": 1100,
+      "domain": "samurai-wup.cdn.nintendo.net"
+    },
+    {
+      "id": 220152,
+      "service": 1100,
+      "domain": "samurai-wup.cdn.nintendo.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220153,
+      "service": 1100,
+      "domain": "kanzashi-wup.cdn.nintendo.net"
+    },
+    {
+      "id": 220154,
+      "service": 1100,
+      "domain": "kanzashi-wup.cdn.nintendo.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220155,
+      "service": 1100,
+      "domain": "hac.lp1.d4c.nintendo.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220156,
+      "service": 1100,
+      "domain": "hac.lp1.d4c.nintendo.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220157,
+      "service": 1100,
+      "domain": "hac.lp1.eshop.nintendo.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220158,
+      "service": 1100,
+      "domain": "hac.lp1.eshop.nintendo.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220159,
+      "service": 1100,
+      "domain": "hac.p01.d4c.nintendo.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220160,
+      "service": 1100,
+      "domain": "hac.p01.d4c.nintendo.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220161,
+      "service": 1100,
+      "domain": "hac.p01.eshop.nintendo.net",
+      "match": "subdomains"
+    },
+    {
+      "id": 220162,
+      "service": 1100,
+      "domain": "hac.p01.eshop.nintendo.net",
+      "evidence": "http",
+      "match": "subdomains"
+    },
+    {
+      "id": 220163,
+      "service": 1102,
+      "domain": "lolstatic-a.akamaihd.net"
+    },
+    {
+      "id": 220164,
+      "service": 1102,
+      "domain": "lolstatic-a.akamaihd.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220165,
+      "service": 1106,
+      "domain": "resources.download.minecraft.net"
+    },
+    {
+      "id": 220166,
+      "service": 1106,
+      "domain": "resources.download.minecraft.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220167,
+      "service": 1106,
+      "domain": "launcher.mojang.com"
+    },
+    {
+      "id": 220168,
+      "service": 1106,
+      "domain": "launcher.mojang.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220169,
+      "service": 1106,
+      "domain": "launchermeta.mojang.com"
+    },
+    {
+      "id": 220170,
+      "service": 1106,
+      "domain": "launchermeta.mojang.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220171,
+      "service": 1256,
+      "domain": "api-priconne-redive.cygames.jp"
+    },
+    {
+      "id": 220172,
+      "service": 1256,
+      "domain": "api-priconne-redive.cygames.jp",
+      "evidence": "http"
+    },
+    {
+      "id": 220173,
+      "service": 1256,
+      "domain": "prd-priconne-redive.akamaized.net"
+    },
+    {
+      "id": 220174,
+      "service": 1256,
+      "domain": "prd-priconne-redive.akamaized.net",
+      "evidence": "http"
+    },
+    {
+      "id": 220175,
+      "service": 1266,
+      "domain": "patchcdn.pathofexile.com"
+    },
+    {
+      "id": 220176,
+      "service": 1266,
+      "domain": "patchcdn.pathofexile.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220177,
+      "service": 1272,
+      "domain": "cod-assets.cdn.callofduty.com"
+    },
+    {
+      "id": 220178,
+      "service": 1272,
+      "domain": "cod-assets.cdn.callofduty.com",
+      "evidence": "http"
+    },
+    {
+      "id": 220179,
+      "service": 1278,
+      "domain": "patch-dl.ffxiv.com"
+    },
+    {
+      "id": 220180,
+      "service": 1278,
+      "domain": "patch-dl.ffxiv.com",
+      "evidence": "http"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": 210001,
+      "address": "223.5.5.5",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210002,
+      "address": "223.6.6.6",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210003,
+      "address": "2400:3200::1",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210004,
+      "address": "2400:3200:baba::1",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2002
+    },
+    {
+      "id": 210005,
+      "address": "8.8.8.8",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210006,
+      "address": "8.8.4.4",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210007,
+      "address": "2001:4860:4860::8888",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    },
+    {
+      "id": 210008,
+      "address": "2001:4860:4860::8844",
+      "protocol": "tcp",
+      "port": 443,
+      "service": 2003
+    }
+  ]
+}

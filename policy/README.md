@@ -73,6 +73,33 @@ weights. Application learning uses concatenated keys and at most four verdict
 maps across IPv4/IPv6 and TCP/UDP. nftables 1.0.9 accepts the constant mark
 operations used for each WAN. The datapath uses no per-packet userspace work.
 
+## Game downloads
+
+After installing the r21 catalogue, enable learning on a single observation
+interface to use application policies. In LuCI, open **线路与分流 → 基础配置器 →
+游戏分流**. The selectors generate a draft. Check it before applying. For a
+custom policy with two existing WANs, the following lines illustrate how to
+reserve WAN 1 for bulk transfers and WAN 2 for ordinary platform connections.
+
+```text
+group bulk main random 1:10:1
+group premium main random 2:10:1
+service 1039 premium
+service 5001 bulk
+service 3342 premium
+service 5002 bulk
+service 5026 bulk
+```
+
+Steam and WeGame each have two IDs. The final line is optional for shared
+Tencent game downloads. [See all download boundaries](../docs/RULE_SOURCES_V19.md).
+These labels do not determine the actual CDN region. Ordinary platform
+connections include storefronts and logins. Hostless multiplayer UDP will
+usually follow other rules. Current daemon learning uses untagged IPv4 only.
+Shared tuples with conflicting evidence lose their lease. A new service at
+a previously learned address may still use the old path until the conflict
+is observed. The controller never moves an established flow.
+
 ## Configuration reference
 
 | Directive | Meaning |
@@ -189,7 +216,9 @@ The test checks the host and bidirectional byte counts reported by
 `flowloomd`, imports its service lease, then verifies that the same client's
 next connection uses WAN 2. A second client stays on WAN 1. Stale and missing
 snapshots clear the learned route for new connections. Both existing TCP
-connections keep their original WANs. The test runs in private network and
+connections keep their original WANs. The fixture also sends HTTP requests for Steam and WeGame to four isolated
+addresses. It checks leases for all four IDs and observes the actual WAN at
+the peer for each subsequent connection. The test runs in private network and
 mount namespaces without sending traffic to the public Internet.
 
 Use Linux with TCX (upstream since 6.6), BPF ring buffers, veth, conntrack

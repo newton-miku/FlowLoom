@@ -245,14 +245,14 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [signed v18 update](RULE_SOURCES.md#reviewed-revisions) is a complete
-FLR image. A v10–v13 installation has 322 services and keeps its current
-rules when offered the 323-service v18 catalogue. Core r19 accepts the new
-image. Upgrade to r20 to use its [eight TCP/443 endpoints](RULE_SOURCES_V17.md).
-Both cores ship v14 and can hot-load v18 directly from v14, v15, v16 or v17
-while retaining counters. Choose **恢复内置** to return to v14 offline.
-The updater remembers the highest accepted revision. After v18 is applied
-it can reinstall v18 or a newer update, but it will reject a stale v17 feed.
+Core and LuCI r21 introduce the [v19 catalogue](RULE_SOURCES_V19.md).
+Upgrade both packages before using the v20 feed. A core restart resets
+in-memory totals and hourly history. Existing detail records retain the IDs
+assigned at capture time. Hot-loading v20 from v19 retains counters. Choose
+**恢复内置** to return to v19 offline and pause the scheduler. The version
+floor rejects older releases. The legacy r20 channel remains at v18 for
+its 323-service catalogue. A bundle from the other channel cannot change
+the installed catalogue.
 
 A valid older external image superseded by the new built-in
 image remains stored but inactive. The status page shows the built-in
@@ -261,8 +261,8 @@ report an error.
 
 ### Upload a signed ruleset offline
 
-On a connected computer, download [flowloom.flb](../rulesets/stable/flowloom.flb)
-as a binary file. On a router with the r20 core and LuCI package, open
+On a connected computer, download [flowloom.flb](../rulesets/catalog-19/flowloom.flb)
+as a binary file. On a router with the r21 core and LuCI package, open
 **应用识别 → 规则与诊断 → 手动上传** as an administrator. Older updaters omit
 `upload_supported` in `rule_status` and LuCI hides these controls.
 
@@ -270,16 +270,16 @@ as a binary file. On a router with the r20 core and LuCI package, open
    **上传并预检**. The router verifies the signed manifest, FLR length,
    SHA-256, service and rule counts, revision and core compatibility in RAM.
    It keeps the current rules active throughout this check.
-2. Check the preview against the expected release. For v18 the complete
-   bundle is 114,538 bytes and the FLR image is 114,288 bytes with 323
-   services and 1,767 rules. The preview's rule digest covers the FLR image.
+2. Check the preview against the expected release. For v20 the complete
+   bundle is 640,253 bytes and the FLR image is 640,002 bytes with 1,727
+   services and 9,979 rules. The preview's rule digest covers the FLR image.
 3. Click **确认安装** within five minutes. The updater verifies the package
    again, writes the inactive slot and follows the activation and rollback
    procedure below. Check the result and active version. Upload again if the
    preview expires, another rule task takes its place or installation fails.
 
 Offline updates use the pinned public key and the same revision floor as
-network updates. Uploading the active revision is rejected. A restored v14
+network updates. Uploading the active revision is rejected. A restored v19
 installation can reinstall its highest accepted external revision if the
 digest matches. Uploading never fetches files, changes automatic updates or
 overwrites the last network check. It works without `curl` or CA certificates.
@@ -346,7 +346,7 @@ zero for unknown. The displayed metadata uses a RAM cache when possible.
 Startup and update paths independently revalidate the selected image.
 
 The router requests only `manifest`, `manifest.sig` and the named image from
-`https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable`.
+`https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19`.
 It sends no traffic records. The download service sees the router's public
 address and request times. TLS verification and the pinned usign public key
 are mandatory. Redirects, malformed metadata, invalid signatures, incompatible
@@ -386,7 +386,7 @@ Each revision must increase beyond the built-in version and every previous
 published version. Preserve the service IDs, names, categories and learning
 flags. Ship a new core package when changing the service catalogue. Publish
 the SHA-256-named image, manifest, detached signature and `flowloom.flb`
-together under `rulesets/stable/`. Retain previous images for clients seeing
+together under `rulesets/catalog-19/`. Keep the r20 feed in `rulesets/stable/`. Retain previous images for clients seeing
 a cached manifest. Ship key changes in the trusted core package.
 
 The publisher builds one offline upload file from the exact bytes of the

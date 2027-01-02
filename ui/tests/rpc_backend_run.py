@@ -582,6 +582,10 @@ echo '{"ok":true,"message":"queued"}'
                     clients="192.0.2.5@11,2001:db8::b@12", query='测试 53 "*$\\n \\r')
     assert call("records_page", filtered) == sample
     assert page_input.read_bytes() == "".join(f"{filtered[k]}\n" for k in contract["records_page_params"][:6]).encode()
+    wide = ",".join(str(i) for i in range(3001, 5049))
+    assert call("records_page", dict(filtered, ids=wide)) == sample
+    assert page_input.read_bytes().splitlines()[3] == wide.encode()
+    assert call("records_page", dict(filtered, ids=wide + ",1")) == denied
     timed = dict(filtered, since=1700002800, until=1700006400)
     assert call("records_page", timed) == sample
     assert page_input.read_bytes() == "".join(f"{timed[k]}\n" for k in contract["records_page_params"]).encode()

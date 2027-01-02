@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import ssl
 import tempfile
+from xml.etree import ElementTree
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
@@ -54,6 +55,11 @@ def sources(manifest):
             raise ValueError(f"invalid icon filename {file!r}")
         stem = file.split(".")[0]
         if "id" in row:
+            if "shared" in row:
+                if (set(row) != {"id", "name", "file", "shared"} or file not in files or
+                        row["shared"] != files[file].get("id") or str(row["shared"]) != stem):
+                    raise ValueError(f"invalid shared application icon {file}")
+                continue
             if stem != str(row["id"]):
                 raise ValueError(f"filename differs from ID for {file}")
             if "added" in row and (row["added"] is not True or "previous" in row):
@@ -72,6 +78,9 @@ def sources(manifest):
                 raise ValueError(f"invalid shared brand icon {file}")
             continue
         check_url(row["url"])
+        if "raster_sha256" in row and (not file.endswith(".png") or
+                not re.fullmatch("[0-9a-f]{64}", row["raster_sha256"])):
+            raise ValueError(f"invalid raster metadata for {file}")
         if (file in files or row["sha256"] in digests or not 0 < row["bytes"] <= MAX_SIZE
                 or not re.fullmatch("[0-9a-f]{64}", row["sha256"])):
             raise ValueError(f"invalid or duplicate source for {file}")
@@ -87,7 +96,8 @@ def mapping(manifest):
         "  const applications = [",
     ]
     apps = [[x["id"], x["name"], x["file"].split(".")[1]] +
-            ([x["previous"]["file"].split(".")[1]] if "previous" in x else []) for x in manifest["apps"]]
+            ([None, x["shared"]] if "shared" in x else
+             [x["previous"]["file"].split(".")[1]] if "previous" in x else []) for x in manifest["apps"]]
     devices = [[x["name"], x["file"]] for x in manifest["devices"]]
     def line(row):
         return "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
@@ -96,19 +106,57 @@ def mapping(manifest):
     return "\n".join(rows)
 
 
+def rasterize(data):
+    """Rasterize pinned, self-contained SVGs locally. No SVG is served or installed."""
+    import resvg_py
+    svg = data.decode("utf-8-sig")
+    if re.search(r"<!|<\?(?!xml\s)|@import|url\s*\((?!\s*['\"]?#)", svg, re.I):
+        raise ValueError("non-local or unsupported SVG reference")
+    try:
+        root = ElementTree.fromstring(svg)
+    except ElementTree.ParseError as exc:
+        raise ValueError("invalid SVG") from exc
+    shapes = {"svg", "g", "path", "rect", "polygon", "circle", "ellipse", "switch", "use", "style",
+              "defs", "mask", "clipPath", "stop", "linearGradient", "radialGradient", "filter",
+              "feFlood", "feBlend", "feGaussianBlur", "feComposite", "feOffset", "feColorMatrix", "title"}
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        raise ValueError("expected SVG document")
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] not in shapes:
+            raise ValueError("unsupported SVG element")
+        for key, value in node.attrib.items():
+            key = key.rsplit("}", 1)[-1].lower()
+            if key.startswith("on") or key == "base" or (key == "href" and not value.startswith("#")):
+                raise ValueError("unsafe SVG attribute")
+    # Fit wide brand marks on a square canvas without stretching them.
+    if "viewBox" in root.attrib:
+        root.attrib.update(width="64", height="64", preserveAspectRatio="xMidYMid meet")
+        svg = ElementTree.tostring(root, encoding="unicode")
+    return resvg_py.svg_to_bytes(svg_string=svg, width=64, height=64, skip_system_fonts=True)
+
+
 def check_artwork(data, row):
     if len(data) != row["bytes"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
         raise ValueError("size or SHA-256 changed, review the original before updating the manifest")
     from PIL import Image
+    if "raster_sha256" in row:
+        data = rasterize(data)
+        if hashlib.sha256(data).hexdigest() != row["raster_sha256"]:
+            raise ValueError("rendered PNG changed, check the pinned renderer")
     with Image.open(io.BytesIO(data)) as image:
         if (image.format != FORMATS[row["file"].split(".")[1]]
                 or min(image.size) < 16 or max(image.size) > 1200):
             raise ValueError(f"unexpected {image.format} image {image.size}")
         image.load()
+        if "raster_sha256" in row and not image.convert("RGBA").getbbox():
+            raise ValueError("empty rendered PNG")
+    return data
 
 
 def read_artwork(row, cache, tls):
     path = cache / row["file"]
+    if "raster_sha256" in row:
+        path = path.with_suffix(".svg")
     if path.is_symlink():
         raise ValueError("refusing a symbolic link")
     if path.is_file():
@@ -125,11 +173,11 @@ def read_artwork(row, cache, tls):
             data = response.read(row["bytes"] + 1)
     else:
         raise ValueError("missing cached file")
-    check_artwork(data, row)
+    verified = check_artwork(data, row)
     if tls and not path.exists():
         with path.open("xb") as dest:
             dest.write(data)
-    return data
+    return verified
 
 
 def assemble(files, cache, download):

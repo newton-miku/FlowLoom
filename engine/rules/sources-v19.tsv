@@ -1,0 +1,1379 @@
+id	name	category	primary	sources
+3001	育碧 Ubisoft Connect	游戏	ubisoftconnect.com	2fa:ubisoft.com,clash:Game_dl,dlc:ubisoft
+3002	EA app	游戏	ea.com	2fa:ea.com,cache:origin,clash:Game_dl,dlc:ea,dlc:origin
+3003	Apex 英雄	游戏	playapex.com	dlc:ea
+3004	4399小游戏	游戏	4399.com	dlc:4399
+3005	7K7K	游戏	7k7k.com	dlc:category-games-cn
+3006	37游戏	游戏	37.com	dlc:category-games-cn
+3007	橙光	游戏	66rpg.com	dlc:category-games-cn
+3008	多益战盟	游戏	duoyi.com	dlc:category-games-cn
+3009	边锋游戏	游戏	gameabc.com	dlc:category-games-cn
+3010	途游游戏	游戏	tuyoo.com	dlc:category-games-cn
+3011	贪玩游戏	游戏	tanwan.com	dlc:category-games-cn
+3012	舞萌DX	游戏	maimai.wahlap.com	dlc:category-games-cn
+3013	中二节奏	游戏	chunithm.wahlap.com	dlc:category-games-cn
+3014	畅玩空间	游戏	wo1wan.com	dlc:category-games-cn
+3015	淘米网	游戏	61.com	dlc:taomee
+3016	奶牛关	游戏	cowlevel.net	dlc:cowlevel
+3017	GOG	游戏	gog.com	2fa:gog.com,dlc:gog
+3018	Rockstar Games	游戏	rockstargames.com	2fa:rockstargames.com,dlc:rockstar
+3019	超级细胞 Supercell	游戏	supercell.com	dlc:supercell
+3020	Garena	游戏	garena.com	2fa:garena.sg,dlc:garena
+3021	Bethesda	游戏	bethesda.net	2fa:bethesda.net,dlc:bethesda
+3022	FACEIT	游戏	faceit.com	2fa:faceit.com,dlc:faceit
+3023	itch.io	游戏	itch.io	dlc:itchio
+3024	Nexus Mods	游戏	nexusmods.com	2fa:nexusmods.com,dlc:nexusmods
+3025	CurseForge	游戏	curseforge.com	dlc:curseforge
+3026	Modrinth	游戏	modrinth.com	dlc:modrinth
+3027	osu!	游戏	osu.ppy.sh	dlc:osu
+3028	VRChat	游戏	vrchat.com	dlc:vrchat
+3029	逃离塔科夫	游戏	escapefromtarkov.com	dlc:escapefromtarkov
+3030	Humble Bundle	游戏	humblebundle.com	2fa:humblebundle.com,dlc:humblebundle
+3031	Gamesplanet	游戏	gamesplanet.com	dlc:gamesplanet
+3032	Wargaming	游戏	wargaming.net	dlc:wargaming
+3033	2K Games	游戏	2k.com	dlc:2kgames
+3034	雷神加速器	游戏	leigod.com	dlc:category-game-accelerator-cn
+3035	网易UU加速器	游戏	uu.163.com	dlc:category-game-accelerator-cn
+3036	迅游加速器	游戏	xunyou.com	dlc:category-game-accelerator-cn
+3037	薄荷加速器	游戏	bohejiasuqi.com	dlc:category-game-accelerator-cn
+3038	GoLink	游戏	golink.com	dlc:category-game-accelerator-cn
+3039	Watt Toolkit	游戏	steampp.net	dlc:category-enhance-gaming,dlc:category-game-accelerator-cn
+3040	biubiu加速器	游戏	biubiu001.com	dlc:category-game-accelerator-cn
+3041	奇游加速器	游戏	qiyou.cn	dlc:category-game-accelerator-cn
+3042	海豚加速器	游戏	htjsq.com	dlc:category-game-accelerator-cn
+3043	AK加速器	游戏	akspeedy.com	dlc:category-game-accelerator-cn
+3044	野豹加速器	游戏	yebaojiasu.com	dlc:category-game-accelerator-cn
+3045	斧牛加速器	游戏	fnjiasu.com	dlc:category-game-accelerator-cn
+3046	3DM加速器	游戏	3dmjiasu.com	dlc:category-game-accelerator-cn
+3047	LibLibAI	AI	liblib.art	dlc:category-ai-cn
+3048	RWKV	AI	rwkv.cn	dlc:category-ai-cn
+3049	蚂蚁阿福	AI	antafu.com	dlc:category-ai-cn
+3050	魔搭 ModelScope	AI	modelscope.cn	dlc:category-ai-cn
+3051	秒哒	AI	miaoda.cn	dlc:category-ai-cn
+3052	法行宝	AI	faxingbao.com	dlc:category-ai-cn
+3053	天工AI	AI	tiangong.cn	dlc:category-ai-cn
+3054	讯飞星火	AI	xinghuo.xfyun.cn	dlc:category-ai-cn
+3055	MiniMax	AI	minimaxi.com	dlc:category-ai-cn
+3056	海螺AI	AI	hailuoai.com	dlc:category-ai-cn
+3057	星野	AI	xingyeai.com	dlc:category-ai-cn
+3058	WorkBuddy	AI	workbuddy.cn	dlc:category-ai-cn
+3059	百川智能	AI	baichuan-ai.com	dlc:category-ai-cn
+3060	纳米AI	AI	namiso.com	dlc:category-ai-cn,dlc:qihoo360
+3061	秘塔AI搜索	AI	metaso.cn	dlc:category-ai-cn
+3062	秘塔写作猫	AI	xiezuocat.com	dlc:category-ai-cn
+3063	商量 商汤日日新	AI	sensenova.cn	dlc:category-ai-cn
+3064	办公小浣熊	AI	xiaohuanxiong.com	dlc:category-ai-cn
+3065	阶跃星辰	AI	stepfun.com	dlc:category-ai-cn
+3066	小米MiMo	AI	mimo.mi.com	dlc:xiaomi-ai
+3067	TRAE	AI	trae.cn	dlc:bytedance-ai-!cn,dlc:trae
+3068	Cursor	AI	cursor.com	dlc:cursor
+3069	Windsurf	AI	windsurf.com	dlc:windsurf
+3070	ElevenLabs	AI	elevenlabs.io	2fa:elevenlabs.io,dlc:elevenlabs
+3071	Groq	AI	groq.com	dlc:groq
+3072	Suno	AI	suno.com	dlc:suno
+3073	Poe	AI	poe.com	dlc:poe
+3074	Cerebras	AI	cerebras.ai	dlc:cerebras
+3075	ComfyUI	AI	comfy.org	dlc:comfy
+3076	虎扑	社交	hupu.com	dlc:hupu
+3077	即刻	社交	okjike.com	dlc:okjike
+3078	最右	社交	izuiyou.com	dlc:category-social-media-cn
+3079	美篇	社交	meipian.cn	dlc:meipian
+3080	饭否	社交	fanfou.com	dlc:category-social-media-cn
+3081	百合网	社交	baihe.com	dlc:category-social-media-cn
+3082	世纪佳缘	社交	jiayuan.com	dlc:category-social-media-cn
+3083	珍爱网	社交	zhenai.com	dlc:category-social-media-cn
+3084	知识星球	社交	zsxq.com	dlc:category-social-media-cn
+3085	千聊	社交	qlchat.com	dlc:category-social-media-cn
+3086	与你	社交	uneed.com	dlc:category-social-media-cn
+3087	V2EX	社区	v2ex.com	dlc:v2ex
+3088	LINUX DO	社区	linux.do	dlc:linuxdo
+3089	NGA	社区	nga.cn	dlc:nga
+3090	Stage1st	社区	stage1st.com	dlc:stage1st
+3091	简书	社区	jianshu.com	dlc:jianshu
+3092	爱发电	社区	afdian.com	dlc:afdian
+3093	堆糖	社区	duitang.com	dlc:duitang
+3094	涂鸦王国	社区	gracg.com	dlc:gracg
+3095	游民星空	社区	gamersky.com	dlc:gamersky
+3096	巴哈姆特	社区	gamer.com.tw	dlc:bahamut
+3097	Bangumi	社区	bgm.tv	dlc:bangumi
+3098	牛客网	社区	nowcoder.com	dlc:nowcoder
+3099	NodeSeek	社区	nodeseek.com	dlc:nodeseek
+3100	机核	社区	gcores.com	dlc:category-entertainment-cn
+3101	P站 Pixiv	社区	pixiv.net	dlc:pixiv
+3102	弹弹play	视频	dandanplay.com	dlc:dandanplay
+3103	六间房	视频	6.cn	dlc:category-entertainment-cn
+3104	电影频道1905	视频	1905.com	dlc:category-entertainment-cn
+3105	时光网	视频	mtime.com	dlc:category-entertainment-cn
+3106	梨视频	视频	pearvideo.com	dlc:category-entertainment-cn
+3107	来疯	视频	laifeng.com	dlc:category-entertainment-cn
+3108	暴风影音	视频	baofeng.com	dlc:category-entertainment-cn
+3109	百视通	视频	bestv.com.cn	dlc:bestv
+3110	华数TV	视频	wasu.cn	dlc:wasu
+3111	喵御宅	视频	mfuns.cn	dlc:category-entertainment-cn
+3112	Niconico	视频	nicovideo.jp	2fa:nicovideo.jp,dlc:niconico
+3113	ABEMA	视频	abema.tv	dlc:abema
+3114	小宇宙	音乐	xiaoyuzhoufm.com	dlc:xiaoyuzhou
+3115	荔枝FM	音乐	lizhi.fm	dlc:lizhi
+3116	KKBOX	音乐	kkbox.com	dlc:kkbox
+3117	刺猬猫	阅读	ciweimao.com	dlc:ciweimao
+3118	书旗小说	阅读	shuqi.com	dlc:shuqi
+3119	七猫免费小说	阅读	qimao.com	dlc:qimao
+3120	17K小说网	阅读	17k.com	dlc:category-entertainment-cn
+3121	晋江文学城	阅读	jjwxc.net	dlc:category-entertainment-cn
+3122	飞卢小说	阅读	faloo.com	dlc:category-entertainment-cn
+3123	磨铁阅读	阅读	motie.com	dlc:category-entertainment-cn
+3124	黑岩阅读	阅读	heiyan.com	dlc:category-entertainment-cn
+3125	道客巴巴	阅读	doc88.com	dlc:category-documents-cn
+3126	豆丁网	阅读	docin.com	dlc:category-documents-cn
+3127	原创力文档	阅读	book118.com	dlc:category-documents-cn
+3128	一起作业	教育	17zuoye.com	dlc:17zuoye
+3129	申请方	教育	applysquare.com	dlc:applysquare
+3130	沪江	教育	hujiang.com	dlc:hujiang
+3131	CCtalk	教育	cctalk.com	dlc:hujiang
+3132	新东方在线	教育	koolearn.com	dlc:koolearn
+3133	扇贝	教育	shanbay.com	dlc:shanbay
+3134	学而思网校	教育	xueersi.com	dlc:xueersi
+3135	雨课堂	教育	yuketang.cn	dlc:yuketang
+3136	国家智慧教育平台	教育	smartedu.cn	dlc:category-education-cn
+3137	中国教育考试网	教育	neea.cn	dlc:category-education-cn
+3138	中国教育在线	教育	eol.cn	dlc:category-education-cn
+3139	掌上高考	教育	gaokao.cn	dlc:category-education-cn
+3140	爱课程	教育	icourses.cn	dlc:category-mooc-cn
+3141	智慧职教	教育	icve.com.cn	dlc:category-mooc-cn
+3142	21世纪教育网	教育	21cnjy.com	dlc:category-education-cn
+3143	好分数	教育	haofenshu.com	dlc:category-education-cn
+3144	百词斩	教育	baicizhan.com	dlc:category-education-cn
+3145	海词词典	教育	dict.cn	dlc:category-education-cn
+3146	对分易	教育	duifene.com	dlc:category-education-cn
+3147	中公教育	教育	offcn.com	dlc:category-education-cn
+3148	高顿教育	教育	gaodun.com	dlc:category-education-cn
+3149	高途	教育	gaotu.cn	dlc:category-education-cn
+3150	华图教育	教育	huatu.com	dlc:category-education-cn
+3151	菁优网	教育	jyeoo.com	dlc:category-education-cn
+3152	中国知网	教育	cnki.net	dlc:cnki
+3153	万方数据	教育	wanfangdata.com.cn	dlc:wanfang
+3154	得到	教育	dedao.cn	dlc:dedao
+3155	多邻国	教育	duolingo.com	dlc:duolingo
+3156	得物	电商	dewu.com	dlc:dewu
+3157	识货	电商	shihuo.cn	dlc:hupu
+3158	当当	电商	dangdang.com	dlc:dangdang
+3159	苏宁易购	电商	suning.com	dlc:suning
+3160	蘑菇街	电商	mogujie.com	dlc:mogujie
+3161	有赞	电商	youzan.com	dlc:youzan
+3162	虾皮 Shopee	电商	shopee.cn	dlc:shopee
+3163	凡客诚品	电商	vancl.com	dlc:vancl
+3164	叮咚买菜	生活	ddmaicai.net	dlc:ddmaicai
+3165	58同城	生活	58.com	dlc:58tongcheng
+3166	赶集网	生活	ganji.com	dlc:ganji
+3167	自如	生活	ziroom.com	dlc:ziroom
+3168	贝壳找房	生活	ke.com	dlc:lianjia
+3169	链家	生活	lianjia.com	dlc:lianjia
+3170	懂车帝	生活	dongchedi.com	dlc:dongchedi
+3171	易车	生活	yiche.com	dlc:bitauto
+3172	Keep	生活	gotokeep.com	dlc:keep
+3173	墨迹天气	生活	moji.com	dlc:moji
+3174	彩云天气	生活	caiyunapp.com	dlc:colorfulclouds
+3175	和风天气	生活	qweather.com	dlc:qweather
+3176	天眼查	生活	tianyancha.com	dlc:tianyancha
+3177	企查查	生活	qcc.com	dlc:qcc
+3178	启信宝	生活	qixin.com	dlc:qixin
+3179	爱企查	生活	aiqicha.baidu.com	dlc:aiqicha
+3180	北森	生活	beisen.com	dlc:beisen
+3181	瑞幸咖啡	生活	lkcoffee.com	dlc:lkcoffee
+3182	喜茶	生活	heytea.com	dlc:category-food-cn
+3183	蜜雪冰城	生活	mxbc.com	dlc:category-food-cn
+3184	肯德基中国	生活	kfc.com.cn	dlc:category-food-cn
+3185	海底捞	生活	haidilao.com	dlc:category-food-cn
+3186	汉堡王中国	生活	bkchina.cn	dlc:category-food-cn
+3187	德克士	生活	dicos.com.cn	dlc:category-food-cn
+3188	懂球帝	体育	dongqiudi.com	dlc:category-entertainment-cn
+3189	直播吧	体育	zhibo8.cc	dlc:category-entertainment-cn
+3190	滴滴出行	旅行	didi.cn	2fa:didiglobal.com,dlc:didi
+3191	同程旅行	旅行	17u.cn	dlc:tongcheng
+3192	艺龙旅行	旅行	elong.com	dlc:tongcheng
+3193	中国国航	旅行	airchina.com.cn	dlc:airchina
+3194	海南航空	旅行	hainanairlines.com	dlc:hainanairlines
+3195	菜鸟	物流	cainiao.com	dlc:cainiao
+3196	德邦快递	物流	deppon.com	dlc:deppon
+3197	丰巢	物流	fcbox.com	dlc:fcbox
+3198	极兔速递	物流	jtexpress.cn	dlc:jtexpress
+3199	快递100	物流	kuaidi100.com	dlc:kuaidi100
+3200	EMS	物流	ems.com.cn	dlc:chinapost
+3201	申通快递	物流	sto.cn	dlc:sto-express
+3202	中通快递	物流	zto.com	dlc:zto-express
+3203	圆通速递	物流	yto.net.cn	dlc:yto-express
+3204	韵达快递	物流	yundaex.com	dlc:yundaex
+3205	中国银行	金融	boc.cn	dlc:boc
+3206	中国建设银行	金融	ccb.com	dlc:ccb
+3207	中国工商银行	金融	icbc.com.cn	dlc:icbc
+3208	招商银行	金融	cmbchina.com	dlc:cmb
+3209	中信银行	金融	citicbank.com	dlc:citic
+3210	中国农业银行	金融	abchina.com	dlc:category-bank-cn
+3211	交通银行	金融	bankcomm.com	dlc:category-bank-cn
+3212	北京银行	金融	bankofbeijing.com.cn	dlc:category-bank-cn
+3213	成都银行	金融	bocd.com.cn	dlc:category-bank-cn
+3214	上海银行	金融	bosc.cn	dlc:category-bank-cn
+3215	光大银行	金融	cebbank.com	dlc:everbright
+3216	广发银行	金融	cgbchina.com.cn	dlc:category-bank-cn
+3217	兴业银行	金融	cib.com.cn	dlc:category-bank-cn
+3218	民生银行	金融	cmbc.com.cn	dlc:category-bank-cn
+3219	华夏银行	金融	hxb.com.cn	dlc:category-bank-cn
+3220	江苏银行	金融	jsbchina.cn	dlc:category-bank-cn
+3221	宁波银行	金融	nbcb.com.cn	dlc:category-bank-cn
+3222	南京银行	金融	njcb.com.cn	dlc:category-bank-cn
+3223	邮储银行	金融	psbc.com	dlc:chinapost
+3224	浦发银行	金融	spdb.com.cn	dlc:category-bank-cn
+3225	网商银行	金融	mybank.cn	dlc:category-bank-cn
+3226	微众银行	金融	webank.com	dlc:category-bank-cn
+3227	东方财富	金融	eastmoney.com	dlc:eastmoney
+3228	天天基金	金融	1234567.com.cn	dlc:eastmoney
+3229	雪球	金融	xueqiu.com	dlc:xueqiu
+3230	随手记	金融	feidee.com	dlc:suishouji
+3231	同花顺	金融	10jqka.com.cn	dlc:category-media-cn
+3232	巨潮资讯	金融	cninfo.com.cn	dlc:category-securities-cn
+3233	云闪付	支付	95516.com	dlc:unionpay
+3234	翼支付	支付	bestpay.cn	dlc:chinatelecom
+3235	奶牛快传	存储	cowtransfer.com	dlc:cowtransfer
+3236	文叔叔	存储	wenshushu.cn	dlc:wenshushu
+3237	城通网盘	存储	ctfile.com	dlc:category-netdisk-cn
+3238	联想Filez	存储	filez.com	dlc:lenovo
+3239	光鸭云盘	存储	guangyapan.com	dlc:xunlei
+3240	PikPak	存储	mypikpak.com	dlc:pikpak
+3241	TeraBox	存储	terabox.com	dlc:terabox
+3242	FlowUs息流	办公	flowus.cn	dlc:flowus
+3243	我来 wolai	办公	wolai.com	dlc:wolai
+3244	Teambition	办公	teambition.com	dlc:teambition
+3245	金数据	办公	jinshuju.net	dlc:jinshuju
+3246	问卷星	办公	wjx.cn	dlc:wjx
+3247	扫描全能王	办公	camscanner.com	dlc:intsig
+3248	名片全能王	办公	camcard.com	dlc:intsig
+3249	金蝶	办公	kingdee.com	dlc:kingdee
+3250	讯飞文档	办公	iflydocs.com	dlc:iflytek
+3251	掘金	开发者	juejin.cn	dlc:juejin
+3252	开源中国	开发者	oschina.net	dlc:oschina
+3253	ApiPost	开发者	apipost.cn	dlc:apipost
+3254	CODING	开发者	coding.net	dlc:coding
+3255	腾讯云CNB	开发者	cnb.cool	dlc:cnb
+3256	站长之家	开发者	chinaz.com	dlc:chinaz
+3257	蒲公英内测分发	开发者	pgyer.com	dlc:pgyer
+3258	Ruby China	开发者	ruby-china.org	dlc:rubychina
+3259	洛谷	开发者	luogu.com.cn	dlc:category-olympiad-in-informatics
+3260	嘉立创	开发者	jlc.com	dlc:jlc
+3261	中国移动营业厅	网络	10086.cn	dlc:chinamobile
+3262	中国电信营业厅	网络	189.cn	dlc:chinatelecom
+3263	中国联通营业厅	网络	10010.com	dlc:chinaunicom
+3264	Sakura Frp	网络	natfrp.com	dlc:sakurafrp
+3265	EasyTier	网络	easytier.cn	dlc:category-collaborate-cn
+3266	七牛云	云服务	qiniu.com	dlc:qiniu
+3267	又拍云	云服务	upyun.com	dlc:upai
+3268	青云QingCloud	云服务	qingcloud.com	dlc:qingcloud
+3269	UCloud	云服务	ucloud.cn	dlc:ucloud
+3270	天翼云	云服务	ctyun.cn	dlc:ctyun
+3271	极光推送	云服务	jpush.cn	dlc:jiguang
+3272	友盟	云服务	umeng.com	dlc:umeng
+3273	声网	云服务	agora.io	dlc:agora
+3274	深度操作系统	软件	deepin.org	dlc:deepin
+3275	雷电模拟器	软件	ldmnq.com	dlc:category-enhance-gaming
+3276	搜狗输入法	软件	shurufa.sogou.com	vendor:shurufa.sogou.com
+3277	火狐浏览器	软件	firefox.com	dlc:firefox
+3278	F-Droid	软件	f-droid.org	dlc:f-droid
+3279	APKPure	软件	apkpure.com	dlc:apkpure
+3280	APKMirror	软件	apkmirror.com	dlc:apkmirror
+3281	36氪	新闻	36kr.com	dlc:36kr
+3282	界面新闻	新闻	jiemian.com	dlc:jiemian
+3283	财新网	新闻	caixin.com	dlc:category-media-cn
+3284	钛媒体	新闻	tmtpost.com	dlc:tmtpost
+3285	爱范儿	新闻	ifanr.com	dlc:ifanr
+3286	IT之家	新闻	ithome.com	dlc:ruanmei
+3287	蓝点网	新闻	landiannews.com	dlc:landian
+3288	新华社	新闻	news.cn	dlc:xinhua
+3289	中国新闻网	新闻	chinanews.com.cn	dlc:chinanews
+3290	凤凰网	新闻	ifeng.com	dlc:phoenix
+3291	第一财经	新闻	yicai.com	dlc:category-media-cn
+3292	新京报	新闻	bjnews.com.cn	dlc:category-media-cn
+3293	澎湃新闻	新闻	thepaper.cn	dlc:category-media-cn
+3294	人民网	新闻	people.com.cn	dlc:category-media-cn
+3295	中国青年报	新闻	cyol.com	dlc:category-media-cn
+3296	央广网	新闻	cnr.cn	dlc:category-media-cn
+3297	21世纪经济报道	新闻	21jingji.com	dlc:category-media-cn
+3298	参考消息	新闻	cankaoxiaoxi.com	dlc:category-media-cn
+3299	极目新闻	新闻	ctdsb.net	dlc:category-media-cn
+3300	四川在线	新闻	scol.com.cn	dlc:category-media-cn
+3301	重庆华龙网	新闻	cqnews.net	dlc:category-media-cn
+3302	上游新闻	新闻	cqcb.com	dlc:category-media-cn
+3303	湖北日报	新闻	hubeidaily.net	dlc:category-media-cn
+3304	财联社	新闻	cls.cn	dlc:jiemian
+3305	中关村在线	新闻	zol.com.cn	dlc:category-media-cn
+3306	虎嗅	新闻	huxiu.com	dlc:category-media-cn
+3307	少数派	新闻	sspai.com	dlc:category-media-cn
+3308	腾讯START云游戏	游戏	tencentstart.com	dlc:tencent-games
+3309	GameLoop	游戏	gameloop.com	dlc:tencent-games
+3310	欢乐斗地主	游戏	happyhlddz.com	dlc:tencent-games
+3311	洛克王国	游戏	roco.qq.com	dlc:tencent-games
+3312	LOFTER	社区	lofter.com	dlc:netease
+3313	搜狗搜索	搜索	sogou.com	dlc:sogou
+3314	TeamSpeak	即时通讯	teamspeak.com	2fa:teamspeak.com,dlc:teamspeak
+3315	图虫	设计	tuchong.com	dlc:category-entertainment-cn
+3316	美图秀秀	设计	meitu.com	dlc:meitu
+3317	米画师	设计	mihuashi.com	dlc:category-outsource-cn
+3318	飞牛 fnOS	存储	fnnas.com	dlc:geolocation-cn
+3319	绿联云 UGREEN NAS	存储	ugnas.com	dlc:geolocation-cn
+3320	华为终端云服务	存储	hicloud.com	dlc:huawei
+3321	三星云	存储	samsungcloud.com	dlc:samsung
+3322	荣耀云服务	存储	hihonorcloud.com	dlc:honor
+3323	米家	智能设备	ha.api.io.mi.com	dlc:xiaomi-iot
+3324	萤石云视频	智能设备	ezviz.com	dlc:hikvision
+3325	海康互联	智能设备	hik-cloud.com	dlc:hikvision
+3326	小米汽车	智能设备	xiaomiev.com	dlc:xiaomi
+3327	Apple 系统更新	软件	appldnld.apple.com	dlc:apple,dlc:apple-update
+3328	小米MIUI	软件	miui.com	dlc:xiaomi
+3329	OPPO ColorOS	软件	coloros.com	dlc:oppo
+3330	欢太 HeyTap	软件	heytap.com	dlc:oppo
+3331	应用汇	软件	appchina.com	dlc:geolocation-cn
+3332	APKCombo	软件	apkcombo.com	dlc:apkcombo
+3333	VMware	软件	vmware.com	dlc:vmware
+3334	Homebrew	软件	brew.sh	dlc:homebrew
+3335	Fedora	软件	fedoraproject.org	dlc:fedora
+3336	Flathub	软件	flathub.org	dlc:flatpak
+3337	Snapcraft	软件	snapcraft.io	dlc:snapcraft
+3338	NixOS	软件	nixos.org	dlc:nixos
+3339	CentOS	软件	centos.org	dlc:category-dev
+3340	Kodi	软件	kodi.tv	dlc:kodi
+3341	Termux	软件	termux.dev	dlc:termux
+3342	WeGame	游戏	wegame.com	dlc:tencent-games
+3343	QQ游戏大厅	游戏	qqgameapp.com	dlc:tencent-games
+3344	Tower	办公	tower.im	dlc:category-collaborate-cn
+3345	Worktile	办公	worktile.com	dlc:category-collaborate-cn
+3346	秀米	办公	xiumi.us	dlc:category-collaborate-cn
+3347	吾道	办公	woodo.cn	dlc:category-collaborate-cn
+3348	Microsoft 365	办公	office.com	dlc:microsoft
+3349	GitHub Copilot	AI	githubcopilot.com	dlc:github-copilot
+3350	Midjourney	AI	midjourney.com	dlc:category-ai-!cn
+3351	Mistral AI	AI	mistral.ai	dlc:category-ai-!cn
+3352	OpenRouter	AI	openrouter.ai	dlc:category-ai-!cn
+3353	NotebookLM	AI	notebooklm.google.com	dlc:google-deepmind
+3354	VS Code	开发者	vscode.dev	dlc:microsoft-dev,top:code.visualstudio.com
+3355	Visual Studio	开发者	visualstudio.microsoft.com	2fa:visualstudio.microsoft.com
+3356	OpenVINO	开发者	openvino.ai	dlc:intel-dev
+3357	Anaconda	开发者	anaconda.com	dlc:anaconda
+3358	Kubernetes	开发者	kubernetes.io	dlc:kubernetes
+3359	Python	开发者	python.org	dlc:python
+3360	Node.js	开发者	nodejs.org	dlc:nodejs
+3361	Go 语言	开发者	go.dev	dlc:golang
+3362	Rust	开发者	rust-lang.org	dlc:rust
+3363	MDN	开发者	developer.mozilla.org	dlc:mdn
+3364	jQuery	开发者	jquery.com	dlc:jquery
+3365	Flutter	开发者	flutter.dev	dlc:flutter
+3366	Dart	开发者	dart.dev	dlc:dart
+3367	Linux 内核	开发者	kernel.org	dlc:kernel
+3368	GitBook	开发者	gitbook.com	dlc:gitbook
+3369	jsDelivr	开发者	cdn.jsdelivr.net	top:cdn.jsdelivr.net,top:fastly.jsdelivr.net
+3370	cdnjs	开发者	cdnjs.cloudflare.com	top:cdnjs.cloudflare.com
+3371	谷歌学术	教育	scholar.google.com	dlc:google-scholar
+3372	Zotero	教育	zotero.org	dlc:zotero
+3373	ScienceDirect	教育	sciencedirect.com	dlc:sciencedirect
+3374	SpringerLink	教育	link.springer.com	top:link.springer.com
+3375	维普网	教育	cqvip.com	dlc:category-scholar-cn
+3376	谷歌翻译	教育	translate.google.com	top:translate.google.com
+3377	小米有品	电商	xiaomiyoupin.com	dlc:xiaomi
+3378	小米商城	电商	mi.com	dlc:xiaomi
+3379	Apple 播客	音乐	podcasts.apple.com	dlc:apple-podcasts
+3380	Pocket Casts	音乐	pocketcasts.com	dlc:pocketcasts
+3381	263邮箱	邮件	263.net	dlc:geolocation-cn
+3382	连连控	网络	asklink.com	dlc:category-collaborate-cn
+3383	OpenSpeedTest	网络	openspeedtest.com	dlc:openspeedtest
+3384	IPIP	网络	ipip.net	dlc:ipip
+3385	Let's Encrypt	网络	letsencrypt.org	dlc:letsencrypt
+3386	Blender	设计	blender.org	dlc:blender
+3387	Dribbble	设计	dribbble.com	dlc:dribbble
+3388	Framer	设计	framer.com	dlc:framer
+3389	Prime Video	视频	primevideo.com	dlc:primevideo
+3390	DAZN	视频	dazn.com	dlc:dazn
+3391	Dailymotion	视频	dailymotion.com	dlc:dailymotion
+3392	BBC	新闻	bbc.co.uk	dlc:bbc
+3393	路透社	新闻	reuters.com	dlc:reuters
+3394	彭博社	新闻	bloomberg.com	dlc:bloomberg
+3395	纽约时报	新闻	nytimes.com	dlc:nytimes
+3396	华尔街日报	新闻	wsj.com	dlc:wsj
+3397	ZeroTier	网络	zerotier.com	2fa:zerotier.com
+3398	Microsoft Azure	云服务	azure.microsoft.com	dlc:azure
+3399	Google Cloud	云服务	cloud.google.com	2fa:cloud.google.com
+3400	Google Chat	即时通讯	chat.google.com	2fa:chat.google.com
+3401	Microsoft To Do	办公	to-do.office.com	2fa:to-do.office.com
+3402	Google Pay	支付	pay.google.com	2fa:pay.google.com
+3403	Amazon Pay	支付	pay.amazon.com	2fa:pay.amazon.com
+3404	群晖 Synology	存储	synology.com	2fa:synology.com,dlc:synology
+3405	Veeam	存储	veeam.com	2fa:veeam.com
+3406	威联通 QNAP	存储	qnap.com	2fa:qnap.com,dlc:qnap
+3407	Gyazo	存储	gyazo.com	2fa:gyazo.com
+3408	Obsidian	办公	obsidian.md	2fa:obsidian.md
+3409	Backblaze	存储	backblaze.com	2fa:backblaze.com
+3410	Evernote	办公	evernote.com	2fa:evernote.com
+3411	CrashPlan	存储	crashplan.com	2fa:crashplan.com
+3412	IDrive	存储	idrive.com	2fa:idrive.com
+3413	WeTransfer	存储	wetransfer.com	2fa:wetransfer.com
+3414	pCloud	存储	pcloud.com	2fa:pcloud.com
+3415	Rapidgator	存储	rapidgator.net	2fa:rapidgator.net
+3416	Degoo	存储	degoo.com	2fa:degoo.com
+3417	Carbonite	存储	carbonite.com	2fa:carbonite.com
+3418	Files.com	存储	files.com	2fa:files.com
+3419	FuseBase	存储	nimbusweb.me	2fa:nimbusweb.me
+3420	Zight	办公	zight.com	2fa:zight.com
+3421	Filen	存储	filen.io	2fa:filen.io
+3422	Jottacloud	存储	jottacloud.com	2fa:jottacloud.com
+3423	Tresorit	存储	tresorit.com	2fa:tresorit.com
+3424	Yandex Disk	存储	disk.yandex.com	2fa:disk.yandex.com
+3425	Onehub	存储	onehub.com	2fa:onehub.com
+3426	SmartVault	生活	smartvault.com	2fa:smartvault.com
+3427	Standard Notes	办公	standardnotes.com	2fa:standardnotes.com
+3428	SugarSync	存储	sugarsync.com	2fa:sugarsync.com
+3429	Rewind	存储	rewind.com	2fa:rewind.com
+3430	MultCloud	存储	multcloud.com	2fa:multcloud.com
+3431	Icedrive	存储	icedrive.net	2fa:icedrive.net
+3432	Koofr	存储	koofr.eu	2fa:koofr.eu
+3433	NordLocker	存储	nordlocker.com	2fa:nordlocker.com
+3434	Notesnook	办公	notesnook.com	2fa:notesnook.com
+3435	Chase	金融	chase.com	2fa:chase.com
+3436	Capital One	金融	capitalone.com	2fa:capitalone.com
+3437	Wells Fargo	金融	wellsfargo.com	2fa:wellsfargo.com
+3438	Bank of America	金融	bankofamerica.com	2fa:bankofamerica.com
+3439	US Bank	金融	usbank.com	2fa:usbank.com
+3440	Citibank	金融	citi.com	2fa:citi.com
+3441	TD Bank	金融	td.com	2fa:td.com
+3442	Revolut	金融	revolut.com	2fa:revolut.com
+3443	Linode	云服务	linode.com	2fa:linode.com
+3444	Elastic Cloud	云服务	elastic.co	2fa:elastic.co
+3445	Heroku	云服务	heroku.com	2fa:heroku.com
+3446	IBM Cloud	云服务	cloud.ibm.com	2fa:cloud.ibm.com
+3447	DigitalOcean	云服务	digitalocean.com	2fa:digitalocean.com
+3448	KeyCDN	网络	keycdn.com	2fa:keycdn.com
+3449	Wolfram	云服务	wolfram.com	2fa:wolfram.com
+3450	Hetzner	云服务	hetzner.com	2fa:hetzner.com
+3451	Oracle Cloud	云服务	cloud.oracle.com	2fa:cloud.oracle.com
+3452	Vultr	云服务	vultr.com	2fa:vultr.com
+3453	Appwrite	开发者	appwrite.io	2fa:appwrite.io
+3454	Scaleway	云服务	scaleway.com	2fa:scaleway.com
+3455	Leaseweb	云服务	leaseweb.com	2fa:leaseweb.com
+3456	cloudHQ	存储	cloudhq.net	2fa:cloudhq.net
+3457	Tilaa	云服务	tilaa.com	2fa:tilaa.com
+3458	Panorama9	云服务	panorama9.com	2fa:panorama9.com
+3459	Aiven	云服务	aiven.io	2fa:aiven.io
+3460	Aruba Cloud	云服务	arubacloud.com	2fa:arubacloud.com
+3461	Cloud 66	云服务	cloud66.com	2fa:cloud66.com
+3462	Engine Yard	云服务	engineyard.com	2fa:engineyard.com
+3463	HashiCorp Cloud Platform	开发者	cloud.hashicorp.com	2fa:cloud.hashicorp.com
+3464	Laravel Forge	开发者	forge.laravel.com	2fa:forge.laravel.com
+3465	Segment	开发者	segment.com	2fa:segment.com
+3466	Disqus	社区	disqus.com	2fa:disqus.com
+3467	Salesforce	办公	salesforce.com	2fa:salesforce.com
+3468	Zoho	办公	zoho.com	2fa:zoho.com
+3469	LINE	即时通讯	line.me	2fa:line.me
+3470	Intercom	即时通讯	intercom.com	2fa:intercom.com
+3471	RingCentral	会议	ringcentral.com	2fa:ringcentral.com
+3472	Viber	即时通讯	viber.com	2fa:viber.com
+3473	Coda	办公	coda.io	2fa:coda.io
+3474	GroupMe	即时通讯	groupme.com	2fa:groupme.com
+3475	QuestionPro	办公	questionpro.com	2fa:questionpro.com
+3476	Calendly	办公	calendly.com	2fa:calendly.com
+3477	Loom	办公	loom.com	2fa:loom.com
+3478	MessageBird	即时通讯	messagebird.com	2fa:messagebird.com
+3479	Mattermost	即时通讯	mattermost.com	2fa:mattermost.com
+3480	Groups.io	社区	groups.io	2fa:groups.io
+3481	Xink	邮件	xink.io	2fa:xink.io
+3482	GoTo	会议	goto.com	2fa:goto.com
+3483	SendGrid	邮件	sendgrid.com	2fa:sendgrid.com
+3484	Cal.com	办公	cal.com	2fa:cal.com
+3485	Basecamp	办公	basecamp.com	2fa:basecamp.com
+3486	Element	即时通讯	element.io	2fa:element.io
+3487	Bitrix24	办公	bitrix24.com	2fa:bitrix24.com
+3488	Beeper	即时通讯	beeper.com	2fa:beeper.com
+3489	Pipedrive	办公	pipedrive.com	2fa:pipedrive.com
+3490	MURAL	办公	mural.co	2fa:mural.co
+3491	Chatwork	即时通讯	chatwork.com	2fa:chatwork.com
+3492	Resend	邮件	resend.com	2fa:resend.com
+3493	SocketLabs	邮件	socketlabs.com	2fa:socketlabs.com
+3494	Doodle	办公	doodle.com	2fa:doodle.com
+3495	Close	办公	close.com	2fa:close.com
+3496	Bonusly	办公	bonus.ly	2fa:bonus.ly
+3497	Mailgun	邮件	mailgun.com	2fa:mailgun.com
+3498	Wire	即时通讯	wire.com	2fa:wire.com
+3499	Missive App	邮件	missiveapp.com	2fa:missiveapp.com
+3500	SendSafely	邮件	sendsafely.com	2fa:sendsafely.com
+3501	15Five	办公	15five.com	2fa:15five.com
+3502	WoltLab	社区	woltlab.com	2fa:woltlab.com
+3503	SmartSurvey	办公	smartsurvey.co.uk	2fa:smartsurvey.co.uk
+3504	Kintone	办公	kintone.com	2fa:kintone.com
+3505	Nulab	办公	nulab.com	2fa:nulab.com
+3506	OnceHub	办公	oncehub.com	2fa:oncehub.com
+3507	TextMagic	即时通讯	textmagic.com	2fa:textmagic.com
+3508	Capsule	办公	capsulecrm.com	2fa:capsulecrm.com
+3509	Adobe	设计	adobe.com	2fa:adobe.com
+3510	Autodesk	设计	autodesk.com	2fa:autodesk.com
+3511	TechSmith	设计	techsmith.com	2fa:techsmith.com
+3512	Unsplash	设计	unsplash.com	2fa:unsplash.com
+3513	Flaticon	设计	flaticon.com	2fa:flaticon.com
+3514	Pexels	设计	pexels.com	2fa:pexels.com
+3515	SmugMug	设计	smugmug.com	2fa:smugmug.com
+3516	Lucidchart	设计	lucidchart.com	2fa:lucidchart.com
+3517	Pixieset	设计	pixieset.com	2fa:pixieset.com
+3518	SketchUp	设计	sketchup.com	2fa:sketchup.com
+3519	LottieFiles	设计	lottiefiles.com	2fa:lottiefiles.com
+3520	Flipsnack	办公	flipsnack.com	2fa:flipsnack.com
+3521	Frame.io	设计	frame.io	2fa:frame.io
+3522	Epidemic Sound	音乐	epidemicsound.com	2fa:epidemicsound.com
+3523	Storyblocks	设计	storyblocks.com	2fa:storyblocks.com
+3524	Sketch	设计	sketch.com	2fa:sketch.com
+3525	Affinity	设计	serif.com	2fa:serif.com
+3526	Zeplin	设计	zeplin.io	2fa:zeplin.io
+3527	CD Baby	音乐	cdbaby.com	2fa:cdbaby.com
+3528	Moqups	设计	moqups.com	2fa:moqups.com
+3529	Penpot	设计	penpot.app	2fa:penpot.app
+3530	Zapsplat	音乐	zapsplat.com	2fa:zapsplat.com
+3531	Patreon	众筹	patreon.com	2fa:patreon.com
+3532	GoFundMe	众筹	gofundme.com	2fa:gofundme.com
+3533	Kickstarter	众筹	kickstarter.com	2fa:kickstarter.com
+3534	Ko-fi	众筹	ko-fi.com	2fa:ko-fi.com
+3535	Buy Me a Coffee	众筹	buymeacoffee.com	2fa:buymeacoffee.com
+3536	JustGiving	众筹	justgiving.com	2fa:justgiving.com
+3537	Indiegogo	众筹	indiegogo.com	2fa:indiegogo.com
+3538	Open Collective	众筹	opencollective.com	2fa:opencollective.com
+3539	Wefunder	众筹	wefunder.com	2fa:wefunder.com
+3540	Ulule	众筹	ulule.com	2fa:ulule.com
+3541	Republic	众筹	republic.com	2fa:republic.com
+3542	SubscribeStar.com	众筹	subscribestar.com	2fa:subscribestar.com
+3543	Crowd Supply	众筹	crowdsupply.com	2fa:crowdsupply.com
+3544	Sentry	开发者	sentry.io	2fa:sentry.io
+3545	LaunchDarkly	开发者	launchdarkly.com	2fa:launchdarkly.com
+3546	Bugsnag	开发者	bugsnag.com	2fa:bugsnag.com
+3547	New Relic	开发者	newrelic.com	2fa:newrelic.com
+3548	RevenueCat	开发者	revenuecat.com	2fa:revenuecat.com
+3549	Hotjar	开发者	hotjar.com	2fa:hotjar.com
+3550	Mapbox	地图	mapbox.com	2fa:mapbox.com
+3551	Datadog	开发者	datadoghq.com	2fa:datadoghq.com
+3552	Cloudinary	开发者	cloudinary.com	2fa:cloudinary.com
+3553	Statuspage	开发者	statuspage.io	2fa:statuspage.io
+3554	Cookiebot	开发者	cookiebot.com	2fa:cookiebot.com
+3555	Expo	开发者	expo.dev	2fa:expo.dev
+3556	Pusher	开发者	pusher.com	2fa:pusher.com
+3557	Twilio	开发者	twilio.com	2fa:twilio.com
+3558	Unity	软件	unity.com	2fa:unity.com
+3559	Batch	开发者	batch.com	2fa:batch.com
+3560	Contentstack	开发者	contentstack.com	2fa:contentstack.com
+3561	JetBrains	软件	jetbrains.com	2fa:jetbrains.com
+3562	IT Glue	开发者	itglue.com	2fa:itglue.com
+3563	Grafana	开发者	grafana.com	2fa:grafana.com
+3564	Lokalise	开发者	lokalise.com	2fa:lokalise.com
+3565	Red Hat	云服务	redhat.com	2fa:redhat.com
+3566	Report URI	安全	report-uri.com	2fa:report-uri.com
+3567	Sumo Logic	开发者	sumologic.com	2fa:sumologic.com
+3568	Atlassian Cloud	云服务	id.atlassian.com	2fa:id.atlassian.com,dlc:atlassian
+3569	Airbrake	开发者	airbrake.io	2fa:airbrake.io
+3570	MongoDB	开发者	mongodb.com	2fa:mongodb.com
+3571	Qt	软件	qt.io	2fa:qt.io
+3572	Launchpad	开发者	launchpad.net	2fa:launchpad.net
+3573	Infobip	开发者	infobip.com	2fa:infobip.com
+3574	Sinch	开发者	sinch.com	2fa:sinch.com
+3575	Rollbar	开发者	rollbar.com	2fa:rollbar.com
+3576	SourceForge	开发者	sourceforge.net	2fa:sourceforge.net
+3577	Flourish	开发者	flourish.studio	2fa:flourish.studio
+3578	Looker	开发者	looker.com	2fa:looker.com
+3579	Phrase	开发者	phrase.com	2fa:phrase.com
+3580	Chocolatey	开发者	chocolatey.org	2fa:chocolatey.org
+3581	RubyGems.org	开发者	rubygems.org	2fa:rubygems.org
+3582	SolarWinds	开发者	solarwinds.com	2fa:solarwinds.com
+3583	LogicMonitor	开发者	logicmonitor.com	2fa:logicmonitor.com
+3584	Pagerduty	开发者	pagerduty.com	2fa:pagerduty.com
+3585	Unbounce	开发者	unbounce.com	2fa:unbounce.com
+3586	Supabase	开发者	supabase.com	2fa:supabase.com
+3587	CloudAMQP	开发者	cloudamqp.com	2fa:cloudamqp.com
+3588	Bitrise	开发者	bitrise.io	2fa:bitrise.io
+3589	Zapier	开发者	zapier.com	2fa:zapier.com
+3590	BuiltWith	开发者	builtwith.com	2fa:builtwith.com
+3591	Esri	开发者	esri.com	2fa:esri.com
+3592	n8n	开发者	n8n.io	2fa:n8n.io
+3593	CodePen	开发者	codepen.io	2fa:codepen.io
+3594	Sauce Labs	开发者	saucelabs.com	2fa:saucelabs.com
+3595	Raycast	软件	raycast.com	2fa:raycast.com
+3596	Caspio	开发者	caspio.com	2fa:caspio.com
+3597	Crowdin	开发者	crowdin.com	2fa:crowdin.com
+3598	Honeybadger	开发者	honeybadger.io	2fa:honeybadger.io
+3599	Arduino	开发者	arduino.cc	2fa:arduino.cc
+3600	BrowserStack	开发者	browserstack.com	2fa:browserstack.com
+3601	Kaggle	教育	kaggle.com	2fa:kaggle.com
+3602	MuleSoft	开发者	mulesoft.com	2fa:mulesoft.com
+3603	RapidAPI	开发者	rapidapi.com	2fa:rapidapi.com
+3604	Algolia	开发者	algolia.com	2fa:algolia.com
+3605	123 Form Builder	开发者	123formbuilder.com	2fa:123formbuilder.com
+3606	Packagist	开发者	packagist.org	2fa:packagist.org
+3607	Uptime Robot	网络	uptimerobot.com	2fa:uptimerobot.com
+3608	CM	开发者	cm.com	2fa:cm.com
+3609	Alchemy	开发者	alchemy.com	2fa:alchemy.com
+3610	Telnyx	开发者	telnyx.com	2fa:telnyx.com
+3611	MxToolbox	开发者	mxtoolbox.com	2fa:mxtoolbox.com
+3612	Raygun	开发者	raygun.com	2fa:raygun.com
+3613	Make	开发者	make.com	2fa:make.com
+3614	Drupal.org	开发者	drupal.org	2fa:drupal.org
+3615	Read the Docs	开发者	readthedocs.org	2fa:readthedocs.org
+3616	DataRobot	AI	datarobot.com	2fa:datarobot.com
+3617	Bugzilla@Mozilla	开发者	bugzilla.mozilla.org	2fa:bugzilla.mozilla.org
+3618	Buildkite	开发者	buildkite.com	2fa:buildkite.com
+3619	Assembla	开发者	assembla.com	2fa:assembla.com
+3620	Pushover	开发者	pushover.net	2fa:pushover.net
+3621	Transifex	开发者	transifex.com	2fa:transifex.com
+3622	ngrok	开发者	ngrok.com	2fa:ngrok.com
+3623	Back4App	开发者	back4app.com	2fa:back4app.com
+3624	Pinata	开发者	pinata.cloud	2fa:pinata.cloud
+3625	Teleport	开发者	goteleport.com	2fa:goteleport.com
+3626	Wakatime	开发者	wakatime.com	2fa:wakatime.com
+3627	Formsite	开发者	formsite.com	2fa:formsite.com
+3628	Veracode	安全	veracode.com	2fa:veracode.com
+3629	Status.io	开发者	status.io	2fa:status.io
+3630	SerpApi	开发者	serpapi.com	2fa:serpapi.com
+3631	Bitnami	开发者	bitnami.com	2fa:bitnami.com
+3632	Plivo	开发者	plivo.com	2fa:plivo.com
+3633	PythonAnywhere	开发者	pythonanywhere.com	2fa:pythonanywhere.com
+3634	ActiveState	开发者	activestate.com	2fa:activestate.com
+3635	SideQuest	游戏	sidequestvr.com	2fa:sidequestvr.com
+3636	Balsamiq	设计	balsamiq.com	2fa:balsamiq.com
+3637	Localize	开发者	localizejs.com	2fa:localizejs.com
+3638	FogBugz	开发者	fogbugz.com	2fa:fogbugz.com
+3639	GitGuardian	安全	gitguardian.com	2fa:gitguardian.com
+3640	Hevo Data	开发者	hevodata.com	2fa:hevodata.com
+3641	ReadMe	开发者	readme.com	2fa:readme.com
+3642	Doppler	开发者	doppler.com	2fa:doppler.com
+3643	Buddy	开发者	buddy.works	2fa:buddy.works
+3644	Pipedream	开发者	pipedream.com	2fa:pipedream.com
+3645	AppSignal	开发者	appsignal.com	2fa:appsignal.com
+3646	AppVeyor	开发者	appveyor.com	2fa:appveyor.com
+3647	Artifact Hub	开发者	artifacthub.io	2fa:artifacthub.io
+3648	OpenDNS	网络	opendns.com	2fa:opendns.com
+3649	Hurricane Electric	网络	he.net	2fa:he.net
+3650	GoDaddy	云服务	godaddy.com	2fa:godaddy.com
+3651	Constellix	网络	constellix.com	2fa:constellix.com
+3652	Dreamhost	云服务	dreamhost.com	2fa:dreamhost.com
+3653	IONOS	云服务	ionos.com	2fa:ionos.com
+3654	Network Solutions	网络	networksolutions.com	2fa:networksolutions.com
+3655	easyDNS	网络	easydns.com	2fa:easydns.com
+3656	Dynadot	网络	dynadot.com	2fa:dynadot.com
+3657	No-IP	网络	noip.com	2fa:noip.com
+3658	Gandi	网络	gandi.net	2fa:gandi.net
+3659	Namecheap	网络	namecheap.com	2fa:namecheap.com
+3660	Porkbun	网络	porkbun.com	2fa:porkbun.com
+3661	MarkMonitor	网络	markmonitor.com	2fa:markmonitor.com
+3662	ClouDNS	网络	cloudns.net	2fa:cloudns.net
+3663	Domain.com	网络	domain.com	2fa:domain.com
+3664	Nominet	网络	nominet.uk	2fa:nominet.uk
+3665	123 Reg	网络	123-reg.co.uk	2fa:123-reg.co.uk
+3666	Afternic	网络	afternic.com	2fa:afternic.com
+3667	Imperva	安全	imperva.com	2fa:imperva.com
+3668	101domain	网络	101domain.com	2fa:101domain.com
+3669	Rebrandly	网络	rebrandly.com	2fa:rebrandly.com
+3670	Spaceship	网络	spaceship.com	2fa:spaceship.com
+3671	Hover.com	网络	hover.com	2fa:hover.com
+3672	Name.com	网络	name.com	2fa:name.com
+3673	Domeneshop	网络	domeneshop.no	2fa:domeneshop.no
+3674	FreeDNS	开发者	freedns.afraid.org	2fa:freedns.afraid.org
+3675	DomainTools	网络	domaintools.com	2fa:domaintools.com
+3676	DNSimple	网络	dnsimple.com	2fa:dnsimple.com
+3677	Dynu	网络	dynu.com	2fa:dynu.com
+3678	NameSilo.com	网络	namesilo.com	2fa:namesilo.com
+3679	Fasthosts	网络	fasthosts.co.uk	2fa:fasthosts.co.uk
+3680	Whois	网络	whois.com	2fa:whois.com
+3681	EuroDNS	网络	eurodns.com	2fa:eurodns.com
+3682	INWX	网络	inwx.com	2fa:inwx.com
+3683	Canvas	教育	instructure.com	2fa:instructure.com
+3684	College Board	教育	collegeboard.org	2fa:collegeboard.org
+3685	ClassLink	教育	classlink.com	2fa:classlink.com
+3686	Clever	教育	clever.com	2fa:clever.com
+3687	Udemy	教育	udemy.com	2fa:udemy.com
+3688	PowerSchool	教育	powerschool.com	2fa:powerschool.com
+3689	Turnitin	教育	turnitin.com	2fa:turnitin.com
+3690	Quizlet	教育	quizlet.com	2fa:quizlet.com
+3691	Coursera	教育	coursera.org	2fa:coursera.org
+3692	Pearson	教育	pearson.com	2fa:pearson.com
+3693	W3Schools	教育	w3schools.com	2fa:w3schools.com
+3694	可汗学院	教育	khanacademy.org	2fa:khanacademy.org
+3695	Chegg	教育	chegg.com	2fa:chegg.com
+3696	Open Science Framework	教育	osf.io	2fa:osf.io
+3697	Mendeley	教育	mendeley.com	2fa:mendeley.com
+3698	Masterclass	教育	masterclass.com	2fa:masterclass.com
+3699	Teachable	教育	teachable.com	2fa:teachable.com
+3700	ETS	教育	ets.org	2fa:ets.org
+3701	力扣 LeetCode	教育	leetcode.com	2fa:leetcode.com,dlc:category-olympiad-in-informatics
+3702	Desmos	教育	desmos.com	2fa:desmos.com
+3703	edX	教育	edx.org	2fa:edx.org
+3704	Pluralsight	教育	pluralsight.com	2fa:pluralsight.com
+3705	Udacity	教育	udacity.com	2fa:udacity.com
+3706	Babbel	教育	babbel.com	2fa:babbel.com
+3707	ISACA	教育	isaca.org	2fa:isaca.org
+3708	Cisco Network Academy	教育	netacad.com	2fa:netacad.com
+3709	HackerRank	教育	hackerrank.com	2fa:hackerrank.com
+3710	Kahoot!	教育	kahoot.com	2fa:kahoot.com
+3711	Remind	教育	remind.com	2fa:remind.com
+3712	EC-Council	教育	eccouncil.org	2fa:eccouncil.org
+3713	itslearning	教育	itslearning.com	2fa:itslearning.com
+3714	SANS	教育	sans.org	2fa:sans.org
+3715	Codecademy	教育	codecademy.com	2fa:codecademy.com
+3716	ISC2	教育	isc2.org	2fa:isc2.org
+3717	Corporate Finance Institute	教育	corporatefinanceinstitute.com	2fa:corporatefinanceinstitute.com
+3718	Hack The Box	教育	hackthebox.com	2fa:hackthebox.com
+3719	Brilliant	教育	brilliant.org	2fa:brilliant.org
+3720	Seneca Learning	教育	senecalearning.com	2fa:senecalearning.com
+3721	Knowt	教育	knowt.com	2fa:knowt.com
+3722	Educative	教育	educative.io	2fa:educative.io
+3723	zyBooks	教育	zybooks.com	2fa:zybooks.com
+3724	CodeSignal	教育	codesignal.com	2fa:codesignal.com
+3725	CBT Nuggets	教育	cbtnuggets.com	2fa:cbtnuggets.com
+3726	OpenClassrooms	教育	openclassrooms.com	2fa:openclassrooms.com
+3727	RedShelf	教育	redshelf.com	2fa:redshelf.com
+3728	Proton Mail	邮件	proton.me	2fa:proton.me,dlc:protonmail
+3729	Mimecast	邮件	mimecast.com	2fa:mimecast.com
+3730	AOL Mail	邮件	mail.aol.com	2fa:mail.aol.com
+3731	Mailjet	邮件	mailjet.com	2fa:mailjet.com
+3732	Freenet	邮件	freenet.de	2fa:freenet.de
+3733	Mail.com	邮件	mail.com	2fa:mail.com
+3734	GMX.com	邮件	gmx.com	2fa:gmx.com
+3735	Fastmail	邮件	fastmail.com	2fa:fastmail.com
+3736	Tuta	邮件	tuta.com	2fa:tuta.com
+3737	Migadu	邮件	migadu.com	2fa:migadu.com
+3738	mailbox.org	邮件	mailbox.org	2fa:mailbox.org
+3739	Posteo	邮件	posteo.de	2fa:posteo.de
+3740	ImprovMX	邮件	improvmx.com	2fa:improvmx.com
+3741	HEY	邮件	hey.com	2fa:hey.com
+3742	Inbox.lv	邮件	inbox.lv	2fa:inbox.lv
+3743	Hushmail	邮件	hushmail.com	2fa:hushmail.com
+3744	mail.de	邮件	mail.de	2fa:mail.de
+3745	Zimbra	邮件	zimbra.com	2fa:zimbra.com
+3746	Runbox	邮件	runbox.com	2fa:runbox.com
+3747	Mailo	邮件	mailo.com	2fa:mailo.com
+3748	Mailfence	邮件	mailfence.com	2fa:mailfence.com
+3749	Kerio Connect	邮件	kerio.com	2fa:kerio.com
+3750	StartMail	邮件	startmail.com	2fa:startmail.com
+3751	Yandex.Mail	邮件	mail.yandex.com	2fa:mail.yandex.com
+3752	Yahoo	邮件	yahoo.com	2fa:yahoo.com
+3753	Wirtualna Polska	邮件	wp.pl	2fa:wp.pl
+3754	Seznam.cz	邮件	seznam.cz	2fa:seznam.cz
+3755	Web.de	邮件	web.de	2fa:web.de
+3756	Onet	邮件	onet.pl	2fa:onet.pl
+3757	Roku	视频	roku.com	2fa:roku.com
+3758	Hotstar	视频	hotstar.com	2fa:hotstar.com
+3759	IMDb	视频	imdb.com	2fa:imdb.com
+3760	SoundCloud	音乐	soundcloud.com	2fa:soundcloud.com
+3761	Pandora	音乐	pandora.com	2fa:pandora.com
+3762	Peacock	视频	peacocktv.com	2fa:peacocktv.com
+3763	Plex	视频	plex.tv	2fa:plex.tv
+3764	Crunchyroll	视频	crunchyroll.com	2fa:crunchyroll.com
+3765	HBO Max	视频	hbomax.com	2fa:hbomax.com
+3766	Wattpad	阅读	wattpad.com	2fa:wattpad.com
+3767	Scribd	阅读	scribd.com	2fa:scribd.com
+3768	OverDrive	阅读	overdrive.com	2fa:overdrive.com
+3769	Kick	直播	kick.com	2fa:kick.com
+3770	Deezer	音乐	deezer.com	2fa:deezer.com
+3771	Sling TV	视频	sling.com	2fa:sling.com
+3772	JustWatch	视频	justwatch.com	2fa:justwatch.com
+3773	TIDAL	音乐	tidal.com	2fa:tidal.com
+3774	TiVo	视频	tivo.com	2fa:tivo.com
+3775	Letterboxd	视频	letterboxd.com	2fa:letterboxd.com
+3776	fuboTV	视频	fubo.tv	2fa:fubo.tv
+3777	Medal	游戏	medal.tv	2fa:medal.tv
+3778	MyAnimeList	社区	myanimelist.net	2fa:myanimelist.net
+3779	Discogs	音乐	discogs.com	2fa:discogs.com
+3780	Bandcamp	音乐	bandcamp.com	2fa:bandcamp.com
+3781	Discovery Plus	视频	discoveryplus.com	2fa:discoveryplus.com
+3782	MangaDex	阅读	mangadex.org	2fa:mangadex.org
+3783	Last.fm	音乐	last.fm	2fa:last.fm
+3784	Qobuz	音乐	qobuz.com	2fa:qobuz.com
+3785	Formula 1	体育	formula1.com	2fa:formula1.com
+3786	Cinemark	视频	cinemark.com	2fa:cinemark.com
+3787	Viaplay	视频	viaplay.com	2fa:viaplay.com
+3788	Kanopy	视频	kanopy.com	2fa:kanopy.com
+3789	Odysee	视频	odysee.com	2fa:odysee.com
+3790	CuriosityStream	视频	curiositystream.com	2fa:curiositystream.com
+3791	Nebula	视频	nebula.app	2fa:nebula.app
+3792	Paramount+	视频	paramountplus.com	2fa:paramountplus.com
+3793	DMM	游戏	dmm.com	2fa:dmm.com
+3794	Filmweb	视频	filmweb.pl	2fa:filmweb.pl
+3795	Cineplex	视频	cineplex.com	2fa:cineplex.com
+3796	Stan	视频	stan.com.au	2fa:stan.com.au
+3797	VGen	设计	vgen.co	2fa:vgen.co
+3798	Odoo	办公	odoo.com	2fa:odoo.com
+3799	ADP	金融	adp.com	2fa:adp.com
+3800	Wise	支付	wise.com	2fa:wise.com
+3801	NetSuite	金融	netsuite.com	2fa:netsuite.com
+3802	Gusto	办公	gusto.com	2fa:gusto.com
+3803	Xero	金融	xero.com	2fa:xero.com
+3804	Equifax	金融	equifax.com	2fa:equifax.com
+3805	Principal	金融	principal.com	2fa:principal.com
+3806	Ramp	金融	ramp.com	2fa:ramp.com
+3807	Paychex	金融	paychex.com	2fa:paychex.com
+3808	Quicken	金融	quicken.com	2fa:quicken.com
+3809	Rippling	金融	rippling.com	2fa:rippling.com
+3810	TransUnion	金融	transunion.com	2fa:transunion.com
+3811	myFICO	金融	myfico.com	2fa:myfico.com
+3812	NerdWallet	金融	nerdwallet.com	2fa:nerdwallet.com
+3813	DoorDash	生活	doordash.com	2fa:doordash.com
+3814	Zomato	生活	zomato.com	2fa:zomato.com
+3815	Uber Eats	生活	ubereats.com	2fa:ubereats.com
+3816	Grubhub	生活	grubhub.com	2fa:grubhub.com
+3817	Taco Bell	生活	tacobell.com	2fa:tacobell.com
+3818	Dutch Bros	生活	dutchbros.com	2fa:dutchbros.com
+3819	Peet's Coffee	生活	peets.com	2fa:peets.com
+3820	Starbucks	生活	starbucks.com	2fa:starbucks.com
+3821	McDonald's	生活	mcdonalds.com	2fa:mcdonalds.com
+3822	NVIDIA GeForce	游戏	geforce.com	2fa:geforce.com
+3823	Chess.com	游戏	chess.com	2fa:chess.com
+3824	拳头 Riot Games	游戏	riotgames.com	2fa:riotgames.com
+3825	lichess.org	游戏	lichess.org	2fa:lichess.org
+3826	Hypixel	游戏	hypixel.net	2fa:hypixel.net
+3827	Gaijin Entertainment	游戏	gaijin.net	2fa:gaijin.net
+3828	RuneScape	游戏	runescape.com	2fa:runescape.com
+3829	Instant-Gaming	游戏	instant-gaming.com	2fa:instant-gaming.com
+3830	GameBanana	游戏	gamebanana.com	2fa:gamebanana.com
+3831	Speedrun.com	游戏	speedrun.com	2fa:speedrun.com
+3832	Eneba	游戏	eneba.com	2fa:eneba.com
+3833	Capcom ID	游戏	capcom.com	2fa:capcom.com
+3834	Kinguin	游戏	kinguin.net	2fa:kinguin.net
+3835	Guild Wars 2	游戏	guildwars2.com	2fa:guildwars2.com
+3836	PSNProfiles	游戏	psnprofiles.com	2fa:psnprofiles.com
+3837	Roberts Space Industries	游戏	robertsspaceindustries.com	2fa:robertsspaceindustries.com
+3838	Square Enix	游戏	square-enix-games.com	2fa:square-enix-games.com
+3839	Star Wars: The Old Republic	游戏	swtor.com	2fa:swtor.com
+3840	Stardock Corporation	游戏	stardock.com	2fa:stardock.com
+3841	Larian	游戏	larian.com	2fa:larian.com
+3842	IndieGala	游戏	indiegala.com	2fa:indiegala.com
+3843	Black Desert	游戏	playblackdesert.com	2fa:playblackdesert.com
+3844	Shadow	游戏	shadow.tech	2fa:shadow.tech
+3845	Fanatical	游戏	fanatical.com	2fa:fanatical.com
+3846	Elder Scrolls Online	游戏	elderscrollsonline.com	2fa:elderscrollsonline.com
+3847	Paradox Interactive	游戏	paradoxinteractive.com	2fa:paradoxinteractive.com
+3848	RetroAchievements	游戏	retroachievements.org	2fa:retroachievements.org
+3849	Rocket League Garage	游戏	rocket-league.com	2fa:rocket-league.com
+3850	Ankama	游戏	ankama.com	2fa:ankama.com
+3851	Bohemia Interactive	游戏	bohemia.net	2fa:bohemia.net
+3852	DCS World	游戏	digitalcombatsimulator.com	2fa:digitalcombatsimulator.com
+3853	Neopets	游戏	neopets.com	2fa:neopets.com
+3854	Green Man Gaming	游戏	greenmangaming.com	2fa:greenmangaming.com
+3855	Tibia	游戏	tibia.com	2fa:tibia.com
+3856	Wizard101	游戏	wizard101.com	2fa:wizard101.com
+3857	Nitro Type	游戏	nitrotype.com	2fa:nitrotype.com
+3858	GameMaker	游戏	gamemaker.io	2fa:gamemaker.io
+3859	BitSkins	游戏	bitskins.com	2fa:bitskins.com
+3860	GameFly	游戏	gamefly.com	2fa:gamefly.com
+3861	Skinport	游戏	skinport.com	2fa:skinport.com
+3862	Technic	游戏	technicpack.net	2fa:technicpack.net
+3863	Ashes of Creation	游戏	ashesofcreation.com	2fa:ashesofcreation.com
+3864	Blade & Soul	游戏	bladeandsoul.com	2fa:bladeandsoul.com
+3865	ESL Play	游戏	play.eslgaming.com	2fa:play.eslgaming.com
+3866	佳明 Garmin	智能设备	garmin.com	2fa:garmin.com
+3867	Strava	运动健康	strava.com	2fa:strava.com
+3868	WebMD	运动健康	webmd.com	2fa:webmd.com
+3869	myfitnesspal	运动健康	myfitnesspal.com	2fa:myfitnesspal.com
+3870	AllTrails	运动健康	alltrails.com	2fa:alltrails.com
+3871	Withings	运动健康	withings.com	2fa:withings.com
+3872	Drugs.com	运动健康	drugs.com	2fa:drugs.com
+3873	Availity Essentials	运动健康	availity.com	2fa:availity.com
+3874	CVS Caremark	运动健康	caremark.com	2fa:caremark.com
+3875	RunSignUp	运动健康	runsignup.com	2fa:runsignup.com
+3876	WP Engine	云服务	wpengine.com	2fa:wpengine.com
+3877	Freehostia	云服务	freehostia.com	2fa:freehostia.com
+3878	bunny.net	网络	bunny.net	2fa:bunny.net
+3879	Squarespace	云服务	squarespace.com	2fa:squarespace.com
+3880	Wix	云服务	wix.com	2fa:wix.com
+3881	InMotion Hosting	云服务	inmotionhosting.com	2fa:inmotionhosting.com
+3882	Square	电商	squareup.com	2fa:squareup.com
+3883	Hostinger	云服务	hostinger.com	2fa:hostinger.com
+3884	Fastly	网络	fastly.com	2fa:fastly.com
+3885	Webflow	云服务	webflow.com	2fa:webflow.com
+3886	One.com	云服务	one.com	2fa:one.com
+3887	Bluehost	云服务	bluehost.com	2fa:bluehost.com
+3888	OVH	云服务	ovh.com	2fa:ovh.com
+3889	Rackspace	云服务	rackspace.com	2fa:rackspace.com
+3890	Infomaniak	云服务	infomaniak.com	2fa:infomaniak.com
+3891	Hostpoint	云服务	hostpoint.ch	2fa:hostpoint.ch
+3892	CDN77	网络	cdn77.com	2fa:cdn77.com
+3893	Bubble	云服务	bubble.io	2fa:bubble.io
+3894	Liquid Web	云服务	liquidweb.com	2fa:liquidweb.com
+3895	SiteGround	云服务	siteground.com	2fa:siteground.com
+3896	Krystal	云服务	krystal.uk	2fa:krystal.uk
+3897	Acquia	云服务	acquia.com	2fa:acquia.com
+3898	justhost	云服务	justhost.com	2fa:justhost.com
+3899	World4You	云服务	world4you.com	2fa:world4you.com
+3900	SITE123	云服务	site123.com	2fa:site123.com
+3901	LCN.com	云服务	lcn.com	2fa:lcn.com
+3902	UpCloud	云服务	upcloud.com	2fa:upcloud.com
+3903	Cloudways	云服务	cloudways.com	2fa:cloudways.com
+3904	Contabo	云服务	contabo.com	2fa:contabo.com
+3905	Kinsta	云服务	kinsta.com	2fa:kinsta.com
+3906	KnownHost	云服务	knownhost.com	2fa:knownhost.com
+3907	Hostek	云服务	hostek.com	2fa:hostek.com
+3908	Nitrado	云服务	server.nitrado.net	2fa:server.nitrado.net
+3909	ALL-INKL.COM	云服务	all-inkl.com	2fa:all-inkl.com
+3910	PlanetHoster	云服务	planethoster.com	2fa:planethoster.com
+3911	RamNode	云服务	ramnode.com	2fa:ramnode.com
+3912	Puter	存储	puter.com	2fa:puter.com
+3913	GreenGeeks	云服务	greengeeks.com	2fa:greengeeks.com
+3914	Flywheel	云服务	getflywheel.com	2fa:getflywheel.com
+3915	Softr	云服务	softr.io	2fa:softr.io
+3916	Okta	安全	okta.com	2fa:okta.com
+3917	Auth0	安全	auth0.com	2fa:auth0.com
+3918	1Password	安全	1password.com	2fa:1password.com
+3919	LastPass	安全	lastpass.com	2fa:lastpass.com
+3920	Bitwarden	安全	bitwarden.com	2fa:bitwarden.com
+3921	F-Secure	安全	f-secure.com	2fa:f-secure.com
+3922	Keeper	安全	keepersecurity.com	2fa:keepersecurity.com
+3923	Dashlane	安全	dashlane.com	2fa:dashlane.com
+3924	ID.me	安全	id.me	2fa:id.me
+3925	NordPass	安全	nordpass.com	2fa:nordpass.com
+3926	JumpCloud	安全	jumpcloud.com	2fa:jumpcloud.com
+3927	OneLogin	安全	onelogin.com	2fa:onelogin.com
+3928	RoboForm	安全	roboform.com	2fa:roboform.com
+3929	ORCID	教育	orcid.org	2fa:orcid.org
+3930	SailPoint	安全	sailpoint.com	2fa:sailpoint.com
+3931	Passwarden	安全	keepsolid.com	2fa:keepsolid.com
+3932	Delinea	安全	delinea.com	2fa:delinea.com
+3933	Keybase	安全	keybase.io	2fa:keybase.io
+3934	SingleKey ID	安全	singlekey-id.com	2fa:singlekey-id.com
+3935	Passpack	安全	passpack.com	2fa:passpack.com
+3936	TradingView	金融	tradingview.com	2fa:tradingview.com
+3937	Charles Schwab	金融	schwab.com	2fa:schwab.com
+3938	Fidelity Investments	金融	fidelity.com	2fa:fidelity.com
+3939	Robinhood	金融	robinhood.com	2fa:robinhood.com
+3940	Morgan Stanley	金融	morganstanley.com	2fa:morganstanley.com
+3941	Interactive Brokers	金融	interactivebrokers.com	2fa:interactivebrokers.com
+3942	Plus500	金融	plus500.com	2fa:plus500.com
+3943	UniFi	智能设备	ui.com	2fa:ui.com
+3944	Ring	智能设备	ring.com	2fa:ring.com
+3945	Wyze	智能设备	wyze.com	2fa:wyze.com
+3946	Google Nest	智能设备	nest.com	2fa:nest.com
+3947	TP-Link	智能设备	tp-link.com	2fa:tp-link.com
+3948	特斯拉 Tesla	智能设备	tesla.com	2fa:tesla.com
+3949	eufy Security	智能设备	eufylife.com	2fa:eufylife.com
+3950	Home Assistant	智能设备	home-assistant.io	2fa:home-assistant.io
+3951	Arlo	智能设备	arlo.com	2fa:arlo.com
+3952	石头科技 Roborock	智能设备	roborock.com	2fa:roborock.com
+3953	ecobee	智能设备	ecobee.com	2fa:ecobee.com
+3954	SimpliSafe	智能设备	simplisafe.com	2fa:simplisafe.com
+3955	Ajax Systems	智能设备	ajax.systems	2fa:ajax.systems
+3956	Aqara 绿米	智能设备	aqara.com	2fa:aqara.com
+3957	ADT Pulse	智能设备	adt.com	2fa:adt.com
+3958	Rivian	智能设备	rivian.com	2fa:rivian.com
+3959	Solar.web	智能设备	solarweb.com	2fa:solarweb.com
+3960	OnStar	智能设备	onstar.com	2fa:onstar.com
+3961	IFTTT	开发者	ifttt.com	2fa:ifttt.com
+3962	Netatmo	智能设备	netatmo.com	2fa:netatmo.com
+3963	Philips Hue	智能设备	philips-hue.com	2fa:philips-hue.com
+3964	Abode	智能设备	goabode.com	2fa:goabode.com
+3965	Particle	开发者	particle.io	2fa:particle.io
+3966	Total Connect Comfort	智能设备	mytotalconnectcomfort.com	2fa:mytotalconnectcomfort.com
+3967	Canary	智能设备	canary.is	2fa:canary.is
+3968	Balena	开发者	balena.io	2fa:balena.io
+3969	consentmanager	办公	consentmanager.net	2fa:consentmanager.net
+3970	CookieYes	办公	cookieyes.com	2fa:cookieyes.com
+3971	iubenda	办公	iubenda.com	2fa:iubenda.com
+3972	Docusign	办公	docusign.com	2fa:docusign.com
+3973	TermsFeed	办公	termsfeed.com	2fa:termsfeed.com
+3974	Clio	办公	clio.com	2fa:clio.com
+3975	SignRequest	办公	signrequest.com	2fa:signrequest.com
+3976	PandaDoc	办公	pandadoc.com	2fa:pandadoc.com
+3977	Taboola	营销	taboola.com	2fa:taboola.com
+3978	Outbrain	营销	outbrain.com	2fa:outbrain.com
+3979	Braze	营销	braze.com	2fa:braze.com
+3980	Mixpanel	营销	mixpanel.com	2fa:mixpanel.com
+3981	OneSignal	营销	onesignal.com	2fa:onesignal.com
+3982	Klaviyo	营销	klaviyo.com	2fa:klaviyo.com
+3983	Chartbeat	营销	chartbeat.com	2fa:chartbeat.com
+3984	Iterable	营销	iterable.com	2fa:iterable.com
+3985	HubSpot	办公	hubspot.com	2fa:hubspot.com
+3986	Customer.io	营销	customer.io	2fa:customer.io
+3987	Appodeal	营销	appodeal.com	2fa:appodeal.com
+3988	Survicate	营销	survicate.com	2fa:survicate.com
+3989	MailChimp	邮件	mailchimp.com	2fa:mailchimp.com
+3990	Alchemer	营销	alchemer.com	2fa:alchemer.com
+3991	Plausible Analytics	开发者	plausible.io	2fa:plausible.io
+3992	Brevo	营销	brevo.com	2fa:brevo.com
+3993	PowerReviews	营销	powerreviews.com	2fa:powerreviews.com
+3994	ConvertKit	营销	convertkit.com	2fa:convertkit.com
+3995	MailerLite	邮件	mailerlite.com	2fa:mailerlite.com
+3996	Piwik PRO	营销	piwik.pro	2fa:piwik.pro
+3997	Typeform	办公	typeform.com	2fa:typeform.com
+3998	CleverTap	营销	clevertap.com	2fa:clevertap.com
+3999	Cordial	营销	cordial.com	2fa:cordial.com
+4000	Freshworks	办公	freshworks.com	2fa:freshworks.com
+4001	Jotform	办公	jotform.com	2fa:jotform.com
+4002	Fathom Analytics	办公	usefathom.com	2fa:usefathom.com
+4003	Listrak	营销	listrak.com	2fa:listrak.com
+4004	SparkPost	邮件	sparkpost.com	2fa:sparkpost.com
+4005	Tableau	办公	tableau.com	2fa:tableau.com
+4006	Similarweb	营销	similarweb.com	2fa:similarweb.com
+4007	Refersion	营销	refersion.com	2fa:refersion.com
+4008	SurveyMonkey	办公	surveymonkey.com	2fa:surveymonkey.com
+4009	Formstack	办公	formstack.com	2fa:formstack.com
+4010	Frontify	营销	frontify.com	2fa:frontify.com
+4011	Microsoft Copilot	AI	m365.cloud.microsoft	2fa:m365.cloud.microsoft,dlc:bing
+4012	Shopify	电商	shopify.com	2fa:shopify.com
+4013	Life360	地图	life360.com	2fa:life360.com
+4014	Optimizely	开发者	optimizely.com	2fa:optimizely.com
+4015	Zendesk	办公	zendesk.com	2fa:zendesk.com
+4016	Grammarly	办公	grammarly.com	2fa:grammarly.com
+4017	Split	开发者	split.io	2fa:split.io
+4018	Contentful	开发者	contentful.com	2fa:contentful.com
+4019	UserWay	开发者	userway.org	2fa:userway.org
+4020	IEEE	教育	ieee.org	2fa:ieee.org
+4021	Indeed	生活	indeed.com	2fa:indeed.com
+4022	CNN	新闻	cnn.com	2fa:cnn.com
+4023	OpenStreetMap	地图	openstreetmap.org	2fa:openstreetmap.org
+4024	Fandom	社区	fandom.com	2fa:fandom.com
+4025	Internet Archive	存储	archive.org	2fa:archive.org
+4026	Zillow	生活	zillow.com	2fa:zillow.com
+4027	OpenWeather	生活	openweathermap.org	2fa:openweathermap.org
+4028	Egnyte	存储	egnyte.com	2fa:egnyte.com
+4029	Mist	软件	mist.com	2fa:mist.com
+4030	Windy	生活	windy.com	2fa:windy.com
+4031	Flightradar24	生活	flightradar24.com	2fa:flightradar24.com
+4032	Dreamstime	设计	dreamstime.com	2fa:dreamstime.com
+4033	MathWorks	软件	mathworks.com	2fa:mathworks.com
+4034	FlightAware	生活	flightaware.com	2fa:flightaware.com
+4035	Pastebin	开发者	pastebin.com	2fa:pastebin.com
+4036	Envato	设计	envato.com	2fa:envato.com
+4037	ShipStation	物流	shipstation.com	2fa:shipstation.com
+4038	The Weather Network	生活	theweathernetwork.com	2fa:theweathernetwork.com
+4039	Vivaldi	软件	vivaldi.com	2fa:vivaldi.com
+4040	Opera	软件	auth.opera.com	2fa:auth.opera.com,dlc:category-browser-!cn
+4041	Engadget	新闻	engadget.com	2fa:engadget.com
+4042	Freelancer	生活	freelancer.com	2fa:freelancer.com
+4043	Fiverr	生活	fiverr.com	2fa:fiverr.com
+4044	Trimble	软件	trimble.com	2fa:trimble.com
+4045	FanFiction.Net	阅读	fanfiction.net	2fa:fanfiction.net
+4046	Slideshare	办公	slideshare.net	2fa:slideshare.net
+4047	Prezi	办公	prezi.com	2fa:prezi.com
+4048	Upwork	生活	upwork.com	2fa:upwork.com
+4049	Axios	新闻	axios.com	2fa:axios.com
+4050	Gumtree	生活	gumtree.com	2fa:gumtree.com
+4051	Credly	教育	credly.com	2fa:credly.com
+4052	TurboSquid	设计	turbosquid.com	2fa:turbosquid.com
+4053	Kajabi	教育	kajabi.com	2fa:kajabi.com
+4054	LibraryThing	阅读	librarything.com	2fa:librarything.com
+4055	Heise online	新闻	heise.de	2fa:heise.de
+4056	TV Tropes	社区	tvtropes.org	2fa:tvtropes.org
+4057	Scalefusion	软件	scalefusion.com	2fa:scalefusion.com
+4058	ImmobilienScout24	生活	immobilienscout24.de	2fa:immobilienscout24.de
+4059	BambooHR	办公	bamboohr.com	2fa:bamboohr.com
+4060	ForeFlight	旅行	foreflight.com	2fa:foreflight.com
+4061	Vagaro	软件	vagaro.com	2fa:vagaro.com
+4062	Feedly	阅读	feedly.com	2fa:feedly.com
+4063	IBM Video Streaming	软件	video.ibm.com	2fa:video.ibm.com
+4064	PCPartPicker	生活	pcpartpicker.com	2fa:pcpartpicker.com
+4065	NationBuilder	软件	nationbuilder.com	2fa:nationbuilder.com
+4066	Replicon	办公	replicon.com	2fa:replicon.com
+4067	Immowelt	生活	immowelt.de	2fa:immowelt.de
+4068	Workato	办公	workato.com	2fa:workato.com
+4069	HappyFox	办公	happyfox.com	2fa:happyfox.com
+4070	Onshape	设计	onshape.com	2fa:onshape.com
+4071	Cognito Forms	办公	cognitoforms.com	2fa:cognitoforms.com
+4072	CloudConvert	软件	cloudconvert.com	2fa:cloudconvert.com
+4073	ThriveCart	电商	thrivecart.com	2fa:thrivecart.com
+4074	Raindrop	软件	raindrop.io	2fa:raindrop.io
+4075	SimplyBook	软件	simplybook.me	2fa:simplybook.me
+4076	Elfster	生活	elfster.com	2fa:elfster.com
+4077	signNow	办公	signnow.com	2fa:signnow.com
+4078	2Checkout	支付	2checkout.com	2fa:2checkout.com
+4079	Mentimeter	办公	mentimeter.com	2fa:mentimeter.com
+4080	TypeRacer	办公	typeracer.com	2fa:typeracer.com
+4081	Kagi	搜索	kagi.com	2fa:kagi.com
+4082	Tomorrow.io	生活	tomorrow.io	2fa:tomorrow.io
+4083	Checkfront	旅行	checkfront.com	2fa:checkfront.com
+4084	Recruitee	办公	recruitee.com	2fa:recruitee.com
+4085	Wellfound	生活	wellfound.com	2fa:wellfound.com
+4086	AwardWallet	旅行	awardwallet.com	2fa:awardwallet.com
+4087	Kayako	办公	kayako.com	2fa:kayako.com
+4088	Rev	软件	rev.com	2fa:rev.com
+4089	Dotloop	软件	dotloop.com	2fa:dotloop.com
+4090	Knack	软件	knack.com	2fa:knack.com
+4091	Jitbit Helpdesk	办公	jitbit.com	2fa:jitbit.com
+4092	Hackster.io	社区	hackster.io	2fa:hackster.io
+4093	PaysafeCard	支付	paysafecard.com	2fa:paysafecard.com
+4094	Stripe	支付	stripe.com	2fa:stripe.com
+4095	PayPal	支付	paypal.com	2fa:paypal.com
+4096	Klarna	支付	klarna.com	2fa:klarna.com
+4097	American Express	支付	americanexpress.com	2fa:americanexpress.com
+4098	Adyen	支付	adyen.com	2fa:adyen.com
+4099	Venmo	支付	venmo.com	2fa:venmo.com
+4100	Plaid	支付	plaid.com	2fa:plaid.com
+4101	Chargebee	支付	chargebee.com	2fa:chargebee.com
+4102	Recurly	支付	recurly.com	2fa:recurly.com
+4103	Sezzle	支付	sezzle.com	2fa:sezzle.com
+4104	AppFolio	支付	appfolio.com	2fa:appfolio.com
+4105	Zip	支付	zip.co	2fa:zip.co
+4106	Tebex	游戏	tebex.io	2fa:tebex.io
+4107	Cash App	支付	cash.app	2fa:cash.app
+4108	Spreedly	支付	spreedly.com	2fa:spreedly.com
+4109	Western Union	支付	westernunion.com	2fa:westernunion.com
+4110	Remitly	支付	remitly.com	2fa:remitly.com
+4111	Link	支付	link.com	2fa:link.com
+4112	Payoneer	支付	payoneer.com	2fa:payoneer.com
+4113	ClickPay	支付	clickpay.com	2fa:clickpay.com
+4114	BlueSnap	支付	bluesnap.com	2fa:bluesnap.com
+4115	FastSpring	支付	fastspring.com	2fa:fastspring.com
+4116	Dwolla	支付	dwolla.com	2fa:dwolla.com
+4117	Braintree	支付	braintreepayments.com	2fa:braintreepayments.com
+4118	Privacy	支付	privacy.com	2fa:privacy.com
+4119	Currencycloud	支付	currencycloud.com	2fa:currencycloud.com
+4120	Mercado Pago	支付	mercadopago.com	2fa:mercadopago.com
+4121	FedEx 联邦快递	物流	fedex.com	2fa:fedex.com
+4122	UPS	物流	ups.com	2fa:ups.com
+4123	US Postal Service	物流	usps.com	2fa:usps.com
+4124	Australia Post	物流	auspost.com.au	2fa:auspost.com.au
+4125	DHL	物流	dhl.de	2fa:dhl.de
+4126	PostNord	物流	postnord.com	2fa:postnord.com
+4127	PostNL	物流	postnl.nl	2fa:postnl.nl
+4128	Deutsche Post	物流	deutschepost.de	2fa:deutschepost.de
+4129	Sendcloud	物流	sendcloud.com	2fa:sendcloud.com
+4130	Datto	软件	datto.com	2fa:datto.com
+4131	AnyDesk	软件	anydesk.com	2fa:anydesk.com
+4132	RealVNC	软件	realvnc.com	2fa:realvnc.com
+4133	Linksys Smart Wi-Fi	智能设备	linksyssmartwifi.com	2fa:linksyssmartwifi.com
+4134	ConnectWise ScreenConnect	软件	connectwise.com	2fa:connectwise.com
+4135	Parallels	软件	parallels.com	2fa:parallels.com
+4136	AirDroid	软件	airdroid.com	2fa:airdroid.com
+4137	AutoTask	软件	autotask.net	2fa:autotask.net
+4138	Twingate	网络	twingate.com	2fa:twingate.com
+4139	Termius	软件	termius.com	2fa:termius.com
+4140	Getscreen.me	软件	getscreen.me	2fa:getscreen.me
+4141	DirectAdmin	软件	directadmin.com	2fa:directadmin.com
+4142	ISL Online	软件	islonline.com	2fa:islonline.com
+4143	MB Connect Line	软件	mbconnectline.com	2fa:mbconnectline.com
+4144	Rakuten	电商	rakuten.com	2fa:rakuten.com
+4145	Walmart	电商	walmart.com	2fa:walmart.com
+4146	Wayfair	电商	wayfair.com	2fa:wayfair.com
+4147	Target	电商	target.com	2fa:target.com
+4148	Etsy	电商	etsy.com	2fa:etsy.com
+4149	Costco	电商	costco.com	2fa:costco.com
+4150	Home Depot	电商	homedepot.com	2fa:homedepot.com
+4151	Vinted	电商	vinted.com	2fa:vinted.com
+4152	Lowes	电商	lowes.com	2fa:lowes.com
+4153	Macy's	电商	macys.com	2fa:macys.com
+4154	Walgreens	电商	walgreens.com	2fa:walgreens.com
+4155	Lazada	电商	lazada.com	2fa:lazada.com
+4156	Best Buy	电商	bestbuy.com	2fa:bestbuy.com
+4157	宜家 IKEA	电商	ikea.com	2fa:ikea.com
+4158	Kohl's	电商	kohls.com	2fa:kohls.com
+4159	H&M	电商	hm.com	2fa:hm.com
+4160	Depop	电商	depop.com	2fa:depop.com
+4161	Michaels	电商	michaels.com	2fa:michaels.com
+4162	LEGO	电商	lego.com	2fa:lego.com
+4163	Nordstrom	电商	nordstrom.com	2fa:nordstrom.com
+4164	Keepa	电商	keepa.com	2fa:keepa.com
+4165	Zara	电商	zara.com	2fa:zara.com
+4166	Groupon	电商	groupon.com	2fa:groupon.com
+4167	Kobo	阅读	kobo.com	2fa:kobo.com
+4168	Barnes & Noble	电商	barnesandnoble.com	2fa:barnesandnoble.com
+4169	Raspberry Pi	开发者	raspberrypi.com	2fa:raspberrypi.com
+4170	Fanatics	电商	fanatics.com	2fa:fanatics.com
+4171	Newegg	电商	newegg.com	2fa:newegg.com
+4172	ASOS	电商	asos.com	2fa:asos.com
+4173	Staples	电商	staples.com	2fa:staples.com
+4174	Zalando	电商	zalando.com	2fa:zalando.com
+4175	StockX	电商	stockx.com	2fa:stockx.com
+4176	Zappos	电商	zappos.com	2fa:zappos.com
+4177	Buyee	电商	buyee.jp	2fa:buyee.jp
+4178	亚洲航空	旅行	airasia.com	2fa:airasia.com
+4179	Zazzle	电商	zazzle.com	2fa:zazzle.com
+4180	Office Depot	电商	officedepot.com	2fa:officedepot.com
+4181	Gumroad	电商	gumroad.com	2fa:gumroad.com
+4182	Dollar General	电商	dollargeneral.com	2fa:dollargeneral.com
+4183	Northern Tool + Equipment	电商	northerntool.com	2fa:northerntool.com
+4184	G2A	游戏	g2a.com	2fa:g2a.com
+4185	Warby Parker	电商	warbyparker.com	2fa:warbyparker.com
+4186	jpc	电商	jpc.de	2fa:jpc.de
+4187	Displate	电商	displate.com	2fa:displate.com
+4188	Adafruit	开发者	adafruit.com	2fa:adafruit.com
+4189	Cardmarket	电商	cardmarket.com	2fa:cardmarket.com
+4190	RCWilley	电商	rcwilley.com	2fa:rcwilley.com
+4191	Audiofanzine	音乐	audiofanzine.com	2fa:audiofanzine.com
+4192	TopCashback	电商	topcashback.co.uk	2fa:topcashback.co.uk
+4193	DigiCert	安全	digicert.com	2fa:digicert.com
+4194	hCaptcha	安全	hcaptcha.com	2fa:hcaptcha.com
+4195	SSL.com	安全	ssl.com	2fa:ssl.com
+4196	McAfee	安全	mcafee.com	2fa:mcafee.com
+4197	Avast	安全	avast.com	2fa:avast.com
+4198	Trend Micro	安全	trendmicro.com	2fa:trendmicro.com
+4199	ESET Home	安全	eset.com	2fa:eset.com
+4200	Entrust	安全	entrust.net	2fa:entrust.net
+4201	ThreatLocker	安全	threatlocker.com	2fa:threatlocker.com
+4202	Norton	安全	norton.com	2fa:norton.com
+4203	AdGuard	网络	adguard.com	2fa:adguard.com
+4204	KnowBe4	安全	knowbe4.com	2fa:knowbe4.com
+4205	Kaspersky	安全	kaspersky.com	2fa:kaspersky.com
+4206	NextDNS	网络	nextdns.io	2fa:nextdns.io
+4207	Bitdefender	安全	bitdefender.com	2fa:bitdefender.com
+4208	Malwarebytes	安全	malwarebytes.com	2fa:malwarebytes.com
+4209	AVG	安全	avg.com	2fa:avg.com
+4210	VirusTotal	安全	virustotal.com	2fa:virustotal.com
+4211	Webroot	安全	webroot.com	2fa:webroot.com
+4212	WatchGuard	安全	watchguard.com	2fa:watchguard.com
+4213	Heimdal	安全	heimdalsecurity.com	2fa:heimdalsecurity.com
+4214	EasyDMARC	安全	easydmarc.com	2fa:easydmarc.com
+4215	DNSFilter	安全	dnsfilter.com	2fa:dnsfilter.com
+4216	Prey	安全	preyproject.com	2fa:preyproject.com
+4217	Sophos Central	安全	central.sophos.com	2fa:central.sophos.com
+4218	TryHackMe	教育	tryhackme.com	2fa:tryhackme.com
+4219	Aura	安全	aura.com	2fa:aura.com
+4220	Wordfence	安全	wordfence.com	2fa:wordfence.com
+4221	ANY.RUN	安全	any.run	2fa:any.run
+4222	SecurityTrails	安全	securitytrails.com	2fa:securitytrails.com
+4223	HackerOne	安全	hackerone.com	2fa:hackerone.com
+4224	bugcrowd	安全	bugcrowd.com	2fa:bugcrowd.com
+4225	dmarcian	安全	dmarcian.com	2fa:dmarcian.com
+4226	intigriti	安全	intigriti.com	2fa:intigriti.com
+4227	ThreatConnect	安全	threatconnect.com	2fa:threatconnect.com
+4228	Panda Security	安全	pandasecurity.com	2fa:pandasecurity.com
+4229	Sucuri	安全	sucuri.net	2fa:sucuri.net
+4230	Cobalt	安全	cobalt.io	2fa:cobalt.io
+4231	DMARC Analyzer	安全	dmarcanalyzer.com	2fa:dmarcanalyzer.com
+4232	GIPHY	社区	giphy.com	2fa:giphy.com
+4233	Nextdoor	社交	nextdoor.com	2fa:nextdoor.com
+4234	VK	社交	vk.com	2fa:vk.com
+4235	Substack	阅读	substack.com	2fa:substack.com
+4236	Imgur	社区	imgur.com	2fa:imgur.com
+4237	Quora	社区	quora.com	2fa:quora.com
+4238	TripAdvisor	旅行	tripadvisor.com	2fa:tripadvisor.com
+4239	Yelp	生活	yelp.com	2fa:yelp.com
+4240	Tumblr	社交	tumblr.com	2fa:tumblr.com
+4241	TinyURL	网络	tinyurl.com	2fa:tinyurl.com
+4242	Linktree	网络	linktr.ee	2fa:linktr.ee
+4243	Bluesky	社交	bsky.app	2fa:bsky.app
+4244	Flipboard	新闻	flipboard.com	2fa:flipboard.com
+4245	Flickr	设计	flickr.com	2fa:flickr.com
+4246	Medium	阅读	medium.com	2fa:medium.com
+4247	Goodreads	阅读	goodreads.com	2fa:goodreads.com
+4248	DeviantArt	设计	deviantart.com	2fa:deviantart.com
+4249	Stack Exchange	社区	stackexchange.com	2fa:stackexchange.com
+4250	Glassdoor	生活	glassdoor.com	2fa:glassdoor.com
+4251	BeReal	社交	bereal.com	2fa:bereal.com
+4252	LiveJournal	社交	livejournal.com	2fa:livejournal.com
+4253	Restream.io	直播	restream.io	2fa:restream.io
+4254	Foursquare	社交	foursquare.com	2fa:foursquare.com
+4255	Badoo	社交	badoo.com	2fa:badoo.com
+4256	XING	社交	xing.com	2fa:xing.com
+4257	Meetup	社交	meetup.com	2fa:meetup.com
+4258	ArtStation	设计	artstation.com	2fa:artstation.com
+4259	Beacons	社交	beacons.ai	2fa:beacons.ai
+4260	Plurk	社交	plurk.com	2fa:plurk.com
+4261	SproutSocial	社交	sproutsocial.com	2fa:sproutsocial.com
+4262	Short.io	网络	short.io	2fa:short.io
+4263	Bitly	网络	bitly.com	2fa:bitly.com
+4264	Newgrounds	社区	newgrounds.com	2fa:newgrounds.com
+4265	500px	设计	500px.com	2fa:500px.com
+4266	Buffer	社交	buffer.com	2fa:buffer.com
+4267	Wykop	社交	wykop.pl	2fa:wykop.pl
+4268	AllMyLinks	社交	allmylinks.com	2fa:allmylinks.com
+4269	Postcrossing	社交	postcrossing.com	2fa:postcrossing.com
+4270	Lnk.Bio	社交	lnk.bio	2fa:lnk.bio
+4271	OkCupid	社交	okcupid.com	2fa:okcupid.com
+4272	Tellonym	社交	tellonym.me	2fa:tellonym.me
+4273	about.me	社交	about.me	2fa:about.me
+4274	SpaceHey	社交	spacehey.com	2fa:spacehey.com
+4275	Clubhouse	社交	clubhouse.com	2fa:clubhouse.com
+4276	Minds	社交	minds.com	2fa:minds.com
+4277	Lobsters	社区	lobste.rs	2fa:lobste.rs
+4278	NAVER	搜索	naver.com	2fa:naver.com
+4279	Hatena	社交	hatena.ne.jp	2fa:hatena.ne.jp
+4280	ClickUp	办公	clickup.com	2fa:clickup.com
+4281	Airtable	办公	airtable.com	2fa:airtable.com
+4282	Todoist	办公	todoist.com	2fa:todoist.com
+4283	TickTick	办公	ticktick.com	2fa:ticktick.com
+4284	When I Work	办公	wheniwork.com	2fa:wheniwork.com
+4285	Teamwork	办公	teamwork.com	2fa:teamwork.com
+4286	Wrike	办公	wrike.com	2fa:wrike.com
+4287	Toggl	办公	toggl.com	2fa:toggl.com
+4288	Planio	办公	plan.io	2fa:plan.io
+4289	Deputy	办公	deputy.com	2fa:deputy.com
+4290	Remember The Milk	办公	rememberthemilk.com	2fa:rememberthemilk.com
+4291	Workflowy	办公	workflowy.com	2fa:workflowy.com
+4292	Planfix	办公	planfix.com	2fa:planfix.com
+4293	Podio	办公	podio.com	2fa:podio.com
+4294	Nozbe Teams	办公	nozbe.com	2fa:nozbe.com
+4295	Toodledo	办公	toodledo.com	2fa:toodledo.com
+4296	Meister	办公	meister.co	2fa:meister.co
+4297	ActiveCollab	办公	activecollab.com	2fa:activecollab.com
+4298	Amazing Marvin	办公	amazingmarvin.com	2fa:amazingmarvin.com
+4299	Any.do	办公	web.any.do	2fa:web.any.do
+4300	Breeze	办公	breeze.pm	2fa:breeze.pm
+4301	Nifty	办公	niftypm.com	2fa:niftypm.com
+4302	Shortcut	办公	shortcut.com	2fa:shortcut.com
+4303	Ticketmaster	生活	ticketmaster.com	2fa:ticketmaster.com
+4304	Eventbrite	生活	eventbrite.com	2fa:eventbrite.com
+4305	Teamsnap	体育	teamsnap.com	2fa:teamsnap.com
+4306	SeatGeek	生活	seatgeek.com	2fa:seatgeek.com
+4307	AXS	生活	axs.com	2fa:axs.com
+4308	StubHub	生活	stubhub.com	2fa:stubhub.com
+4309	SignUpGenius	生活	signupgenius.com	2fa:signupgenius.com
+4310	Smoothcomp	体育	smoothcomp.com	2fa:smoothcomp.com
+4311	Universe	生活	universe.com	2fa:universe.com
+4312	TickPick	生活	tickpick.com	2fa:tickpick.com
+4313	Uber	旅行	uber.com	2fa:uber.com
+4314	General Motors	智能设备	gm.com	2fa:gm.com
+4315	Lyft	旅行	lyft.com	2fa:lyft.com
+4316	Despegar.com	旅行	despegar.com	2fa:despegar.com
+4317	Amtrak	旅行	amtrak.com	2fa:amtrak.com
+4318	Sixt	旅行	sixt.com	2fa:sixt.com
+4319	ChargePoint	旅行	chargepoint.com	2fa:chargepoint.com
+4320	PlugShare	旅行	plugshare.com	2fa:plugshare.com
+4321	Greyhound	旅行	greyhound.com	2fa:greyhound.com
+4322	Brightline	旅行	gobrightline.com	2fa:gobrightline.com
+4323	EVgo	旅行	evgo.com	2fa:evgo.com
+4324	Trainline	旅行	thetrainline.com	2fa:thetrainline.com
+4325	Transport for London	旅行	tfl.gov.uk	2fa:tfl.gov.uk
+4326	redBus	旅行	redbus.in	2fa:redbus.in
+4327	SNCF Connect	旅行	sncf-connect.com	2fa:sncf-connect.com
+4328	Ekinet	旅行	eki-net.com	2fa:eki-net.com
+4329	Booking.com 缤客	旅行	booking.com	2fa:booking.com
+4330	Airbnb 爱彼迎	旅行	airbnb.com	2fa:airbnb.com
+4331	Delta Air Lines	旅行	delta.com	2fa:delta.com
+4332	United Airlines	旅行	united.com	2fa:united.com
+4333	American Airlines	旅行	aa.com	2fa:aa.com
+4334	Marriott	旅行	marriott.com	2fa:marriott.com
+4335	Vrbo	旅行	vrbo.com	2fa:vrbo.com
+4336	Hilton	旅行	hilton.com	2fa:hilton.com
+4337	Melia Hotels	旅行	melia.com	2fa:melia.com
+4338	Hyatt	旅行	hyatt.com	2fa:hyatt.com
+4339	Southwest	旅行	southwest.com	2fa:southwest.com
+4340	IHG	旅行	ihg.com	2fa:ihg.com
+4341	Ryanair	旅行	ryanair.com	2fa:ryanair.com
+4342	easyJet	旅行	easyjet.com	2fa:easyjet.com
+4343	JetBlue	旅行	jetblue.com	2fa:jetblue.com
+4344	Atmos Rewards	旅行	alaskaair.com	2fa:alaskaair.com
+4345	Lufthansa	旅行	lufthansa.com	2fa:lufthansa.com
+4346	Frontier Airlines	旅行	flyfrontier.com	2fa:flyfrontier.com
+4347	国泰航空	旅行	cathaypacific.com	2fa:cathaypacific.com
+4348	British Airways	旅行	britishairways.com	2fa:britishairways.com
+4349	LATAM Airlines	旅行	latam.com	2fa:latam.com
+4350	Allegiant Air	旅行	allegiantair.com	2fa:allegiantair.com
+4351	TripIt	旅行	tripit.com	2fa:tripit.com
+4352	Qantas	旅行	qantas.com	2fa:qantas.com
+4353	Wyndham Hotels	旅行	wyndhamhotels.com	2fa:wyndhamhotels.com
+4354	Finnair	旅行	finnair.com	2fa:finnair.com
+4355	Turo	旅行	turo.com	2fa:turo.com
+4356	Travala	旅行	travala.com	2fa:travala.com
+4357	WestJet	旅行	westjet.com	2fa:westjet.com
+4358	Norwegian	旅行	norwegian.com	2fa:norwegian.com
+4359	Jetstar	旅行	jetstar.com	2fa:jetstar.com
+4360	Virgin Atlantic	旅行	virginatlantic.com	2fa:virginatlantic.com
+4361	Couchsurfing	旅行	couchsurfing.com	2fa:couchsurfing.com
+4362	Breeze Airways	旅行	flybreeze.com	2fa:flybreeze.com
+4363	T-Mobile	运营商	t-mobile.com	2fa:t-mobile.com
+4364	Xfinity	运营商	xfinity.com	2fa:xfinity.com
+4365	AT&T	运营商	att.com	2fa:att.com
+4366	Verizon	运营商	verizon.com	2fa:verizon.com
+4367	Charter Spectrum	运营商	spectrum.com	2fa:spectrum.com
+4368	Frontier Communications	运营商	frontier.com	2fa:frontier.com
+4369	CenturyLink	运营商	centurylink.com	2fa:centurylink.com
+4370	Private Internet Access	网络	privateinternetaccess.com	2fa:privateinternetaccess.com
+4371	NordVPN	网络	nordvpn.com	2fa:nordvpn.com
+4372	Surfshark	网络	surfshark.com	2fa:surfshark.com
+4373	ExpressVPN	网络	expressvpn.com	2fa:expressvpn.com
+4374	Mullvad	网络	mullvad.net	2fa:mullvad.net
+4375	Windscribe	网络	windscribe.com	2fa:windscribe.com
+4376	TunnelBear	网络	tunnelbear.com	2fa:tunnelbear.com
+4377	CyberGhost	网络	cyberghostvpn.com	2fa:cyberghostvpn.com
+4378	NordLayer	网络	nordlayer.com	2fa:nordlayer.com

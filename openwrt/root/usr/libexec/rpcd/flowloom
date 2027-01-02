@@ -605,7 +605,10 @@ records_available() {
 record_filters() {
     case "$scope" in all|known|unknown) ;; *) page_error invalid ;; esac
     case "$ids" in *[!0-9,]*|,*|*,|*,,*|0*|*,0*) page_error invalid ;; esac
-    [ "${#ids}" -le 4096 ] || page_error invalid
+    [ "${#ids}" -le 10240 ] || page_error invalid
+    if [ "${#ids}" -gt 4095 ]; then
+        printf '%s\n' "$ids" | awk -F, 'NF > 2048 {exit 1}' || page_error invalid
+    fi
     case "$clients" in *[!0-9a-fA-F:.,@]*|,*|*,|*,,*) page_error invalid ;; esac
     [ "${#clients}" -le 6144 ] || page_error invalid
     case "$since:$until" in 0:0) return ;; *[!0-9:]*) page_error invalid ;; esac

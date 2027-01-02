@@ -9,13 +9,16 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from import_public_rules import STEAM_DOWNLOADS, audit_games, stage  # noqa: E402
 from update_rules import RULES, merge, read  # noqa: E402
+from update_test import split_v19  # noqa: E402
+from game_downloads import DOWNLOADS  # noqa: E402
 
 
 def main():
     if not __debug__:
         raise SystemExit("game list checks require Python assertions")
-    base = read(RULES / "services.json")
-    update = read(RULES / "update.json")
+    builtin = read(RULES / "services.json")
+    update = read(RULES / "update-v18.json")
+    base = split_v19(builtin, update)
     active, _ = merge(base, update)
     assert len(STEAM_DOWNLOADS) == 23 and "dl.steam.clngaa.com" in STEAM_DOWNLOADS
     with TemporaryDirectory() as directory:
@@ -51,6 +54,38 @@ def main():
         proposed = stage(deepcopy(base), sources, pending, [dict(id=310001)])
         assert len(proposed) == 20 and min(r["id"] for r in proposed) == 310002
         assert not any(r["domain"].endswith(".steamchina.com") for r in proposed)
+        with path.open("a", encoding="utf-8") as f:
+            f.write("DOMAIN-SUFFIX,cdn.ubi.com\nDOMAIN-SUFFIX,pin-river.data.ea.com\n")
+        current, _ = merge(builtin, read(RULES / "update.json"))
+        for catalog in (builtin, current):
+            report = audit_games(catalog, folder)[path.name]
+            assert report["both"] == 26
+            hits = {r["domain"]: r["tls"] for r in report["rows"] if r["tls"] == r["http"]}
+            assert hits["cdn.ubi.com"] == 3001 and hits["pin-river.data.ea.com"] == 3002
+            assert hits["dl.steam.clngaa.com"] == hits["cdn-ali.content.steamchina.com"] == 5001
+            assert hits["steamstore-a.akamaihd.net"] == hits["steambroadcast.akamaized.net"] == 1039
+            assert not hits.get("szbdyd.com") and not hits.get("other.clngaa.com")
+            by_id = {s["id"]: s for s in catalog["services"]}
+            for sid, (parent, label, hosts) in DOWNLOADS.items():
+                service = by_id[sid]
+                assert service["learnable"] and service["name"] == label and service["category"] == "游戏下载"
+                if parent:
+                    assert by_id[parent]["learnable"] and by_id[parent]["category"] == "游戏"
+                actual = {(("*." if r["match"] == "subdomains" else "") + r["domain"],
+                           r["evidence"], r["port"]) for r in service["rules"]}
+                assert actual == {(h, kind, port) for h in hosts.split()
+                                  for kind, port in (("tls", 443), ("http", 80))}
+        # An exact, reviewed exception cannot be generalized to other tenants,
+        # siblings, child labels or unreviewed platform suffixes.
+        for host in ("unrelated.steampowered.com", "other.cdn-qc.content.steamchina.com",
+                     "media.cdn.ubi.com", "login.xboxlive.com", "new.steamcontent.com"):
+            patch = dict(base=19, version=21, hosts=[dict(id=800001, service=5002, domain=host)])
+            try:
+                merge(builtin, patch)
+            except ValueError as exc:
+                assert "host belongs to another service" in str(exc)
+            else:
+                raise AssertionError(host)
     print("Game list checks passed for staging, pending ownership and HTTP/TLS coverage")
 
 

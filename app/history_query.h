@@ -85,7 +85,7 @@ static const char *history_parse(struct page_buffers *b, struct history_query *a
     const struct history *h = s->history;
     struct page_query *q = &b->q;
     char *fields[7], *p = b->request+2, *end = b->request+n;
-    static const unsigned sizes[] = {5, 20, 20, 7, 4096, 6144, 160};
+    static const unsigned sizes[] = {5, 20, 20, 7, PAGE_IDS_BYTES, 6144, 160};
     unsigned visits = b->request[1] == 'V';
     if (n <= 2 || n > PAGE_REQUEST || memchr(p, 0, n-2) ||
         !page_split(fields, sizes, 6+visits, &p, end) || p != end ||

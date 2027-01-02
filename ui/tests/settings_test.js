@@ -290,6 +290,57 @@ async function rules() {
   app.destroy();
 }
 
+async function largeCatalogue() {
+  const { app, elements, listeners, reads, writes } = mount('rules', false);
+  await flush();
+  const { services } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../engine/rules/services.json')));
+  const list = {}, count = {}, pager = {};
+  elements.set('[data-fl-rule-catalog]', list);
+  elements.set('[data-fl-rule-count]', count);
+  elements.set('[data-fl-rule-pager]', pager);
+  const change = (which, value) => listeners.change({ target: {
+    matches: selector => selector === '[data-fl-rule-' + which + ']', value } });
+  const search = value => listeners.input({ target: {
+    matches: selector => selector === '[data-fl-rule-search]', value } });
+  app.state.catalog = { services };
+  const pages = Math.ceil(services.length / 48);
+  assert.ok(services.length >= 1323);
+  const seen = new Set();
+  search('');
+  for (let index = 0; index < pages; ++index) {
+    assert.equal(app.rulePage, index);
+    const ids = [...list.innerHTML.matchAll(/ · #(\d+)<\/small>/g)].map(m => Number(m[1]));
+    assert.equal(ids.length, Math.min(48, services.length - index * 48));
+    for (const id of ids) seen.add(id);
+    app.action('rule-next');
+  }
+  assert.deepEqual(seen, new Set(services.map(s => s.id)));
+  assert.equal(app.rulePage, pages - 1);
+  assert.match(pager.innerHTML, /rule-next" disabled/);
+  app.action('rule-prev');
+  assert.equal(app.rulePage, pages - 2);
+  change('page', '1');
+  assert.equal(app.rulePage, 1);
+  search('#4378');
+  assert.equal(app.rulePage, 0);
+  assert.match(list.innerHTML, /NordLayer/);
+  assert.equal(pager.innerHTML, '');
+  search('');
+  change('page', '20');
+  change('category', '游戏');
+  assert.equal(app.rulePage, 0);
+  search('ubisoft');
+  assert.match(list.innerHTML, /育碧 Ubisoft Connect/);
+  assert.deepEqual(reads, ['status', 'catalog']);
+  assert.deepEqual(writes, []);
+  const ids = services.map(x => x.id);
+  const all = model.pageFilters('all', '', { type: 'otherApps', ids }, { services });
+  assert.equal(all[1].split(',').length, services.length);
+  assert.throws(() => model.pageFilters('all', '', { type: 'otherApps',
+    ids: Array.from({ length: 2049 }, (_, i) => i + 1) }, { services }));
+  app.destroy();
+}
+
 async function ruleUpdates() {
   const { app, api, root, reads, context } = mount('rules');
   const progress = [], tasks = new Set(), updates = [], prompts = [];
@@ -478,6 +529,7 @@ async function dnsAndWan() {
   await capture();
   await interfacesAndCapacity();
   await rules();
+  await largeCatalogue();
   await ruleUpdates();
   await ruleRecovery();
   await dnsAndWan();

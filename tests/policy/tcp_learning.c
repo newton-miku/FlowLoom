@@ -24,6 +24,7 @@
 #define OTHER "192.0.2.131"
 #define DESTINATION "192.0.2.10"
 static const char request[]="GET / HTTP/1.1\r\nHost: api.github.com\r\n\r\n";
+static const char *target=DESTINATION, *payload=request;
 static const char response[]="HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK";
 static int router,client,listener;
 static const char *controller,*config;
@@ -31,7 +32,7 @@ static const char *controller,*config;
 struct connection {
     int local,remote;
     unsigned sport;
-    char data[sizeof request];
+    char data[96];
 };
 
 static void require(int ok,const char *what)
@@ -75,7 +76,8 @@ static void transfer(int sender,int receiver,const char *bytes,size_t size,char 
 static void keep_alive(struct connection *flow)
 {
     char buf[sizeof response];
-    transfer(flow->local,flow->remote,request,sizeof request-1,flow->data);
+    require(strlen(payload)<sizeof flow->data,"fixture request size");
+    transfer(flow->local,flow->remote,payload,strlen(payload),flow->data);
     transfer(flow->remote,flow->local,response,sizeof response-1,buf);
 }
 
@@ -83,7 +85,7 @@ static struct connection establish(const char *ip,int expected_wan)
 {
     struct connection flow={0};
     flow.local=tcp_socket(client,ip,0);
-    struct sockaddr_in remote=address(DESTINATION,80),local,from;
+    struct sockaddr_in remote=address(target,80),local,from;
     socklen_t len=sizeof local;
     require(!connect(flow.local,(struct sockaddr *)&remote,sizeof remote),"TCP handshake");
     require(!getsockname(flow.local,(struct sockaddr *)&local,&len),"TCP source port");
@@ -124,18 +126,18 @@ static void observe(const struct connection *flow,const char *socket_path)
     require(!connect(fd,(struct sockaddr *)&addr,sizeof addr),"connect to flowloomd");
     datagram(fd,"{\"abi\":1,\"event\":\"health\",\"observer_pid\":4242,\"dropped\":0,"
                 "\"packets\":2,\"up_bytes\":40,\"down_bytes\":40}");
-    char hex[2*sizeof request];
-    for(size_t i=0;i<sizeof request-1;i++)
+    char hex[2*sizeof flow->data];
+    for(size_t i=0;i<strlen(payload);i++)
         snprintf(hex+2*i,3,"%02x",(unsigned char)flow->data[i]);
-    char base[256],json[512];
-    snprintf(base,sizeof base,"{\"abi\":1,\"client\":\"" CLIENT "\",\"dst\":\"" DESTINATION
-             "\",\"proto\":\"tcp\",\"sport\":%u,\"port\":80,\"cookie\":41,\"born\":99",
-             flow->sport);
+    char base[256],json[640];
+    snprintf(base,sizeof base,"{\"abi\":1,\"client\":\"" CLIENT "\",\"dst\":\"%s"
+             "\",\"proto\":\"tcp\",\"sport\":%u,\"port\":80,\"cookie\":%u,\"born\":99",
+             target,flow->sport,flow->sport);
     snprintf(json,sizeof json,"%s,\"event\":\"fragment\",\"offset\":0,\"ordinal\":1,"
              "\"fragment\":\"%s\"}",base,hex);
     datagram(fd,json);
     snprintf(json,sizeof json,"%s,\"event\":\"final\",\"issued\":1,\"flags\":3,"
-             "\"up_bytes\":%zu,\"down_bytes\":%zu}",base,sizeof request-1,sizeof response-1);
+             "\"up_bytes\":%zu,\"down_bytes\":%zu}",base,strlen(payload),sizeof response-1);
     datagram(fd,json);
     close(fd);
 }
@@ -214,6 +216,56 @@ static void verify_observation(const char *path,unsigned sport)
            sport,sent,received);
 }
 
+static void game_routes(int peer, const char *source, const char *snapshot, int tcx)
+{
+    static const struct { const char *ip,*http; int id,wan; } cases[]={
+        {"192.0.2.11","GET / HTTP/1.1\r\nHost: store.steampowered.com\r\n\r\n",1039,1},
+        {"192.0.2.12","GET / HTTP/1.1\r\nHost: dl.steam.clngaa.com\r\n\r\n",5001,2},
+        {"192.0.2.13","GET / HTTP/1.1\r\nHost: ptlogin2.wegame.com.cn\r\n\r\n",3342,1},
+        {"192.0.2.14","GET / HTTP/1.1\r\nHost: dir-update.wegame.com.cn\r\n\r\n",5002,2}
+    };
+    enum { count=sizeof cases/sizeof cases[0] };
+    struct connection first[count];
+    int sockets[count];
+    for(int i=0;i<count;i++){
+        target=cases[i].ip;
+        payload=cases[i].http;
+        sockets[i]=listener=tcp_socket(peer,target,80);
+        require(!listen(listener,8),"game HTTP listener");
+        first[i]=establish(CLIENT,1);
+        if(!tcx)observe(first+i,source);
+    }
+    unsigned seen=0;
+    for(int i=0;i<200;i++){
+        FILE *f=fopen(snapshot,"r");
+        if(f){
+            char row[256],ip[16];
+            int id,ttl;
+            seen=0;
+            while(fgets(row,sizeof row,f)){
+                if(sscanf(row,CLIENT " %15s tcp 80 %d %d",ip,&id,&ttl)!=3||ttl<=0)continue;
+                for(int k=0;k<count;k++)if(!strcmp(ip,cases[k].ip)&&id==cases[k].id)seen|=1u<<k;
+            }
+            fclose(f);
+            if(seen==(1u<<count)-1u)break;
+        }
+        usleep(50000);
+    }
+    require(seen==(1u<<count)-1u,"Steam and WeGame leases");
+    consume(snapshot,0);
+    for(int i=0;i<count;i++){
+        listener=sockets[i];
+        target=cases[i].ip;
+        payload=cases[i].http;
+        printf("Game service %d: ",cases[i].id);
+        finish(establish(CLIENT,cases[i].wan));
+        keep_alive(first+i);
+        finish(first[i]);
+        close(listener);
+    }
+    puts("Steam and WeGame ordinary traffic WAN1, downloads WAN2, existing flows preserved");
+}
+
 int main(int argc,char **argv)
 {
     if(argc!=7||(strcmp(argv[6],"fixture")&&strcmp(argv[6],"tcx")))return 2;
@@ -254,6 +306,8 @@ int main(int argc,char **argv)
     keep_alive(&learned);
     finish(initial);
     finish(learned);
+    close(listener);
+    game_routes(peer,source,snapshot,real_observer);
     puts("TCP learning passed: daemon snapshot, client isolation, stale/missing revocation, keep-alive");
     return 0;
 }

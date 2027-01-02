@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "openwrt/root/usr/share/flowloom/rules.pub"
 BUILTIN = ROOT / "engine/build/services.flr"
-OUTPUT = ROOT / "rulesets/stable"
+OUTPUT = ROOT / "rulesets/catalog-19"
 MAX_BYTES = 1 << 20
 MAX_VERSION = 2147483647
 BUNDLE = "flowloom.flb"
