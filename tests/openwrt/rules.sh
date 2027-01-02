@@ -237,39 +237,55 @@ task apply success
 version 11
 [ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
 
-# A v12 update over an active v11 catalogue must roll back both the daemon
-# and the persisted slot if either activation or the state commit fails.
-cp "$t/store/state" "$t/v11-state"
-offer 12 3
-task check success
-[ "$(field remote_version)" = 12 ] && [ "$(field available)" = true ] || exit 1
-touch "$t/fail-signal"
-task apply error
-version 11
-cmp "$t/v11-state" "$t/store/state"
-touch "$t/fail-write"
-task apply error
-rm "$t/fail-write"
-version 11
-cmp "$t/v11-state" "$t/store/state"
-task apply success
-version 12
-[ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
-rules prepare
-version 12
+# Test each external upgrade with a failed activation, a failed state
+# commit and a successful retry. Both failures must preserve the old slot.
+upgrade() {
+    cp "$t/store/state" "$t/previous-state"
+    offer "$2" 3
+    task check success
+    [ "$(field remote_version)" = "$2" ] && [ "$(field available)" = true ] || exit 1
+    touch "$t/fail-signal"
+    task apply error
+    version "$1"
+    cmp "$t/previous-state" "$t/store/state"
+    touch "$t/fail-write"
+    task apply error
+    rm "$t/fail-write"
+    version "$1"
+    cmp "$t/previous-state" "$t/store/state"
+    task apply success
+    version "$2"
+    [ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
+    rules prepare
+    version "$2"
+    task restore success
+    version 10
+    [ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "$2 $digest" ]
+
+    # The restored built-in v10 keeps the high-water mark. A stale offer
+    # must fail, but re-installing the latest release directly must work.
+    offer "$1" 3
+    task apply error
+    [ "$(field message)" = '拒绝旧版规则' ]
+    version 10
+    offer "$2" 3
+    task apply success
+    version "$2"
+}
+
+cp -R "$t/store" "$t/v11-store"
+upgrade 11 12
+upgrade 12 13
 task restore success
 version 10
-[ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "12 $digest" ]
 
-# Restoring the built-in v10 must preserve the high-water mark. A direct
-# v10-to-v12 installation is allowed, but a stale v11 offer must fail.
-offer 11 3
-task apply error
-[ "$(field message)" = '拒绝旧版规则' ]
-version 10
-offer 12 3
-task apply success
-version 12
+# Boot a separate v11 snapshot to exercise a direct upgrade that skips v12.
+mv "$t/store" "$t/v13-store"
+mv "$t/v11-store" "$t/store"
+rules prepare
+echo '{"rules":{"version":11,"generation":1,"reload_error":""}}' >"$t/run/status.json"
+version 11
+upgrade 11 13
 task restore success
 version 10
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

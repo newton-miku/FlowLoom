@@ -88,11 +88,15 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 The built-in **v10** catalogue covers **322 services in 27 categories**.
 It has 906 distinct hostnames, 1,218 host conditions and 66 public DNS endpoint
 conditions (1,284 total). The historical **v11** update added 126 exact TLS/443
-names for 83 services. The current signed **v12** update adds 33 more exact
-TLS/443 names across 13 services. It contains 1,065 distinct hostnames,
-1,377 host conditions and 1,443 total conditions, with the same 66 DNS endpoint
-conditions. Upgrade the core to r18 (v10) before applying the signed v12 image.
-Restoring the built-in image selects v10 again.
+names for 83 services. **v12** added 33 names across 13 services. The signed
+**v13** update adds [18 video service hosts](docs/RULE_SOURCES_V13.md)
+for six services, bringing the total to 1,083 distinct hostnames, 1,395
+host conditions and 1,461 total conditions with the same 66 DNS endpoints.
+The new hosts identify service traffic. A match alone cannot establish
+whether someone watched a video.
+
+With core r18, upgrade directly from v10 (+177 names), v11 (+51) or v12
+(+18). Restoring the built-in image selects v10 again.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
@@ -100,7 +104,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v10-through-v12).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v13).
 
 ## Repository layout
 

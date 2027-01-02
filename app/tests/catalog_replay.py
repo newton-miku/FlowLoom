@@ -303,8 +303,27 @@ def attribution_cases(version):
         ("d90.gdl.netease.com.invalid", 0), ("notma79.gdl.netease.com", 0),
         ("other.juequling.com", 0), ("miyoushe.com.invalid", 0),
     )
+    reviewed_v13 = (
+        ("hw3.douyucdn2.cn", 1071), ("hwa.douyucdn2.cn", 1071),
+        ("h5vv6.video.qq.com", 1014), ("bkh5vv.video.qq.com", 1014),
+        ("av.video.qq.com", 1014), ("dm.video.qq.com", 1014),
+        ("node.video.qq.com", 1014),
+        ("cache.video.iqiyi.com", 1069),
+        ("retry-cache.video.iqiyi.com", 1069),
+        ("access.if.iqiyi.com", 1069),
+        ("pcw-data.video.iqiyi.com", 1069),
+        ("cmts.iqiyi.com", 1069), ("bar-i.iqiyi.com", 1069),
+        ("pcw-api.iqiyi.com", 1069), ("api.youku.com", 1070),
+        ("api.live.cntv.cn", 1141), ("webapi.miguvideo.com", 1303),
+        ("vg.miguvideo.com", 1303),
+        ("not.hw3.douyucdn2.cn", 0), ("child.hwa.douyucdn2.cn", 0),
+        ("h5vv6.video.qq.com.invalid", 0), ("notcache.video.iqiyi.com", 0),
+        ("api.youku.com.invalid", 0), ("other.live.cntv.cn", 0),
+        ("webapi.miguvideo.com.invalid", 0),
+    )
     for minimum, cases in ((8, reviewed_v8), (9, reviewed_v9),
-                           (10, reviewed_v10), (11, reviewed_v11), (12, reviewed_v12)):
+                           (10, reviewed_v10), (11, reviewed_v11),
+                           (12, reviewed_v12), (13, reviewed_v13)):
         for host, sid in cases:
             yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
             yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")

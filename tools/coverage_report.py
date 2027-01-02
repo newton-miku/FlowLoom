@@ -183,6 +183,10 @@ def share(value: int, denominator: int) -> str:
     return f"{value / denominator:.3%}" if denominator else "—"
 
 
+def signed_value(value: int) -> str:
+    return f"{value:+,}" if value else "0"
+
+
 def metric(label: str, value: Totals, base: Totals) -> str:
     return (f"| {label} | {value.count:,} | {share(value.count, base.count)} | "
             f"{value.size:,} | {share(value.size, base.size)} |")
@@ -277,6 +281,16 @@ def comparison(rows, baseline: Catalog, candidate: Catalog, window: Totals) -> l
         "| 范围 | 连接数 | 占导出连接 | 上下行合计（B） | 占导出字节 |",
         "|---|---:|---:|---:|---:|",
         metric("基线重放后已识别", base, window), metric("候选重放后已识别", cand, window), "",
+        "### 净识别变化", "",
+        "用候选库的已识别量减去基线库的已识别量。负值表示候选库在同一批记录中识别到的连接或字节更少。"
+        "这些数字只反映规则覆盖的变化，样本中的总流量保持不变。", "",
+        "| 范围 | 连接数变化 | 上下行合计变化（B） |",
+        "|---|---:|---:|",
+        f"| 候选相对基线 | {signed_value(cand.count - base.count)} | "
+        f"{signed_value(cand.size - base.size)} |", "",
+        "### 重放结果明细", "",
+        "新增指仅候选库命中，丢失指仅基线库命中，均与导出时的归属无关。"
+        "改判指两版均命中但服务 ID 不同，不影响净识别量。", "",
         "| 变化 | 连接数 | 占重放连接 | 上下行合计（B） | 占重放字节 |",
         "|---|---:|---:|---:|---:|",
         *(metric(label, value, eligible) for label, value in changes.items()), "",

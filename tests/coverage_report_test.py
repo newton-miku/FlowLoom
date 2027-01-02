@@ -181,6 +181,7 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual((0, b""), (run.returncode, run.stderr))
         doc = run.stdout.decode()
         self.assertIn("只重放 5 条主机证据，共 250 B", doc)
+        self.assertIn("| 候选相对基线 | 0 | 0 |", doc)
         self.assertIn("基线与观察归属不符 1 条，共 50 B", doc)
         for label in ("候选新增命中", "候选丢失命中", "候选改判", "同一服务命中", "两版均未命中"):
             self.assertIn(f"| {label} | 1 | 20.000% | 50 | 20.000% |", doc)
@@ -188,6 +189,42 @@ class CoverageTest(unittest.TestCase):
             self.assertIn(f"| {label}重放后已识别 | 5 | 62.500% | 250 | 62.500% |", doc)
         self.assert_private(doc)
         self.assertNotIn("invalid", doc)
+
+    def test_net_change_can_be_negative(self):
+        base = self.save_catalog(catalog(1, [(1, "lost.invalid"), (2, "stable.invalid")]))
+        cand = self.save_catalog(catalog(2, [(2, "stable.invalid")]))
+        self.records([host("lost.invalid", id=1, reason="none", up_bytes=1000, down_bytes=4000),
+                      host("stable.invalid", id=2, reason="none", up_bytes=0, down_bytes=100)])
+        run = self.run_cli(self.src, "--baseline", base, "--candidate", cand)
+        self.assertEqual((0, b""), (run.returncode, run.stderr))
+        self.assertIn("| 候选相对基线 | -1 | -5,000 |", run.stdout.decode())
+
+    def test_net_change_can_be_positive(self):
+        base = self.save_catalog(catalog(1, [(1, "stable.invalid")]))
+        cand = self.save_catalog(catalog(2, [(1, "stable.invalid"), (2, "new.invalid")]))
+        # Even if the live engine already knew this service, the baseline did not.
+        self.records([host("stable.invalid", id=1, reason="none", up_bytes=0, down_bytes=100),
+                      host("new.invalid", id=2, reason="none", up_bytes=200, down_bytes=300)])
+        run = self.run_cli(self.src, "--baseline", base, "--candidate", cand)
+        self.assertEqual((0, b""), (run.returncode, run.stderr))
+        doc = run.stdout.decode()
+        self.assertIn("| 理论最大新增 | 0 |", doc)
+        self.assertIn("| 候选新增命中 | 1 |", doc)
+        self.assertIn("| 候选相对基线 | +1 | +500 |", doc)
+
+    def test_net_change_counts_and_bytes_can_diverge(self):
+        base = self.save_catalog(catalog(1, [(1, "lost.invalid"), (2, "changed.invalid")]))
+        cand = self.save_catalog(catalog(2, [(2, "new.invalid"), (1, "changed.invalid")]))
+        self.records([host("lost.invalid", up_bytes=0, down_bytes=5000),
+                      host("new.invalid", up_bytes=0, down_bytes=500),
+                      host("changed.invalid", up_bytes=0, down_bytes=4500),
+                      row(id=1, up_bytes=12345)])
+        run = self.run_cli(self.src, "--baseline", base, "--candidate", cand)
+        self.assertEqual((0, b""), (run.returncode, run.stderr))
+        doc = run.stdout.decode()
+        self.assertIn("| 候选相对基线 | 0 | -4,500 |", doc)
+        self.assertIn("| 候选改判 | 1 | 33.333% | 4,500 | 45.000% |", doc)
+        self.assert_private(doc)
 
     def test_project_catalog_validation(self):
         for data in (catalog(1, [(1, "x.invalid"), (1, "X.invalid")]),

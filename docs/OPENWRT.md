@@ -239,11 +239,11 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [signed v12 update](RULE_SOURCES.md#reviewed-revisions) is a complete
+The [signed v13 update](RULE_SOURCES.md#reviewed-revisions) is a complete
 FLR image. Routers on `flowloom-core` r18 can update directly from the
-built-in v10 or the previous v11. Both have matching metadata for all 322
-services. Upgrade the core first on routers with
-an older catalogue, including v8 and v9. Choose **恢复内置** to return to
+built-in v10 or from v11 or v12. These catalogues have matching metadata for
+all 322 services. Upgrade the core first on routers with an older catalogue,
+including v8 and v9. Choose **恢复内置** to return to
 v10 offline. A valid older external image superseded by the new built-in
 image remains stored but inactive. The status page shows the built-in
 selection and retains the last job result. Damaged or invalid slots still

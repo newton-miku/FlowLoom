@@ -1,6 +1,6 @@
 {
   "base": 10,
-  "version": 12,
+  "version": 13,
   "hosts": [
     {
       "id": 150337,
@@ -796,6 +796,96 @@
       "id": 160034,
       "service": 1165,
       "domain": "juequling.com"
+    },
+    {
+      "id": 170001,
+      "service": 1071,
+      "domain": "hw3.douyucdn2.cn"
+    },
+    {
+      "id": 170002,
+      "service": 1071,
+      "domain": "hwa.douyucdn2.cn"
+    },
+    {
+      "id": 170003,
+      "service": 1014,
+      "domain": "h5vv6.video.qq.com"
+    },
+    {
+      "id": 170004,
+      "service": 1014,
+      "domain": "bkh5vv.video.qq.com"
+    },
+    {
+      "id": 170005,
+      "service": 1014,
+      "domain": "av.video.qq.com"
+    },
+    {
+      "id": 170006,
+      "service": 1014,
+      "domain": "dm.video.qq.com"
+    },
+    {
+      "id": 170007,
+      "service": 1014,
+      "domain": "node.video.qq.com"
+    },
+    {
+      "id": 170008,
+      "service": 1069,
+      "domain": "cache.video.iqiyi.com"
+    },
+    {
+      "id": 170009,
+      "service": 1069,
+      "domain": "retry-cache.video.iqiyi.com"
+    },
+    {
+      "id": 170010,
+      "service": 1069,
+      "domain": "access.if.iqiyi.com"
+    },
+    {
+      "id": 170011,
+      "service": 1069,
+      "domain": "pcw-data.video.iqiyi.com"
+    },
+    {
+      "id": 170012,
+      "service": 1069,
+      "domain": "cmts.iqiyi.com"
+    },
+    {
+      "id": 170013,
+      "service": 1069,
+      "domain": "bar-i.iqiyi.com"
+    },
+    {
+      "id": 170014,
+      "service": 1069,
+      "domain": "pcw-api.iqiyi.com"
+    },
+    {
+      "id": 170015,
+      "service": 1070,
+      "domain": "api.youku.com"
+    },
+    {
+      "id": 170016,
+      "service": 1141,
+      "domain": "api.live.cntv.cn"
+    },
+    {
+      "id": 170017,
+      "service": 1303,
+      "domain": "webapi.miguvideo.com"
+    },
+    {
+      "id": 170018,
+      "service": 1303,
+      "domain": "vg.miguvideo.com"
     }
   ]
 }

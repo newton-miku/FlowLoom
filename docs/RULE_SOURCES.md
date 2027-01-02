@@ -34,11 +34,12 @@ conditions or feature files from OAF or iKuai were imported.
 | Built-in v10 | 322 | 1,218 | 906 | 66 | 1,284 | 96,612 |
 | Signed update v11 | 322 | 1,344 | 1,032 | 66 | 1,410 | 102,204 |
 | Signed update v12 | 322 | 1,377 | 1,065 | 66 | 1,443 | 103,875 |
+| Signed update v13 | 322 | 1,395 | 1,083 | 66 | 1,461 | 104,697 |
 
 One hostname can have separate clauses for TLS SNI, HTTP Host, exact
 matches and strict subdomains. Total clauses include the 66 DNS endpoints.
 
-### Evidence for v10, v11 and v12
+### Evidence for v10 through v13
 
 v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
 v9, including the 131 names previously offered as a separate update.
@@ -60,7 +61,14 @@ because `workspace.turns.goog` did not have sufficient ownership evidence.
 The [v12 review table](RULE_SOURCES_V12.md) records each addition and
 its source. All service metadata, endpoints and earlier rules stay unchanged.
 
-Upgrade to the core with v10 before applying the complete, signed v12 image.
+v13 adds 18 exact TLS/443 names for six existing video services. The
+[v13 review table](RULE_SOURCES_V13.md) links rule IDs 170001–170018 to
+first-party live streams, playback APIs, comments and channel configuration.
+These requests identify a service. They cannot establish that someone watched
+a video. Service metadata, endpoints and address learning remain unchanged.
+
+The signed v13 image adds 51 names relative to v11 and 177 relative to v10.
+Routers with core r18 can apply it directly from v10, v11 or v12.
 The [upgrade and restore guide](OPENWRT.md#optional-rule-updates) explains
 how to return to v10 without network access.
 
@@ -164,13 +172,13 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v10 through v12
+## Reproduce v9 through v13
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
 The checked-in service catalogue rebuilds the v10 built-in image. The update
-checker reconstructs the cumulative v11 and v12 images from the additive JSON,
-verifies the historical v9 baseline, and checks the staged signed v12 image
-when `--stable` is supplied.
+checker reconstructs v9, v11 and v12. It checks that upgrades from v10, v11
+and v12 produce identical v13 bytes. With `--stable`, it also compares those
+bytes and the manifest to the staged release.
 
 ```sh
 mkdir -p .local
@@ -179,24 +187,28 @@ make -C app all
 python3 -B -S engine/tests/catalog_test.py
 python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v10.flr
 cmp engine/build/services.flr .local/services-v10.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v12.json --flr .local/services-v12.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v13.json --flr .local/services-v13.flr
 python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
-./app/flowloomd --check-rules .local/services-v12.flr --compatible-with engine/build/services.flr
-./app/flowloomd --check-rules .local/services-v12.flr --compatible-with .local/v11.flr
+./app/flowloomd --check-rules .local/services-v13.flr --compatible-with engine/build/services.flr
+./app/flowloomd --check-rules .local/services-v13.flr --compatible-with .local/v11.flr
+./app/flowloomd --check-rules .local/services-v13.flr --compatible-with .local/v12.flr
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v9.flr .local/v9.json
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v11.flr .local/v11.json
-python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v12.flr .local/services-v12.json
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/v12.flr .local/v12.json
+python3 -B -S app/tests/catalog_replay.py ./app/flowloomd .local/services-v13.flr .local/services-v13.json
 ```
 
-The first two SHA-256 digests are historical references. The last three
-correspond to the files built above.
+The first SHA-256 digest is a historical reference. The remaining five
+correspond to the files built above. Replay without file arguments uses v10.
 
 ```text
 54f3266d8e5ae3c302fef77963dda71f79c4151dc1582e114d54bc0341d45c30  historical-v8.flr
-c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  historical-v9.flr
+c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  v9.flr
 1028d1943b8e7a1b80addd3fbe9e0ba819cac4e39ebd136d87d8348971d95ca8  services-v10.flr
 52de69630fc2189147925746f008e9f75ed86f89d665dd01a1d2eff078a0001a  v11.flr
-637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92  services-v12.flr
+637030bfe23ef13e11da9afd5e44566f1e11ca16bc7de3f3ff2d65f060b44f92  v12.flr
+1fa6a810d648f3e5564d1a5f18f52e182968080ceb970eb2ec9d6eb153077161  services-v13.flr
 ```
 
 For publisher authentication, install `usign` and run
@@ -207,14 +219,14 @@ examples. Measuring accuracy requires independently labelled traffic.
 
 ### Measure coverage on a single export
 
-After building the two full catalogues above, compare them on the same
+After building the full catalogues above, compare v12 and v13 on the same
 LuCI export. Keep the export and report outside the public tree. The
 [offline reporting guide](COVERAGE_REPORT.md) explains the denominators,
 anonymous UDP grouping and opt-in private hostname list.
 
 ```sh
 python3 -I -B tools/coverage_report.py --input .local/flowloom-records.ndjson \
-  --baseline .local/v11.json --candidate .local/services-v12.json \
+  --baseline .local/v12.json --candidate .local/services-v13.json \
   --output .local/coverage-comparison.md
 ```
 
@@ -235,7 +247,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iengine/include \
   engine/src/flowloom_engine.c engine/src/flowloom_fl.c engine/src/didx.c \
   engine/src/didx_file.c engine/benchmarks/bench_engine.c -o .local/bench
 .local/bench .local/v11.flr 1000000
-.local/bench .local/services-v12.flr 1000000
+.local/bench .local/v12.flr 1000000
 ```
 
 The table gives per-call medians across runs and the distribution of
@@ -257,6 +269,44 @@ uses fixed cases shared by both images. It cannot establish a speedup,
 forwarding throughput, accuracy or memory use on a router. A separate
 load test timed 160 calls to `fl_rules_open` per run. Median load time
 went from 379 to 396 µs, with a paired median increase of 4.04%.
+
+### v11 to v13 performance check
+
+A fresh run on Windows 11 x86-64 measured both images with the same
+MinGW GCC 16.1.0 binary and flags shown above. To repeat the comparison,
+use `.local/services-v13.flr` for the second image. Pin both processes
+to one logical CPU and alternate which image runs first. We discarded two
+warm-up pairs and measured 20 pairs. Each workload below ran 1,000,000
+iterations per image per pair. The host tests cycled through 20 fixed
+cases with 12 hits. HTTP and TLS used `api.github.com`. Both images
+produced identical hit counts and checksums.
+
+The table uses this run's v11 baseline. Each paired change is
+`(v13 time / v11 time − 1) × 100`, calculated before taking percentiles.
+
+| Workload | v11 median (ns) | v13 median (ns) | Median paired change | P10 to P90 |
+| --- | ---: | ---: | ---: | ---: |
+| DIDX lookup | 24.54 | 24.70 | +0.21% | −1.32% to +2.68% |
+| Host classification | 45.78 | 44.90 | −2.89% | −7.62% to +1.60% |
+| Endpoint | 20.48 | 20.43 | −0.29% | −3.03% to +4.17% |
+| HTTP Host | 108.49 | 108.41 | +0.11% | −1.18% to +1.59% |
+| TLS SNI | 91.61 | 90.92 | +0.79% | −6.57% to +4.00% |
+| 4 KiB TLS | 135.82 | 136.16 | −0.66% | −3.60% to +2.65% |
+
+All six ranges span zero. These synthetic cases showed no consistent
+slowdown. A separate test timed 160 calls to `fl_rules_open` per run
+after two warm-ups, without flushing the file cache. Median open time
+including validation rose from 350 to 371 µs (paired median +6.23%).
+This cost applies when loading or replacing an image. The tests do not
+measure router throughput, eBPF overhead or accuracy on live traffic.
+
+The v13 image grew by 2,493 bytes from v11 and 822 bytes from v12.
+The service count stayed at 322. On Linux the [file loader](../engine/src/didx_file.c)
+maps the image read-only. Assuming 4 KiB pages, v11 spans 25 pages and
+v12 and v13 each span 26. During a v11 to v13 update the
+[daemon](../app/flowloomd.c) briefly holds both mappings, an estimated
+204 KiB of virtual address space for the two images combined. We did
+not measure resident memory on a router.
 
 ## Earlier additions
 

@@ -45,15 +45,22 @@ jobs:
         run: make test-core
       - name: Test the offline coverage report with synthetic exports
         run: make test-coverage
-      - name: Replay the previous and stable updates and check both upgrade paths
+      - name: Replay catalogues v9 through v13 and check all three v13 upgrade paths
         run: |
           python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir "$RUNNER_TEMP"
           python3 -B -S engine/tools/update_rules.py \
             --flr "$RUNNER_TEMP/latest.flr" --json "$RUNNER_TEMP/latest.json"
           ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with engine/build/services.flr
           ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with "$RUNNER_TEMP/v11.flr"
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/v12.flr" --compatible-with engine/build/services.flr
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/v12.flr" --compatible-with "$RUNNER_TEMP/v11.flr"
+          ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with "$RUNNER_TEMP/v12.flr"
+          python3 -B app/tests/catalog_replay.py ./app/flowloomd \
+            "$RUNNER_TEMP/v9.flr" "$RUNNER_TEMP/v9.json"
           python3 -B app/tests/catalog_replay.py ./app/flowloomd \
             "$RUNNER_TEMP/v11.flr" "$RUNNER_TEMP/v11.json"
+          python3 -B app/tests/catalog_replay.py ./app/flowloomd \
+            "$RUNNER_TEMP/v12.flr" "$RUNNER_TEMP/v12.json"
           python3 -B app/tests/catalog_replay.py ./app/flowloomd \
             "$RUNNER_TEMP/latest.flr" "$RUNNER_TEMP/latest.json"
       - name: Check daemon RSS limits on all four profiles
