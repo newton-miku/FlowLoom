@@ -77,6 +77,52 @@ def endpoint_cases(endpoints):
             yield (addr, "tcp", port, client_hello(other), other, 0, "tls_sni")
 
 
+def game_download_cases(version):
+    # Pin all 23 Steam entries in Game_dl.list independently of the importer.
+    # The shared tuple also checks that an earlier hit cannot label a different
+    # tenant, a keyword lookalike or traffic with no hostname.
+    steam = (
+        "dl.steam.clngaa.com", "dl.steam.ksyna.com", "st.dl.bscstorage.net",
+        "st.dl.eccdnx.com", "st.dl.pinyuncloud.com", "steampipe.steamcontent.tnkjmec.com",
+        "cdn-ali.content.steamchina.com", "cdn-qc.content.steamchina.com",
+        "cdn-ws.content.steamchina.com", "csgo.wmsj.cn", "dota2.wmsj.cn",
+        "wmsjsteam.com", "steampowered.com.8686c.com", "steamstatic.com.8686c.com",
+        "steamcontent.com", "steambroadcast.akamaized.net", "steamcdn-a.akamaihd.net",
+        "steamcommunity-a.akamaihd.net", "steampipe.akamaized.net", "steamstore-a.akamaihd.net",
+        "steamusercontent-a.akamaihd.net", "steamuserimages-a.akamaihd.net", "steamvideo-a.akamaihd.net",
+    )
+    others = (
+        ("xz.pphimalayanrt.com", 1039), ("client-update.queniuqe.com", 1039),
+        ("cache1-syd1.steamcontent.com", 1039), ("alibaba.cdn.steampipe.steamcontent.com", 1039),
+        ("ext1-hkg1.steamserver.net", 1039), ("cm.steampowered.com", 1039),
+        ("client-download.steampowered.com", 1039), ("cdn.cloudflare.steamstatic.com", 1039),
+        ("steamuserimages-a.akamaihd.net.invalid", 0), ("steambroadcast.example.org", 0),
+        ("steamstore.invalid", 0), ("notsteamcontent.com", 0), ("cache.steamcontent.com.invalid", 0),
+        ("dl.steam.clngaa.com.invalid", 0), ("notdl.steam.clngaa.com", 0),
+        ("other.dl.steam.clngaa.com", 0), ("other.clngaa.com", 0), ("clngaa.com", 0),
+        ("other.dl.eccdnx.com", 0), ("other.wmsj.cn", 0), ("other.8686c.com", 0),
+        ("other.akamaihd.net", 0), ("other.akamaized.net", 0), ("other.pphimalayanrt.com", 0),
+        ("szbdyd.com", 0), ("cdn.ubi.com", 0), ("pin-river.data.ea.com", 0),
+        ("download.epicgames.com", 1040), ("epicgames-download1.akamaized.net", 1040),
+        ("us.cdn.blizzard.com", 1041), ("gs2.ww.prod.dl.playstation.net", 1098),
+        ("assets1.xboxlive.com", 1099), ("xvcf2.xboxlive.com", 1099),
+        ("atum.hac.lp1.d4c.nintendo.net", 1100), ("hac.lp1.d4c.nintendo.net", 0),
+        ("other.d4c.nintendo.net", 0), ("lolstatic-a.akamaihd.net", 1102),
+        ("resources.download.minecraft.net", 1106), ("prd-priconne-redive.akamaized.net", 1256),
+        ("patchcdn.pathofexile.com", 1266), ("cod-assets.cdn.callofduty.com", 1272),
+        ("patch-dl.ffxiv.com", 1278),
+    )
+    dst = "198.51.100.20"
+    for host, owner in tuple((name, 1039) for name in steam) + others:
+        sid = owner if version >= 18 else 0
+        request = f"GET /depot/1 HTTP/1.1\r\nHost: {host.upper()}:80\r\n\r\n".encode("ascii")
+        yield (dst, "tcp", 80, request, host, sid, "http_host")
+        yield (dst, "tcp", 443, client_hello(host), host, sid, "tls_sni")
+        yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
+    yield (dst, "tcp", 443, no_sni_hello(), "", 0, "none")
+    yield (dst, "udp", 443, b"", "", 0, "none")
+
+
 def attribution_cases(version):
     # Independent expectations, deliberately sharing the same tuple. If the
     # catalogue assigns a host to the wrong owner, its own fixtures cannot tell.
@@ -478,8 +524,8 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
     data = json.loads(Path(source).read_bytes())
     names = {s["id"]: s["name"] for s in data["services"]}
     names[0] = ""
-    cases = (list(attribution_cases(data["version"])) + list(domain_cases(data["services"])) +
-             list(endpoint_cases(data["endpoints"])))
+    cases = (list(attribution_cases(data["version"])) + list(game_download_cases(data["version"])) +
+             list(domain_cases(data["services"])) + list(endpoint_cases(data["endpoints"])))
     totals = Counter()
     work = ROOT / ".local" if sys.platform == "win32" else None
     if work is not None:
@@ -501,7 +547,7 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
             events.append(event(**key, event="final", issued=int(bool(payload)),
                                 flags=3 if payload else 0, up_bytes=generation, down_bytes=42))
             reason = "none" if sid else ("no_rule" if host else "no_endpoint_rule")
-            if not sid and not payload and proto == "tcp" and port == 443:
+            if not sid and not host and proto == "tcp" and port == 443:
                 reason = "no_evidence"
             expected.append((host, ipaddress.ip_address(dst), proto, port, sid, names[sid],
                              reason, evidence, str(generation)))

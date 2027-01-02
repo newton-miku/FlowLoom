@@ -39,11 +39,12 @@ conditions or feature files from OAF or iKuai were imported.
 | Signed update v15 | 323 | 1,509 | 1,138 | 66 | 1,575 | 108,404 |
 | Signed update v16 | 323 | 1,513 | 1,140 | 66 | 1,579 | 108,530 |
 | Signed update v17 | 323 | 1,513 | 1,140 | 74 | 1,587 | 108,786 |
+| Signed update v18 | 323 | 1,693 | 1,216 | 74 | 1,767 | 114,288 |
 
 One hostname can have separate clauses for TLS SNI, HTTP Host, exact
 matches and strict subdomains. Totals include every DNS endpoint in each image.
 
-### Evidence for v10 through v17
+### Evidence for v10 through v18
 
 v10 retains all 189 services, 1,084 host conditions and 66 endpoints from
 v9, including the 131 names previously offered as a separate update.
@@ -86,6 +87,10 @@ endpoints](RULE_SOURCES_V17.md) for Alibaba Cloud and Google Public DNS.
 Rule IDs 210001–210008 identify the provider only. The r20 daemon can
 use them when a hostname is unavailable. An endpoint cannot establish
 whether a DNS request occurred. It does not enable address learning.
+
+Signed v18 adds [180 host clauses](RULE_SOURCES_V18.md) for 12 game services.
+The importer's optional game list audit checks both TLS and HTTP on the
+listed names, including pending rules. It grants no automatic suffix matches.
 
 ### Evidence for v8 and v9
 
@@ -187,14 +192,16 @@ The build runs offline and does not fetch upstream lists.
   [OpenWrt](https://openwrt.org/) and [Wikipedia](https://www.wikipedia.org/)
   provide the webhook, distribution, project and language hosts added in v4.
 
-## Reproduce v9 through v17
+<a id="reproduce-v9-through-v17"></a>
+
+## Reproduce v9 through v18
 
 From the repository root on Linux, use Python 3.9+, Make and a C11 compiler.
 The checked-in service catalogue rebuilds the v14 built-in image. The update
-checker reconstructs the earlier images through v16 from release ID ranges.
-It builds v17 from the [reviewed update](../engine/rules/update.json), checks
+checker reconstructs the earlier images through v17 from release ID ranges.
+It builds v18 from the [reviewed update](../engine/rules/update.json), checks
 historical hashes and verifies that all earlier conditions survive. Pass
-`--stable` to compare the staged v17 image and manifest. The daemon checks
+`--stable` to compare the staged v18 image and manifest. The daemon checks
 catalogue compatibility separately.
 
 ```sh
@@ -204,21 +211,22 @@ make -C app all
 python3 -B -S engine/tests/catalog_test.py
 python3 -B -S engine/tools/rulec.py engine/rules/services.json .local/services-v14.flr
 cmp engine/build/services.flr .local/services-v14.flr
-python3 -B -S engine/tools/update_rules.py --json .local/services-v17.json --flr .local/services-v17.flr
+python3 -B -S engine/tools/update_rules.py --json .local/services-v18.json --flr .local/services-v18.flr
 python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir .local
-for before in 14 15 16; do
-  ./app/flowloomd --check-rules .local/services-v17.flr --compatible-with ".local/v$before.flr"
+python3 -B -S engine/tests/game_lists_test.py
+for before in 14 15 16 17; do
+  ./app/flowloomd --check-rules .local/services-v18.flr --compatible-with ".local/v$before.flr"
 done
 for before in 10 11 12; do
   ./app/flowloomd --check-rules .local/v13.flr --compatible-with ".local/v$before.flr"
 done
-for v in v9 v10 v11 v12 v13 v15 v16 services-v17; do
+for v in v9 v10 v11 v12 v13 v15 v16 v17 services-v18; do
   python3 -B -S app/tests/catalog_replay.py ./app/flowloomd ".local/$v.flr" ".local/$v.json"
 done
 python3 -B -S app/tests/catalog_replay.py ./app/flowloomd
 ```
 
-The first SHA-256 digest is a historical reference. The remaining nine
+The first SHA-256 digest is a historical reference. The remaining ten
 correspond to the files built above. Replay without file arguments uses v14.
 
 ```text
@@ -231,7 +239,8 @@ c29e5be62fa1bf7353aef53243cbb0515cc3b3cad838f8b9f9e5f5e97948078c  v9.flr
 d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08  services-v14.flr
 a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46  v15.flr
 7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52  v16.flr
-b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6  services-v17.flr
+b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6  v17.flr
+c4dc77e57d18a18d4cca5141cde70e46ae6e2c642f11527ca7c837b7a98ecf1a  services-v18.flr
 ```
 
 For publisher authentication, install `usign` and run
@@ -333,13 +342,14 @@ v12 and v13 each span 26. During a v11 to v13 update the
 204 KiB of virtual address space for the two images combined. We did
 not measure resident memory on a router.
 
-### v14 through v17 image sizes
+### v14 through v18 image sizes
 
 The v14 image adds 2,374 bytes over v13. The v15 image adds 1,333 bytes
 over v14 and v16 adds 126 bytes over v15. Each additional v17 endpoint
 uses 28 bytes plus one 4-byte rule reference, or 256 bytes in total.
-With 4 KiB Linux pages, each image spans 27 read-only pages (108 KiB).
-A hot reload from v14, v15 or v16 to v17 briefly maps both images (216 KiB).
+With 4 KiB Linux pages, v14 through v17 each span 27 read-only pages (108 KiB).
+The v18 image adds 5,502 bytes and spans 28 pages (112 KiB).
+Hot-loading v18 from a prior compatible release briefly maps 220 KiB.
 This estimate covers the FLR mappings alone. It cannot predict daemon RSS
 or hardware forwarding throughput.
 

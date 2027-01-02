@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Reproduce v9 through v16 and verify cumulative v17 DNS endpoint additions."""
+"""Reproduce v9 through v17 and verify the cumulative v18 download rules."""
 import argparse
 import hashlib
 import json
@@ -22,6 +22,7 @@ V14_SHA256 = "d51e3b921f3133a399e42dbdf03d17f5552911a74762f94a4f138764b4eb1b08"
 V15_SHA256 = "a8b0ac4ecbd28beb59abad28f803be850207c79958e04e4f790bc4b871e79c46"
 V16_SHA256 = "7b2f27bbb1eb0f017a86159e9ac868a099d272aa19506d9856a4385710e4ac52"
 V17_SHA256 = "b21dc27af11818045b062d4bdf7318842bbbb1fd7438f741258886cf878463f6"
+V18_SHA256 = "c4dc77e57d18a18d4cca5141cde70e46ae6e2c642f11527ca7c837b7a98ecf1a"
 V17_ADDRESSES = {
     2002: ("223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"),
     2003: ("8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"),
@@ -196,16 +197,66 @@ def check_dns_endpoints(v16, v17, image17, endpoints):
         check_rejected(v16, dict(patch, endpoints=rows), reason)
 
 
+def check_downloads(v17, v18, image18, hosts):
+    assert v18["endpoints"] == v17["endpoints"]
+    assert len(v18["services"]) == len(v17["services"])
+    assert len({r["domain"] for s in v18["services"] for r in s["rules"]}) == 1216
+    counts, ids = {}, set()
+    for before, after in zip(v17["services"], v18["services"]):
+        start = len(before["rules"])
+        assert dict(after, rules=after["rules"][:start]) == before
+        new = after["rules"][start:]
+        if not new:
+            continue
+        assert after["category"] == "游戏"
+        counts[after["id"]] = len(new)
+        ids.update(r["id"] for r in new)
+        pairs = {(r["domain"], r["match"]) for r in new}
+        assert len(pairs) * 2 == len(new)
+        assert {(r["domain"], r["match"], r["evidence"], r["port"]) for r in new} == {
+            (host, match, ev, port) for host, match in pairs for ev, port in (("tls", 443), ("http", 80))}
+    assert ids == set(range(220001, 220181))
+    assert counts == {1039: 84, 1040: 22, 1041: 18, 1098: 6, 1099: 14, 1100: 18,
+                      1102: 2, 1106: 6, 1256: 4, 1266: 2, 1272: 2, 1278: 2}
+    assert sum(r.get("match") == "subdomains" for r in hosts) == 36
+    patch = dict(base=17, version=18, hosts=hosts)
+    assert merge(v17, patch) == (v18, image18)
+    assert merge(v17, dict(patch, hosts=hosts[::-1]))[1] == image18
+
+    suffix = dict(id=220001, service=1039, domain="steamcontent.com", match="subdomains")
+    child = dict(id=220002, service=1040, domain="edge.steamcontent.com", evidence="http")
+    other = "host belongs to another service"
+    unreviewed = "unreviewed suffix or service"
+    for rows, reason in (
+            ([suffix, child], other), ([child, suffix], other),
+            ([suffix, dict(child, domain=suffix["domain"])], other),
+            ([dict(suffix, domain="akamaihd.net")], unreviewed),
+            ([dict(suffix, domain="clngaa.com")], unreviewed),
+            ([dict(suffix, domain="dl.steam.clngaa.com")], unreviewed),
+            ([dict(suffix, service=1040)], unreviewed),
+            ([suffix, dict(suffix, id=220003)], "non-canonical or duplicate host"),
+            ([dict(suffix, match="keyword")], "invalid update match"),
+            ([dict(suffix, evidence="udp")], "invalid update evidence"),
+            ([dict(suffix, domain="*.steamcontent.com")], "invalid host or label")):
+        check_rejected(v17, dict(patch, hosts=rows), reason)
+    # A later delegation must respect previously installed children as well.
+    prior, _ = merge(v17, dict(patch, hosts=[child]))
+    check_rejected(prior, dict(base=18, version=19, hosts=[suffix]), other)
+    prior, _ = merge(v17, dict(patch, hosts=[suffix]))
+    check_rejected(prior, dict(base=18, version=19, hosts=[child]), other)
+    merge(v17, dict(patch, hosts=[suffix, dict(child, domain="notsteamcontent.com")]))
+
+
 def main():
     if not __debug__:
         raise SystemExit("update checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stable", type=Path, help="compare against a staged release directory")
-    parser.add_argument("--previous-dir", type=Path, help="write v9 through v16 files for replay")
+    parser.add_argument("--previous-dir", type=Path, help="write v9 through v17 files for replay")
     args = parser.parse_args()
     v14 = read(RULES / "services.json")
     update = read(RULES / "update.json")
-    assert update["base"] == 14 and update["version"] == 17
+    assert update["base"] == 14 and update["version"] == 18
     image14 = build(v14)
     check_image(v14, image14, 14, 1469, 107071, V14_SHA256)
     base, patch = split_v14(v14)
@@ -263,8 +314,9 @@ def main():
     check_mirrors(current, v14, 14, {1131: 3, 1132: 1, 2100: 35})
     # Clients download a complete image. Building v16 directly from the
     # built-in catalogue must give the same bytes as upgrading v15.
-    previous_hosts, new_hosts = update["hosts"][:40], update["hosts"][40:]
-    mirrors = dict(base=14, version=16, hosts=update["hosts"])
+    mirror_hosts, downloads = update["hosts"][:44], update["hosts"][44:]
+    previous_hosts, new_hosts = mirror_hosts[:40], mirror_hosts[40:]
+    mirrors = dict(base=14, version=16, hosts=mirror_hosts)
     v15, image15 = merge(v14, dict(mirrors, version=15, hosts=previous_hosts))
     check_image(v15, image15, 15, 1509, 108404, V15_SHA256)
     check_mirrors(v14, v15, 15, {1131: 6, 1132: 7, 2100: 46})
@@ -278,10 +330,17 @@ def main():
     check_image(v16, image16, 16, 1513, 108530, V16_SHA256)
     check_mirrors(v15, v16, 16, {1131: 6, 1132: 7, 2100: 48})
     assert merge(v15, dict(mirrors, base=15, hosts=new_hosts)) == (v16, image16)
-    v17, image17 = merge(v14, update)
+    dns = dict(update, version=17, hosts=mirror_hosts)
+    v17, image17 = merge(v14, dns)
     check_image(v17, image17, 17, 1513, 108786, V17_SHA256, endpoints=74)
-    assert merge(v15, dict(update, base=15, hosts=new_hosts)) == (v17, image17)
+    assert merge(v15, dict(dns, base=15, hosts=new_hosts)) == (v17, image17)
     check_dns_endpoints(v16, v17, image17, update["endpoints"])
+    v18, image18 = merge(v14, update)
+    check_image(v18, image18, 18, 1693, 114288, V18_SHA256, endpoints=74)
+    assert merge(v15, dict(update, base=15, hosts=new_hosts + downloads)) == (v18, image18)
+    assert merge(v16, dict(update, base=16, hosts=downloads)) == (v18, image18)
+    check_downloads(v17, v18, image18, downloads)
+    check_rejected(v17, update, "wrong base revision")
     check_rejected(v16, update, "wrong base revision")
     check_rejected(v15, update, "wrong base revision")
     check_rejected(current, update, "wrong base revision")
@@ -300,19 +359,20 @@ def main():
             ([dict(http, domain="www.soulapp.cn")], "host belongs to another service")):
         check_rejected(v14, dict(update, hosts=rows), reason)
     if args.stable:
-        expected = f"FLOWLOOM-FLR1 17 108786 323 1587 {V17_SHA256}\n".encode("ascii")
+        expected = f"FLOWLOOM-FLR1 18 114288 323 1767 {V18_SHA256}\n".encode("ascii")
         assert (args.stable / "manifest").read_bytes() == expected, "stale manifest"
-        for digest, data in ((V15_SHA256, image15), (V16_SHA256, image16), (V17_SHA256, image17)):
+        for digest, data in ((V15_SHA256, image15), (V16_SHA256, image16),
+                             (V17_SHA256, image17), (V18_SHA256, image18)):
             assert (args.stable / f"{digest}.flr").read_bytes() == data, f"FLR mismatch: {digest}"
     if args.previous_dir:
         args.previous_dir.mkdir(parents=True, exist_ok=True)
         for catalog, data in ((v9, image9), (base, builtin), (v11, image11),
                               (v12, image12), (current, image), (v14, image14),
-                              (v15, image15), (v16, image16)):
+                              (v15, image15), (v16, image16), (v17, image17)):
             path = args.previous_dir / f"v{catalog['version']}"
             path.with_suffix(".flr").write_bytes(data)
             path.with_suffix(".json").write_bytes(json.dumps(catalog, ensure_ascii=False).encode())
-    print(f"v9-v16 reproduced, v17 verified, 61 mirror hosts, 74 DNS endpoints, {len(image17)} bytes")
+    print(f"v9-v17 reproduced, v18 verified, 180 new game clauses, 74 DNS endpoints, {len(image18)} bytes")
 
 
 if __name__ == "__main__":

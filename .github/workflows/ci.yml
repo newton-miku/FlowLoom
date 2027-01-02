@@ -45,9 +45,10 @@ jobs:
         run: make test-core
       - name: Test the offline coverage report with synthetic exports
         run: make test-coverage
-      - name: Replay catalogues v9 through v17 and check cumulative update compatibility
+      - name: Replay catalogues v9 through v18 and check cumulative update compatibility
         run: |
           python3 -B -S engine/tests/update_test.py --stable rulesets/stable --previous-dir "$RUNNER_TEMP"
+          python3 -B -S engine/tests/game_lists_test.py
           python3 -B -S engine/tools/update_rules.py \
             --flr "$RUNNER_TEMP/latest.flr" --json "$RUNNER_TEMP/latest.json"
           cmp engine/build/services.flr "$RUNNER_TEMP/v14.flr"
@@ -56,9 +57,12 @@ jobs:
             ./app/flowloomd --check-rules "$RUNNER_TEMP/v16.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
           for before in 14 15 16; do
+            ./app/flowloomd --check-rules "$RUNNER_TEMP/v17.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
+          done
+          for before in 14 15 16 17; do
             ./app/flowloomd --check-rules "$RUNNER_TEMP/latest.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
-          for image in v14 v15 v16 latest; do
+          for image in v14 v15 v16 v17 latest; do
             ./engine/tests/fl_test "$RUNNER_TEMP/$image.flr"
           done
           for before in 10 11 12; do
@@ -67,14 +71,14 @@ jobs:
           for before in 10 11; do
             ./app/flowloomd --check-rules "$RUNNER_TEMP/v12.flr" --compatible-with "$RUNNER_TEMP/v$before.flr"
           done
-          for image in engine/build/services.flr "$RUNNER_TEMP/v15.flr" "$RUNNER_TEMP/v16.flr" "$RUNNER_TEMP/latest.flr"; do
-            if ./app/flowloomd --check-rules "$image" --compatible-with "$RUNNER_TEMP/v13.flr"; then
+          for image in v14 v15 v16 v17 latest; do
+            if ./app/flowloomd --check-rules "$RUNNER_TEMP/$image.flr" --compatible-with "$RUNNER_TEMP/v13.flr"; then
               echo "An expanded catalogue must require a core upgrade" >&2
               exit 1
             fi
           done
           # make test-core already replays the v14 built-in catalogue.
-          for revision in v9 v10 v11 v12 v13 v15 v16 latest; do
+          for revision in v9 v10 v11 v12 v13 v15 v16 v17 latest; do
             python3 -B app/tests/catalog_replay.py ./app/flowloomd \
               "$RUNNER_TEMP/$revision.flr" "$RUNNER_TEMP/$revision.json"
           done

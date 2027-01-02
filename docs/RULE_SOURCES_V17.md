@@ -48,7 +48,7 @@ ECH、格式错误、冲突或不完整的握手时，不能用端点覆盖解�
 无可用采样或完整握手未携带 SNI 时，核心才在允许的状态下检查精确端点。
 命中后主机名仍可为空，页面可同时显示服务名与目标 IP。
 
-[复现命令](RULE_SOURCES.md#reproduce-v9-through-v17)核验 v9 至 v17 的独立摘要。
+[复现命令](RULE_SOURCES.md#reproduce-v9-through-v18)核验 v9 至 v17 的独立摘要。
 [端点测试](../engine/tests/fl_test.c)核对地址、协议、端口、服务和学习标志。
 [目录回放](../app/tests/catalog_replay.py)检查有无主机证据时的归属。
 [升级与恢复](OPENWRT.md#optional-rule-updates)说明如何从 v14、v15 或 v16

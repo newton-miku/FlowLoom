@@ -103,12 +103,13 @@ and HTTP/80. HTTP sampling is optional. Signed v15 adds 20 hosts and
 [v16](docs/RULE_SOURCES_V16.md) adds two more, bringing the total to 61
 mirror hosts. USTC and Tsinghua keep their existing service IDs.
 
-The signed **v17** update adds [eight TCP/443 endpoints](docs/RULE_SOURCES_V17.md)
-for Alibaba Cloud and Google Public DNS. It covers 1,140 distinct hostnames,
-1,513 host conditions and 74 endpoints (1,587 total conditions). Use core r20
+Signed **v17** adds [eight TCP/443 endpoints](docs/RULE_SOURCES_V17.md)
+for Alibaba Cloud and Google Public DNS. Use core r20
 for TCP/443 fallback when no hostname is available. An endpoint identifies
 the provider without proving a DoH query or enabling address learning.
-Restoring the built-in rules selects v14 offline.
+The cumulative **v18** release adds [Steam and other game downloads](docs/RULE_SOURCES_V18.md).
+It covers 1,216 distinct hostnames, 1,693 host conditions and 74 endpoints
+(1,767 total conditions). Restoring the built-in rules selects v14 offline.
 
 For a low recognition rate, first check how many unknown bytes have a visible
 hostname. Host rules can help those flows. QUIC, ECH, midstream samples and
@@ -116,7 +117,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v17).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v18).
 
 ## Repository layout
 

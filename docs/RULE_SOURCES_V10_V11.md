@@ -9,7 +9,7 @@
 - [历史镜像复现脚本](../engine/tests/update_test.py)从内置 v14 提取 v11 增加的 126 个主机，覆盖其中 83 个服务。
   路由器下载的是[签名清单](../rulesets/stable/manifest)指定的完整 FLR 镜像。
   v11 同时包含表中的 v10 和 v11 条目。
-- [镜像大小、校验值与复现命令](RULE_SOURCES.md#reproduce-v9-through-v17)和
+- [镜像大小、校验值与复现命令](RULE_SOURCES.md#reproduce-v9-through-v18)和
   [升级与恢复内置说明](OPENWRT.md#optional-rule-updates)可用于复核。
 
 ## 逐项来源

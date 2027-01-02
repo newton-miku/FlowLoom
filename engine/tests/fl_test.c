@@ -74,13 +74,13 @@ static void test_dns_https_endpoints(const struct fl_rules *rules)
         {4, {119, 29, 29, 29}, 0},
         {4, {1, 1, 1, 1}, 0},
     };
-    if (rules->version < 14u || rules->version > 17u) return;
+    if (rules->version < 14u) return;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         struct fl_result out = {0};
         const uint8_t *ip = cases[i].address;
         uint8_t family = cases[i].family;
         int match = fl_endpoint(rules, family, ip, 6, 443, &out);
-        if (rules->version == 17u && cases[i].service) {
+        if (rules->version >= 17u && cases[i].service) {
             assert(match == FL_HIT && out.service_id == cases[i].service);
             assert(out.rule_id == 210001u + i && !out.learnable);
             assert(!strcmp(out.evidence, "endpoint") && !out.host[0]);
@@ -90,6 +90,26 @@ static void test_dns_https_endpoints(const struct fl_rules *rules)
         assert(fl_endpoint(rules, family, ip, 17, 443, &out) == FL_UNKNOWN);
         assert(fl_endpoint(rules, family, ip, 6, 8443, &out) == FL_UNKNOWN);
     }
+}
+
+static void test_steam_downloads(const struct fl_rules *rules)
+{
+    struct fl_result out = {0};
+    const char *host = "DL.Steam.Clngaa.COM.";
+    const char *child = "cache1-syd1.steamcontent.com";
+    int expected = rules->version >= 18u ? FL_HIT : FL_UNKNOWN;
+    assert(fl_host(rules, host, strlen(host), 443, FL_TLS, &out) == expected);
+    if (expected == FL_HIT) {
+        assert(out.service_id == 1039u && out.rule_id == 220001u && !strcmp(out.service, "Steam"));
+        assert(!strcmp(out.host, "dl.steam.clngaa.com"));
+    }
+    assert(fl_host(rules, host, strlen(host), 80, FL_HTTP, &out) == expected);
+    if (expected == FL_HIT) assert(out.service_id == 1039u && out.rule_id == 220002u);
+    assert(fl_host(rules, child, strlen(child), 443, FL_TLS, &out) == expected);
+    if (expected == FL_HIT) assert(out.service_id == 1039u);
+    assert(fl_host(rules, host, strlen(host), 443, FL_HTTP, &out) == FL_UNKNOWN);
+    assert(fl_host(rules, child, strlen(child), 80, FL_TLS, &out) == FL_UNKNOWN);
+    assert(fl_host(rules, child, strlen(child), 8443, FL_TLS, &out) == FL_UNKNOWN);
 }
 
 static void test_resolve_fast_path(const struct fl_rules *rules)
@@ -219,6 +239,7 @@ int main(int argc, char **argv)
     assert(fl_rules_open(&rules, argv[1], 1u << 20));
     test_rules(&rules);
     test_dns_https_endpoints(&rules);
+    test_steam_downloads(&rules);
     test_resolve_fast_path(&rules);
     test_fragmented(&rules);
     test_bad_inputs(&rules);

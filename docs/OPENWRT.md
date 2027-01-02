@@ -245,14 +245,14 @@ and can run while observation is stopped. A prior opt-in in
 Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
-The [signed v17 update](RULE_SOURCES.md#reviewed-revisions) is a complete
+The [signed v18 update](RULE_SOURCES.md#reviewed-revisions) is a complete
 FLR image. A v10–v13 installation has 322 services and keeps its current
-rules when offered the 323-service v17 catalogue. Core r19 accepts the new
+rules when offered the 323-service v18 catalogue. Core r19 accepts the new
 image. Upgrade to r20 to use its [eight TCP/443 endpoints](RULE_SOURCES_V17.md).
-Both cores ship v14 and can hot-load v17 directly from v14, v15 or v16
+Both cores ship v14 and can hot-load v18 directly from v14, v15, v16 or v17
 while retaining counters. Choose **恢复内置** to return to v14 offline.
-The updater remembers the highest accepted revision. After v17 is applied
-it can reinstall v17 or a newer update, but it will reject a stale v16 feed.
+The updater remembers the highest accepted revision. After v18 is applied
+it can reinstall v18 or a newer update, but it will reject a stale v17 feed.
 
 A valid older external image superseded by the new built-in
 image remains stored but inactive. The status page shows the built-in
@@ -270,9 +270,9 @@ as a binary file. On a router with the r20 core and LuCI package, open
    **上传并预检**. The router verifies the signed manifest, FLR length,
    SHA-256, service and rule counts, revision and core compatibility in RAM.
    It keeps the current rules active throughout this check.
-2. Check the preview against the expected release. For v17 the complete
-   bundle is 109,036 bytes and the FLR image is 108,786 bytes with 323
-   services and 1,587 rules. The preview's rule digest covers the FLR image.
+2. Check the preview against the expected release. For v18 the complete
+   bundle is 114,538 bytes and the FLR image is 114,288 bytes with 323
+   services and 1,767 rules. The preview's rule digest covers the FLR image.
 3. Click **确认安装** within five minutes. The updater verifies the package
    again, writes the inactive slot and follows the activation and rollback
    procedure below. Check the result and active version. Upload again if the
