@@ -59,6 +59,17 @@ Encrypted HTTPS and HTTP/3 traffic, HTTP responses, requests on reused
 connections after the first one, and incomplete or conflicting samples
 produce no diagnostic rows. FlowLoom does not terminate TLS or intercept DNS.
 
+## Why only the first request?
+
+The [packetd HTTP/1.1 decoder](https://github.com/packetd/packetd/blob/aa14ed572c5094107b4e2d63755e89dc87cf3c42/protocol/phttp/decoder.go)
+separates header parsing from optional, size-limited response body capture.
+FlowLoom uses the first request header already sampled for classification.
+Its Host, method and target shape help review a rule without tracking later
+requests or buffering responses on a memory-constrained router. Bodies can
+expose private content. Decrypting HTTPS would require access to plaintext
+or session secrets beyond what the passive observer sees. The diagnostic
+session keeps only the summary and leaves encrypted traffic untouched.
+
 ## Resource and access limits
 
 The feature starts off. Disabled operation allocates no diagnostic ring and

@@ -323,7 +323,7 @@ def attribution_cases(version):
         ("webapi.miguvideo.com.invalid", 0),
     )
     # Service 2100 groups named mirror sites. Other campus applications,
-    # unrelated mirror lookalikes, rsync and closed services stay unknown.
+    # unrelated mirror lookalikes and rsync stay unknown.
     reviewed_v14 = (
         ("ftp.sjtu.edu.cn", 2100), ("mirror.bjtu.edu.cn", 2100),
         ("mirror.lzu.edu.cn", 2100), ("mirror.neu.edu.cn", 2100),
@@ -360,10 +360,21 @@ def attribution_cases(version):
         ("mirrors4.hit.edu.cn", 2100), ("mirrors6.hit.edu.cn", 2100),
         ("mirrors4.sau.edu.cn", 2100), ("mirrors6.sau.edu.cn", 2100),
     )
+    # Keep the mirror request separate from any subsequent access-control
+    # redirect. A campus name, sibling, child or lookalike is not sufficient.
+    reviewed_v16 = (
+        ("mirrors.dgut.edu.cn", 2100), ("mirrors.scau.edu.cn", 2100),
+        ("nic.dgut.edu.cn", 0), ("www.scau.edu.cn", 0),
+        ("mirror.dgut.edu.cn", 0), ("mirror.scau.edu.cn", 0),
+        ("notmirrors.dgut.edu.cn", 0), ("notmirrors.scau.edu.cn", 0),
+        ("test.mirrors.dgut.edu.cn", 0), ("test.mirrors.scau.edu.cn", 0),
+        ("mirrors.dgut.edu.cn.invalid", 0), ("mirrors.scau.edu.cn.invalid", 0),
+    )
     for minimum, cases in ((8, reviewed_v8), (9, reviewed_v9),
                            (10, reviewed_v10), (11, reviewed_v11),
                            (12, reviewed_v12), (13, reviewed_v13),
-                           (14, reviewed_v14), (15, reviewed_v15)):
+                           (14, reviewed_v14), (15, reviewed_v15),
+                           (16, reviewed_v16)):
         for host, sid in cases:
             yield (dst, "tcp", 443, client_hello(host), host, sid if version >= minimum else 0, "tls_sni")
             yield (dst, "tcp", 853, client_hello(host), host, 0, "tls_sni")
@@ -372,6 +383,10 @@ def attribution_cases(version):
             if version >= max(14, minimum) and sid in (1131, 1132, 2100):
                 http_sid = sid
             yield (dst, "tcp", 80, request, host, http_sid, "http_host")
+    # No hostname is sampled on these ports. Reusing a previous mirror's
+    # address is insufficient, including when a later connection lacks SNI.
+    for proto, port in (("tcp", 8443), ("tcp", 8080), ("udp", 80), ("tcp", 443)):
+        yield (dst, proto, port, b"", "", 0, "none")
     # This was an intentional v11 negative. The registered root is only
     # attributed after v12 adds its exact rule. Keep the older expectation so
     # a regression cannot silently widen the v11 catalogue.
@@ -487,6 +502,8 @@ def replay_catalog(run, rules, source=ROOT / "engine/rules/services.json"):
             events.append(event(**key, event="final", issued=int(bool(payload)),
                                 flags=3 if payload else 0, up_bytes=generation, down_bytes=42))
             reason = "none" if sid else ("no_rule" if host else "no_endpoint_rule")
+            if not payload and proto == "tcp" and port == 443:
+                reason = "no_evidence"
             expected.append((host, ipaddress.ip_address(dst), proto, port, sid, names[sid],
                              reason, evidence, str(generation)))
             totals[evidence if sid else "unknown"] += 1

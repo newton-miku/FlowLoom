@@ -89,10 +89,12 @@ The built-in **v14** catalogue covers **323 services in 27 categories**.
 It contains 1,118 distinct hostnames, 1,469 host conditions and 66 public DNS
 endpoint conditions (1,535 total). It retains all v13 rules and covers 39
 [education-network mirror hosts](docs/RULE_SOURCES_V14_V15.md) over TLS/443
-and HTTP/80. HTTP sampling is optional. The signed **v15** update adds 20
-mirror hosts for a total of 1,138 distinct hostnames and 1,575 conditions.
+and HTTP/80. HTTP sampling is optional. The signed **v16** update retains
+the 20 hosts added in v15 and adds [two more](docs/RULE_SOURCES_V16.md).
+This brings coverage to 61 mirror hosts and the full catalogue to 1,140
+distinct hostnames and 1,579 conditions.
 
-Upgrade the core package to r19 before applying v15. The new catalogue
+Upgrade the core package to r19 before applying v16. The new catalogue
 introduces a service for education-network mirrors. USTC and Tsinghua keep
 their existing service IDs. Restoring the built-in rules selects v14 offline.
 
@@ -102,7 +104,7 @@ hardware forwarding can leave no usable evidence at the observer. See the
 [OAF adaptation design](docs/OAF_FEATURE_LIBRARY_ADAPTATION.md), the
 [coverage audit in Chinese](docs/OAF_COVERAGE_AUDIT.md),
 [offline coverage report](docs/COVERAGE_REPORT.md) and
-[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v15).
+[rule sources and reproduction steps](docs/RULE_SOURCES.md#reproduce-v9-through-v16).
 
 ## Repository layout
 

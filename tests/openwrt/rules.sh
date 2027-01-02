@@ -245,8 +245,12 @@ version 11
 # Test each external upgrade with a failed activation, a failed state
 # commit and a successful retry. Both failures must preserve the old slot.
 upgrade() {
+    # Optional arguments identify the built-in revision and service count
+    # after a package upgrade. Both stay fixed across a rules-only update.
+    builtin_version=${3:-10}
+    service_count=${4:-3}
     cp "$t/store/state" "$t/previous-state"
-    offer "$2" 3
+    offer "$2" "$service_count"
     task check success
     [ "$(field remote_version)" = "$2" ] && [ "$(field available)" = true ] || exit 1
     touch "$t/fail-signal"
@@ -263,17 +267,19 @@ upgrade() {
     [ "$(field source)" = external ] && [ "$(field available)" = false ] || exit 1
     rules prepare
     version "$2"
+    rm "$t/contacted"
     task restore success
-    version 10
+    version "$builtin_version"
+    [ ! -e "$t/contacted" ] && [ "$(field auto)" = false ] || exit 1
     [ "$(cut -d ' ' -f 3-4 "$t/store/state")" = "$2 $digest" ]
 
-    # The restored built-in v10 keeps the high-water mark. A stale offer
+    # The restored built-in keeps the high-water mark. A stale offer
     # must fail, but re-installing the latest release directly must work.
-    offer "$1" 3
+    offer "$1" "$service_count"
     task apply error
     [ "$(field message)" = '拒绝旧版规则' ]
-    version 10
-    offer "$2" 3
+    version "$builtin_version"
+    offer "$2" "$service_count"
     task apply success
     version "$2"
 }
@@ -292,16 +298,19 @@ echo '{"rules":{"version":11,"generation":1,"reload_error":""}}' >"$t/run/status
 version 11
 upgrade 11 13
 
-# A v10 core using v13 must not even fetch a v15 FLR with a new service.
-offer 15 4
+# The expanded service catalogue requires the v14 core. Reject both
+# releases on the old core without downloading either incompatible image.
 rm "$t/downloaded"
 cp "$t/store/state" "$t/v13-state"
-task check error
-task apply error
-[ "$(field message)" = '应用目录不同，请先升级识别核心' ]
-[ ! -e "$t/downloaded" ]
-cmp "$t/store/state" "$t/v13-state"
-version 13
+for revision in 15 16; do
+    offer "$revision" 4
+    task check error
+    task apply error
+    [ "$(field message)" = '应用目录不同，请先升级识别核心' ]
+    [ ! -e "$t/downloaded" ]
+    cmp "$t/store/state" "$t/v13-state"
+    version 13
+done
 # The package upgrade installs v14 and supersedes the signed v13 slot.
 echo 14 >"$t/base/services.flr"
 rules prepare
@@ -309,6 +318,8 @@ echo '{"rules":{"version":14,"generation":1,"reload_error":""}}' >"$t/run/status
 version 14
 [ "$(field source)" = builtin ] && [ "$(field updated_at)" = 0 ] || exit 1
 [ ! -e "$t/downloaded" ]
+cp -R "$t/store" "$t/v14-store"
+offer 15 4
 task check success
 [ "$(field available)" = true ] && [ "$(field remote_version)" = 15 ] || exit 1
 task apply success
@@ -328,4 +339,13 @@ version 14
 offer 15 4
 task apply success
 version 15
+upgrade 15 16 14 4
+
+# Start again with the built-in image and skip the v15 release entirely.
+mv "$t/store" "$t/v16-store"
+mv "$t/v14-store" "$t/store"
+rules prepare
+echo '{"rules":{"version":14,"generation":1,"reload_error":""}}' >"$t/run/status.json"
+version 14
+upgrade 14 16 14 4
 echo 'OpenWrt rule scheduling, activation, rollback and fallback checks passed'

@@ -1,6 +1,6 @@
 {
   "base": 14,
-  "version": 15,
+  "version": 16,
   "hosts": [
     {
       "id": 190001,
@@ -220,6 +220,28 @@
       "id": 190040,
       "service": 2100,
       "domain": "mirrors6.sau.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 200001,
+      "service": 2100,
+      "domain": "mirrors.dgut.edu.cn"
+    },
+    {
+      "id": 200002,
+      "service": 2100,
+      "domain": "mirrors.dgut.edu.cn",
+      "evidence": "http"
+    },
+    {
+      "id": 200003,
+      "service": 2100,
+      "domain": "mirrors.scau.edu.cn"
+    },
+    {
+      "id": 200004,
+      "service": 2100,
+      "domain": "mirrors.scau.edu.cn",
       "evidence": "http"
     }
   ]
