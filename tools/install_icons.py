@@ -147,8 +147,7 @@ def remote_command(archive, count, previous=None, added=()):
     for name in additions:
         if not build_icons.FILENAME.fullmatch(name) or name in (previous or {}):
             raise ValueError(f"invalid new icon for {name}")
-    # These literal names share a single case body. Repeating it per app
-    # would exceed the Windows command-line limit for an ordinary SSH call.
+    # One case body keeps the installer small even with a long list of additions.
     if additions:
         cases.append(f"""                {'|'.join(additions)})
                     if [ -e "logos/$file" ]; then
@@ -180,6 +179,28 @@ def remote_command(archive, count, previous=None, added=()):
             .replace("@TOTAL@", str(count + 1)).replace("@PREVIOUS@", "\n".join(cases)))
 
 
+def transfer(command, archive):
+    """Send the installer and the archive over stdin in a single SSH session."""
+    # Some router SSH servers reject long exec requests before stdin opens.
+    # Read exactly the script prefix without buffering any archive bytes.
+    # Check it against the digest in the SSH command before invoking the shell.
+    script = command.encode("ascii")
+    if not script or len(script) > 131072:
+        raise ValueError("unexpected installer size")
+    bootstrap = r"""set -eu
+umask 077
+script=$(mktemp /tmp/flowloom-script.XXXXXX)
+trap 'rm -f "$script"' EXIT
+trap 'exit 1' HUP INT TERM
+dd bs=1 count=@SIZE@ >"$script" 2>/dev/null
+digest=$(sha256sum "$script")
+[ "${digest%% *}" = "@HASH@" ] || exit 1
+sh "$script"
+"""
+    bootstrap = bootstrap.replace("@SIZE@", str(len(script))).replace("@HASH@", hashlib.sha256(script).hexdigest())
+    return bootstrap, script + archive
+
+
 def ssh_command(host, command):
     # Use the system SSH configuration for keys and ports. A server's host
     # key must be trusted already, and no arguments can be added via --host.
@@ -209,7 +230,8 @@ def main():
     previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previous" in row}
     added = [row["file"] for row in manifest["apps"] if row.get("added")]
     command = remote_command(archive, len(artwork), previous, added)
-    result = subprocess.run(ssh_command(args.host, command), input=archive)
+    bootstrap, payload = transfer(command, archive)
+    result = subprocess.run(ssh_command(args.host, bootstrap), input=payload)
     if result.returncode:
         raise SystemExit(f"SSH returned {result.returncode}. Check the router before retrying.")
 

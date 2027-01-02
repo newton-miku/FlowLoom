@@ -246,8 +246,11 @@ Choose **恢复内置** before removal to cancel automatic updates and use the
 package defaults on the next install.
 
 Core and LuCI r21 introduce the [v19 catalogue](RULE_SOURCES_V19.md).
+Release r22 keeps the same catalogue and signed bundle. When an update
+finishes during a status query, r22 reads the selection again so the new
+job result and the active version agree. An active v20 survives the upgrade.
 Upgrade both packages before using the v20 feed. A core restart resets
-in-memory totals and hourly history. Existing detail records retain the IDs
+in-memory totals, the WAN meter and hourly history. Existing detail records retain the IDs
 assigned at capture time. Hot-loading v20 from v19 retains counters. Choose
 **恢复内置** to return to v19 offline and pause the scheduler. The version
 floor rejects older releases. The legacy r20 channel remains at v18 for
@@ -262,7 +265,7 @@ report an error.
 ### Upload a signed ruleset offline
 
 On a connected computer, download [flowloom.flb](../rulesets/catalog-19/flowloom.flb)
-as a binary file. On a router with the r21 core and LuCI package, open
+as a binary file. On a router with the r21 or r22 core and LuCI packages, open
 **应用识别 → 规则与诊断 → 手动上传** as an administrator. Older updaters omit
 `upload_supported` in `rule_status` and LuCI hides these controls.
 

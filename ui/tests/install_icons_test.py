@@ -33,7 +33,9 @@ previous = {row["file"]: row["previous"] for row in manifest["apps"] if "previou
 added = [row["file"] for row in manifest["apps"] if row.get("added")]
 assert "2100.png" in added
 full_command = installer.remote_command(archive, len(catalogue), previous, added)
-assert len(subprocess.list2cmdline(installer.ssh_command("root@router", full_command))) < 32767
+bootstrap, payload = installer.transfer(full_command, archive)
+assert len(bootstrap) < 512 and payload == full_command.encode("ascii") + archive
+assert len(subprocess.list2cmdline(installer.ssh_command("root@router", bootstrap))) < 1024
 for unsafe in ("-oProxyCommand=bad", "root@-o", "root@example -p22", "", "user@router\n"):
     try:
         installer.ssh_command(unsafe, command)
@@ -67,6 +69,33 @@ with tempfile.TemporaryDirectory(prefix="flowloom installer ") as temp:
     def snapshot():
         return {p.name: p.read_bytes() for p in logos.iterdir()}
 
+    def streamed(damage=None):
+        # Model a full-length exec rejection by allowing only the bootstrap
+        # in argv. Use the real catalogue's long case list and synthetic files.
+        local = full_command.replace("/www", "./www").replace("/tmp/", "./")
+        header, data = installer.transfer(local, archive)
+        header = header.replace("/tmp/", "./")
+        if damage == "prefix":
+            # The altered prefix would leave a marker if it ever ran.
+            data = b"touch executed\n" + data[15:]
+        elif damage == "truncated":
+            data = data[:100]
+        elif damage == "archive":
+            data = data[:-1]
+        result = subprocess.run([str(sh), "-c", header], cwd=work, env=env,
+                                input=data, capture_output=True, timeout=20)
+        assert (result.returncode == 0) == (damage is None), (result.stdout, result.stderr)
+        assert not list(work.glob("flowloom-script.*")) and not (work / "executed").exists()
+        assert not any(f.name.startswith((".flowloom-", "flowloom-icons.")) for f in assets.iterdir())
+
+    for corruption in ("prefix", "truncated", "archive"):
+        streamed(corruption)
+        assert not logos.exists()
+    streamed()
+    assert snapshot() == {**images, ".installed": b""}
+    for name in snapshot():
+        (logos / name).unlink()
+    logos.rmdir()
     run(data=archive[:800])
     assert not logos.exists()
     run(success=True)

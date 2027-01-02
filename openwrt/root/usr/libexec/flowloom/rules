@@ -190,10 +190,26 @@ upload_status() {
     printf '"upload":{"session":"%s","version":%s,"bytes":%s,"services":%s,"count":%s,"sha256":"%s","expires_at":%s,"left":%s},' \
         "$session" "$preview_rev" "$preview_len" "$preview_nsvc" "$preview_nrules" "$preview_digest" "$expiry" "$left"
 }
+read_job() {
+    local a r t m
+    action='' result=idle finished=0 text=''
+    if file "$job" 512 && read -r a r t m <"$job" && uint "$t"; then
+        action=$a result=$r finished=$t text=$m
+    fi
+}
 status() {
     local source=builtin busy=false result=idle text='' finished=0 online=0
     local action='' at=0 rv=0 rs=0 rb=0 rc=0 available=false a r t m
-    local invalid=0 auto_running=false replaced=0
+    local invalid=0 auto_running=false replaced=0 initial
+    # The worker commits the selection before publishing success. Checking
+    # an older slot can take long enough for both writes to happen. Sample
+    # the job on either side without holding a lock across verification.
+    read_job
+    initial="$action $result $finished $text"
+    if [ "$result" = running ] && command -v flock >/dev/null && [ -f "$lock" ] &&
+        ! (exec 9<"$lock"; flock -n 9) 2>/dev/null; then
+        busy=true
+    fi
     state || invalid=1
     if ! remembered && ! selected status; then printf '{"supported":false}\n'; return; fi
     [ "$effective" = builtin ] || source=external
@@ -202,15 +218,13 @@ status() {
         at=$t rv=$a rb=$r rs=$m rc=$online
         if [ "$rv" -gt "$version" ] && [ "$rv" -ge "$floor" ]; then available=true; fi
     fi
-    if file "$job" 512 && read -r a r t m <"$job" && uint "$t"; then
-        action=$a result=$r finished=$t text=$m
-        if [ "$r" = running ]; then
-            if command -v flock >/dev/null && [ -f "$lock" ] && ! (exec 9<"$lock"; flock -n 9) 2>/dev/null; then
-                busy=true
-            else
-                result=error text='上次任务已中断，请重试'
-            fi
-        fi
+    read_job
+    if [ "$initial" != "$action $result $finished $text" ]; then
+        if [ "${1:-0}" -lt 2 ]; then status "$((${1:-0} + 1))"; return; fi
+        # Rapid back-to-back tasks. Let the next poll read the final state.
+        busy=true result=running finished=0 text='正在处理'
+    elif [ "$result" = running ] && [ "$busy" = false ]; then
+        result=error text='上次任务已中断，请重试'
     fi
     if [ "$slot" != "$effective" ] || [ "$invalid" = 1 ]; then
         updated=0

@@ -1,6 +1,6 @@
 # Optional local artwork
 
-FlowLoom r21 maps 1,727 service IDs and 56 device brands to 1,753 distinct
+FlowLoom r21 and r22 map 1,727 service IDs and 56 device brands to 1,753 distinct
 local images. Game downloads can share the corresponding platform mark.
 The built-in v19 and signed v20 catalogue use the same map.
 The education-network mirror group uses the transparent 96 × 96 PNG from
@@ -57,7 +57,7 @@ Check free space with `df -k /tmp /overlay` on a standard OpenWrt installation.
 The installer stages the **full pack** even when adding files to an older
 version. The transfer and staging areas are in use at the same time.
 
-| Space used by the r21 pack | Bytes |
+| Space used by the r21/r22 pack | Bytes |
 | --- | ---: |
 | Tar archive in `/tmp` during the transfer | 11,929,600 |
 | 1,753 staged images on the writable overlay | 10,415,993 |
@@ -76,7 +76,7 @@ Install `luci-app-flowloom` first. Use a trusted OpenSSH host alias or plain
 installer requires `StrictHostKeyChecking=yes`. Configure the port, key and
 any IPv6 address in the workstation's SSH configuration. The remote account
 needs write access to `/www/luci-static/resources/flowloom`. The router needs
-a POSIX shell, `mktemp`, `tar`, `sha256sum` with checksum-file support and
+a POSIX shell, `mktemp`, `dd`, `tar`, `sha256sum` with checksum-file support and
 ordinary file utilities. An upgrade also needs hard links in the target
 filesystem and a shell supporting `test file1 -ef file2`.
 
@@ -84,8 +84,10 @@ filesystem and a shell supporting `test file1 -ef file2`.
 python3 tools/install_icons.py --cache .local/icon-cache --apply --host root@router
 ```
 
-The installer sends a deterministic tar stream, verifies the entire transfer
-before unpacking and checks each extracted file. It writes the `.installed`
+The SSH command stays short even on routers with a small command limit.
+The router reads the installer from the start of the stream and verifies
+its SHA-256 before running it. The installer verifies the following tar
+archive before unpacking and checks each extracted file. It writes the `.installed`
 marker in staging and publishes the verified directory with a rename. The
 only target is `/www/luci-static/resources/flowloom/logos`. A missing or empty
 directory is eligible for installation. An identical complete pack is a

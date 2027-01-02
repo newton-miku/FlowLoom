@@ -25,6 +25,11 @@ cat >"$t/bin/core" <<'EOF'
 #!/bin/sh
 [ "$1" = --check-rules ] || exit 1
 read -r version <"$2"
+if [ "$2" = "$TEST/base/services.flr" ] && [ -f "$TEST/commit-state" ]; then
+    # Complete a concurrent install after status has read the old selection.
+    mv "$TEST/commit-state" "$TEST/store/state"
+    mv "$TEST/commit-job" "$TEST/run/rules-job"
+fi
 catalogue_size() {
     if [ "$1" -ge 14 ]; then echo 4
     elif [ "$1" -ge 10 ]; then echo 3
@@ -147,6 +152,23 @@ task apply success
 version 3
 stamp=$(field updated_at)
 [ "$stamp" -gt 0 ]
+# A slow status query may straddle both atomic renames. It must not
+# report a completed install alongside the previous built-in version.
+cp "$t/store/state" "$t/commit-state"
+printf 'install success %s installed\n' "$stamp" >"$t/commit-job"
+printf 'builtin 0 0 - 0\n' >"$t/store/state"
+printf 'install running 0 pending\n' >"$t/run/rules-job"
+snapshot=$(rules status)
+assert_snapshot() {
+    [ "$(printf '%s\n' "$snapshot" | jsonfilter -e "@.$1")" = "$2" ] ||
+        { echo "inconsistent status for $1: $snapshot"; exit 1; }
+}
+assert_snapshot action install
+assert_snapshot result success
+assert_snapshot source external
+assert_snapshot version 3
+assert_snapshot updated_at "$stamp"
+assert_snapshot busy false
 task apply success
 [ "$(field updated_at)" = "$stamp" ]
 rules prepare

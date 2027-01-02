@@ -85,8 +85,8 @@ Use `apply` only after checking the generated plan on a disposable namespace. Th
 
 ## Offline rule updates
 
-Use the [r21 signed bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19/flowloom.flb)
-with the r21 core and LuCI package. The [r20 bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/flowloom.flb)
+Use the [signed v20 bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/catalog-19/flowloom.flb)
+with the r21 or r22 core and LuCI packages. The [r20 bundle](https://raw.githubusercontent.com/newton-miku/FlowLoom/main/rulesets/stable/flowloom.flb)
 stays on the 323-service catalogue. Download the matching file on a connected
 computer. In LuCI, open
 **应用识别 → 规则与诊断**, select `flowloom.flb` and upload it for verification.
@@ -97,7 +97,7 @@ be installed through this form. See [update and recovery](docs/OPENWRT.md#option
 
 ## Rule coverage
 
-Core r21 ships **v19** and accepts the signed **v20** update. Both have
+Core revisions r21 and r22 ship **v19** and accept the signed **v20** update. Both images have
 **1,701 applications and services plus 26 game download entries** in 40
 categories. The [1,378 additions](engine/rules/sources-v19.tsv) have their
 own service IDs. The download entries are counted separately.
@@ -105,8 +105,8 @@ own service IDs. The download entries are counted separately.
 | Image | Distinct hostnames | Host conditions | Endpoint conditions | Total |
 | --- | ---: | ---: | ---: | ---: |
 | r20 signed v18 | 1,216 | 1,693 | 74 | 1,767 |
-| r21 built-in v19 | 4,287 | 7,886 | 74 | 7,960 |
-| r21 signed v20 | 6,116 | 9,905 | 74 | 9,979 |
+| r21/r22 built-in v19 | 4,287 | 7,886 | 74 | 7,960 |
+| r21/r22 signed v20 | 6,116 | 9,905 | 74 | 9,979 |
 
 Steam storefront and community traffic keep ID 1039. HTTP Host and TLS SNI
 for `dl.steam.clngaa.com` select Steam downloads (5001). WeGame (3342),
